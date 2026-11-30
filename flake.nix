@@ -16,7 +16,7 @@
           pkgs = import nixpkgs {inherit system;};
           inherit system;
         });
-    version = "0.1.6";
+    version = "0.1.7";
   in {
     devShells = forEachSupportedSystem ({pkgs, ...}: {
       default = pkgs.mkShell {
@@ -39,7 +39,7 @@
         pname = "ghostbook";
         inherit version;
         src = ./.;
-        vendorHash = "sha256-lUYKdJoSX5+PzJpYpnG1ZAn1pnPoqGWpNChs6oEWGVQ=";
+        vendorHash = "sha256-MBe5qUQ4xAUNgojz85ZhK02qnha+QgrbDqQ61N8w7hk=";
 
         env = {
           CGO_ENABLED = "0";

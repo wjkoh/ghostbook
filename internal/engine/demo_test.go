@@ -61,6 +61,15 @@ func TestSeedDemoBook_PopulatesRichLineageTimelineAndIdempotency(t *testing.T) {
 		t.Fatalf("expected nested chapter 01a-failover-runbook at depth 1, got ok=%v ch=%+v", ok, ch)
 	}
 
+	// UT-DEMO-02: Verify Chapter 1 includes multi-line Mermaid subgraph and GitHub [!NOTE] alert callout
+	ch1 := snap.BySlug["01-system-architecture"]
+	if ch1 == nil || !strings.Contains(ch1.Markdown, "subgraph Ingress") || !strings.Contains(ch1.Markdown, "> [!NOTE]") {
+		t.Fatalf("UT-DEMO-02: expected multi-line Mermaid subgraph and [!NOTE] callout in Chapter 1")
+	}
+	if !strings.Contains(string(ch1.RenderedHTML), `class="callout callout-note"`) || !strings.Contains(string(ch1.RenderedHTML), `class="table-outer"`) {
+		t.Fatalf("UT-DEMO-02: expected rendered callout-note and table-outer in Chapter 1 HTML")
+	}
+
 	// Verify lint cleanliness across all active demo chapters
 	for _, ch := range snap.Chapters {
 		if warns := engine.LintChapterMarkdownWithConfig(ch.Slug, ch.Markdown, eng.LintConfig()); len(warns) > 0 {

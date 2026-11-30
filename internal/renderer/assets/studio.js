@@ -332,6 +332,195 @@ function buildMermaidDiagramURL(idx) {
   return (base || '/chapters') + '/diagrams/' + idx;
 }
 
+let ghostbookLightboxDialog = null;
+let ghostbookLightboxStage = null;
+let ghostbookLightboxCaption = null;
+let ghostbookLightboxStandaloneLink = null;
+let ghostbookLightboxTrigger = null;
+let ghostbookLightboxSeq = 0;
+
+function ensureGhostbookLightbox() {
+  if (ghostbookLightboxDialog) return ghostbookLightboxDialog;
+  const dlg = document.createElement('dialog');
+  dlg.className = 'ghostbook-lightbox';
+  dlg.setAttribute('aria-label', 'Enlarged figure');
+
+  const toolbar = document.createElement('div');
+  toolbar.className = 'lightbox-toolbar';
+
+  const standaloneLink = document.createElement('a');
+  standaloneLink.className = 'lightbox-standalone-link';
+  standaloneLink.textContent = '↗ Open standalone diagram';
+  standaloneLink.hidden = true;
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'lightbox-close';
+  closeBtn.setAttribute('aria-label', 'Close enlarged view');
+  closeBtn.textContent = '× Close';
+  closeBtn.addEventListener('click', () => { dlg.close(); });
+
+  toolbar.appendChild(standaloneLink);
+  toolbar.appendChild(closeBtn);
+
+  const stage = document.createElement('div');
+  stage.className = 'lightbox-stage';
+
+  const caption = document.createElement('p');
+  caption.className = 'lightbox-caption';
+
+  dlg.appendChild(toolbar);
+  dlg.appendChild(stage);
+  dlg.appendChild(caption);
+
+  dlg.addEventListener('click', (ev) => {
+    if (ev.target === dlg) dlg.close();
+  });
+  dlg.addEventListener('close', () => {
+    stage.innerHTML = '';
+    caption.textContent = '';
+    standaloneLink.hidden = true;
+    standaloneLink.removeAttribute('href');
+    if (ghostbookLightboxTrigger && typeof ghostbookLightboxTrigger.focus === 'function') {
+      ghostbookLightboxTrigger.focus();
+    }
+    ghostbookLightboxTrigger = null;
+  });
+
+  document.body.appendChild(dlg);
+  ghostbookLightboxDialog = dlg;
+  ghostbookLightboxStage = stage;
+  ghostbookLightboxCaption = caption;
+  ghostbookLightboxStandaloneLink = standaloneLink;
+  return dlg;
+}
+
+function namespaceClonedSVGIds(svgEl, prefix) {
+  const idMap = new Map();
+  const withIds = [];
+  if (svgEl.hasAttribute('id')) withIds.push(svgEl);
+  svgEl.querySelectorAll('[id]').forEach((el) => withIds.push(el));
+
+  withIds.forEach((el) => {
+    const oldId = el.getAttribute('id');
+    if (!oldId) return;
+    const nextId = prefix + oldId;
+    idMap.set(oldId, nextId);
+    el.setAttribute('id', nextId);
+  });
+
+  if (idMap.size === 0) return;
+
+  const urlAttrs = [
+    'marker-start', 'marker-mid', 'marker-end', 'clip-path', 'mask', 'filter',
+    'fill', 'stroke', 'style', 'href', 'xlink:href', 'aria-labelledby', 'aria-describedby'
+  ];
+
+  const rewriteValue = (val) => {
+    if (!val) return val;
+    let out = val.replace(/url\((['"]?)#([^)'"]+)\1\)/g, (m, q, ref) => {
+      const mapped = idMap.get(ref);
+      return mapped ? 'url(' + q + '#' + mapped + q + ')' : m;
+    });
+    if (out.charAt(0) === '#') {
+      const mapped = idMap.get(out.slice(1));
+      if (mapped) out = '#' + mapped;
+    }
+    return out;
+  };
+
+  const allNodes = [svgEl].concat(Array.from(svgEl.querySelectorAll('*')));
+  allNodes.forEach((el) => {
+    urlAttrs.forEach((attr) => {
+      if (!el.hasAttribute(attr)) return;
+      const orig = el.getAttribute(attr);
+      if (attr === 'aria-labelledby' || attr === 'aria-describedby') {
+        const next = orig.split(/\s+/).map((tok) => idMap.get(tok) || tok).join(' ');
+        el.setAttribute(attr, next);
+      } else {
+        el.setAttribute(attr, rewriteValue(orig));
+      }
+    });
+    if (el.tagName && el.tagName.toLowerCase() === 'style' && el.textContent) {
+      let css = el.textContent;
+      idMap.forEach((nextId, oldId) => {
+        const escaped = oldId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        css = css.replace(new RegExp('#' + escaped + '(?=[\\s,{.:>\\[])', 'g'), '#' + nextId);
+      });
+      el.textContent = css;
+    }
+  });
+}
+
+function openGhostbookLightbox(triggerEl, contentNode, captionText, standaloneHref) {
+  const dlg = ensureGhostbookLightbox();
+  if (typeof dlg.showModal !== 'function') return;
+  ghostbookLightboxTrigger = triggerEl;
+  ghostbookLightboxStage.innerHTML = '';
+  ghostbookLightboxStage.appendChild(contentNode);
+  ghostbookLightboxCaption.textContent = captionText || '';
+  ghostbookLightboxCaption.hidden = !captionText;
+  if (standaloneHref) {
+    ghostbookLightboxStandaloneLink.href = standaloneHref;
+    ghostbookLightboxStandaloneLink.hidden = false;
+  } else {
+    ghostbookLightboxStandaloneLink.hidden = true;
+    ghostbookLightboxStandaloneLink.removeAttribute('href');
+  }
+  dlg.showModal();
+}
+
+function initCodeCopyButtons() {
+  document.querySelectorAll('.code-frame .code-copy-btn').forEach((btn) => {
+    if (btn.getAttribute('data-copy-bound') === 'true') return;
+    btn.setAttribute('data-copy-bound', 'true');
+    let resetTimer = null;
+    btn.addEventListener('click', () => {
+      const frame = btn.closest('.code-frame');
+      const code = frame ? frame.querySelector('pre code') : null;
+      if (!code) return;
+      copyTextToClipboard(code.textContent || '', () => {
+        btn.textContent = 'Copied';
+        if (resetTimer) clearTimeout(resetTimer);
+        resetTimer = setTimeout(() => {
+          btn.textContent = 'Copy';
+          resetTimer = null;
+        }, 1600);
+      });
+    });
+  });
+}
+
+function initZoomableProseImages() {
+  const prose = document.getElementById('chapterProse');
+  if (!prose) return;
+  prose.querySelectorAll('img:not(.no-zoom)').forEach((img) => {
+    if (img.closest('a') || img.getAttribute('data-zoomable') === 'true') return;
+    img.setAttribute('data-zoomable', 'true');
+    img.setAttribute('tabindex', '0');
+    img.setAttribute('role', 'button');
+    const alt = img.getAttribute('alt') || 'figure';
+    img.setAttribute('aria-label', 'Zoom image: ' + alt);
+
+    const triggerZoom = () => {
+      const clone = document.createElement('img');
+      clone.src = img.currentSrc || img.src;
+      clone.alt = alt;
+      const fig = img.closest('figure');
+      const cap = fig ? fig.querySelector('figcaption') : null;
+      openGhostbookLightbox(img, clone, cap ? cap.textContent.trim() : alt, '');
+    };
+
+    img.addEventListener('click', triggerZoom);
+    img.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        triggerZoom();
+      }
+    });
+  });
+}
+
 function attachMermaidExpandAffordances() {
   document.querySelectorAll('.mermaid-container').forEach((container, i) => {
     const idx = i + 1;
@@ -344,12 +533,32 @@ function attachMermaidExpandAffordances() {
       linkWrap = document.createElement('a');
       linkWrap.className = 'mermaid-diagram-link';
       linkWrap.href = diagURL;
-      linkWrap.title = 'Click to open diagram (' + diagURL + ')';
+      linkWrap.title = 'Click to enlarge diagram (Cmd/Ctrl+click to open standalone ' + diagURL + ')';
       pre.parentNode.insertBefore(linkWrap, pre);
       linkWrap.appendChild(pre);
     } else if (linkWrap) {
       linkWrap.href = diagURL;
-      linkWrap.title = 'Click to open diagram (' + diagURL + ')';
+      linkWrap.title = 'Click to enlarge diagram (Cmd/Ctrl+click to open standalone ' + diagURL + ')';
+    }
+    if (linkWrap && linkWrap.getAttribute('data-lightbox-bound') !== 'true') {
+      linkWrap.setAttribute('data-lightbox-bound', 'true');
+      linkWrap.addEventListener('click', (ev) => {
+        if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) {
+          return;
+        }
+        const svg = linkWrap.querySelector('svg');
+        if (!svg || typeof HTMLDialogElement === 'undefined') {
+          return;
+        }
+        ev.preventDefault();
+        ghostbookLightboxSeq++;
+        const clone = svg.cloneNode(true);
+        namespaceClonedSVGIds(clone, 'gb-lb-' + ghostbookLightboxSeq + '-');
+        clone.style.maxWidth = '100%';
+        clone.style.width = '100%';
+        clone.style.height = 'auto';
+        openGhostbookLightbox(linkWrap, clone, 'Diagram ' + idx + ' · Press Esc to close', linkWrap.getAttribute('href') || diagURL);
+      });
     }
     let badge = container.querySelector('.mermaid-expand-badge');
     if (!badge) {
@@ -368,7 +577,18 @@ function attachMermaidExpandAffordances() {
 
 async function renderMermaidDiagramsOnce() {
   if (!window.mermaid) return;
-  window.mermaid.initialize({ startOnLoad: false, theme: 'neutral', securityLevel: 'strict' });
+  window.mermaid.initialize({
+    startOnLoad: false,
+    theme: 'neutral',
+    fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif',
+    securityLevel: 'strict',
+    flowchart: {
+      useMaxWidth: true,
+      htmlLabels: true,
+      wrappingWidth: 280,
+      subGraphTitleMargin: { top: 8, bottom: 16 }
+    }
+  });
   const nodes = Array.from(document.querySelectorAll('.mermaid-container .mermaid'));
   if (nodes.length > 0) {
     try {
@@ -415,6 +635,8 @@ function formatTimelineTimestamps() {
 document.addEventListener('DOMContentLoaded', async () => {
   initTocFolding();
   initHeadingAnchors();
+  initCodeCopyButtons();
+  initZoomableProseImages();
   formatTimelineTimestamps();
   attachMermaidExpandAffordances();
   const savedTheme = safeGetStudioStorage('ghostbook_theme') || 'system';

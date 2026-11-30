@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="{{.Book.DisplayLanguage}}" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -13,6 +13,7 @@
   <style>{{studioCSS}}</style>
 </head>
 <body data-active-slug="{{.ActiveChapter.Slug}}" data-active-rev="{{.ActiveChapter.LastCommitSHA}}" data-active-rev-num="{{.ActiveChapter.RevisionNumber}}" data-lifecycle-status="{{.ActiveChapter.LifecycleStatus}}" data-markdown-url="{{.MarkdownPath}}">
+{{template "skip_link" .}}
 <div class="layout-shell">
   {{template "sidebar" .}}
 
@@ -32,7 +33,7 @@
       </div>
     </header>
 
-    <main class="chapter-container">
+    <main class="chapter-container has-prose-grid" id="mainContent" tabindex="-1">
       {{if .ActiveChapter.IsPermalinkView}}
       <div class="permalink-banner status-{{.ActiveChapter.LifecycleStatus}}" id="permalinkLineageBanner" data-status="{{.ActiveChapter.LifecycleStatus}}">
         <div class="permalink-banner-row">
@@ -145,6 +146,10 @@
             <span class="book-config-val">{{if .Book.BookConfig.BannedWords}}{{range $i, $w := .Book.BookConfig.BannedWords}}{{if $i}}, {{end}}<code>{{$w}}</code>{{end}}{{else}}None{{end}}</span>
           </div>
           <div class="book-config-cell">
+            <span class="book-config-label">Language</span>
+            <span class="book-config-val"><code>{{.Book.DisplayLanguage}}</code></span>
+          </div>
+          <div class="book-config-cell">
             <span class="book-config-label">Sidebar Credit</span>
             <span class="book-config-val">{{if .Book.BookConfig.HidePoweredBy}}Hidden{{else}}Visible{{end}}</span>
           </div>
@@ -158,7 +163,7 @@
       </section>
       {{end}}
 
-      <article class="book-prose" id="chapterProse">
+      <article class="book-prose prose-grid" id="chapterProse">
         {{.ActiveChapter.RenderedHTML}}
       </article>
 

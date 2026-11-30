@@ -266,9 +266,11 @@ func (e *BookEngine) rebuildSnapshotAndFTSLocked(ctx context.Context) error {
 	e.snapshot.Store(&renderer.RenderedBook{
 		BookTitle:     effCfg.BookTitle,
 		BookKicker:    effCfg.BookKicker,
+		BookLanguage:  effCfg.Language,
 		MCPName:       e.MCPName(),
 		HidePoweredBy: effCfg.HidePoweredBy,
 		BookConfig: renderer.BookConfigView{
+			Language:         effCfg.Language,
 			MaxHeadingChars:  effCfg.Lint.MaxHeadingChars,
 			ForbidEmDash:     effCfg.Lint.ForbidEmDash,
 			BannedWords:      slices.Clone(effCfg.Lint.BannedWords),

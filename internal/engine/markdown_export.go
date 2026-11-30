@@ -357,6 +357,7 @@ func (e *BookEngine) RenderBookAtRevision(revSpec string) (*renderer.RenderedBoo
 	book := &renderer.RenderedBook{
 		BookTitle:          exp.EffectiveConfig.BookTitle,
 		BookKicker:         exp.EffectiveConfig.BookKicker,
+		BookLanguage:       exp.EffectiveConfig.Language,
 		MCPName:            e.MCPName(),
 		HidePoweredBy:      exp.EffectiveConfig.HidePoweredBy,
 		Authors:            authorViews,

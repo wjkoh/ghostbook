@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="{{.Book.DisplayLanguage}}" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -12,6 +12,7 @@
   <style>{{studioCSS}}</style>
 </head>
 <body data-markdown-url="{{.MarkdownPath}}">
+{{template "skip_link" .}}
 <div class="layout-shell">
   {{template "sidebar" .}}
 
@@ -26,7 +27,7 @@
       </div>
     </header>
 
-    <main class="chapter-container">
+    <main class="chapter-container" id="mainContent" tabindex="-1">
       <div class="chapter-part-kicker">{{.Book.DisplayKicker}} · Recent Updates</div>
 
       <div class="provenance-banner" id="homeProvenanceBanner">

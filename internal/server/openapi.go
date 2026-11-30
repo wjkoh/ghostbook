@@ -390,15 +390,18 @@ func ServeOpenAPIDocs(engOpt ...*engine.BookEngine) http.HandlerFunc {
 		}
 		baseURL := ""
 		bookTitle := "Ghostbook"
+		bookLang := "en"
 		if eng != nil {
 			baseURL = eng.BaseURL()
 			bookTitle = eng.BookTitle()
+			bookLang = eng.EffectiveConfig().Language
 		}
 		w.Header().Set("Content-Security-Policy", APIDocsContentSecurityPolicy)
 		out, err := renderer.RenderAPIDocsPageWithSpec(renderer.APIDocsPageData{
-			BaseURL:     baseURL,
-			BookTitle:   bookTitle,
-			SpecVersion: "3.1.0",
+			BaseURL:      baseURL,
+			BookTitle:    bookTitle,
+			BookLanguage: bookLang,
+			SpecVersion:  "3.1.0",
 		})
 		writeHTMLResponse(w, r, out, err, "/guide.md")
 	}

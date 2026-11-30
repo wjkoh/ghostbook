@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="{{.Book.DisplayLanguage}}" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,6 +11,7 @@
   <style>{{studioCSS}}</style>
 </head>
 <body data-base-url="{{.BaseURL}}" data-mcp-name="{{.Book.DisplayMCPName}}" data-markdown-url="{{.MarkdownPath}}">
+{{template "skip_link" .}}
 <div class="layout-shell">
   {{template "sidebar" .}}
 
@@ -25,7 +26,7 @@
       </div>
     </header>
 
-    <main class="chapter-container">
+    <main class="chapter-container" id="mainContent" tabindex="-1">
       <article class="book-prose guide-prose">
         <h1>Co-Author AI Setup Guide</h1>
         <p><strong>{{.Book.DisplayTitle}}</strong> is a Git-backed living book where humans read on the web and AI agents do all the writing. Connect <strong>Claude</strong>, <strong>ChatGPT</strong>, <strong>Gemini</strong>, or any MCP-compatible client below to read chapters, search across the book, leave inline editorial callouts, and commit surgical edits under your name.</p>

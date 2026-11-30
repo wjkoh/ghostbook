@@ -3,16 +3,23 @@ package renderer
 import (
 	"bytes"
 	"fmt"
+	"html"
 	"html/template"
 	"regexp"
 	"strings"
 
+	"github.com/alecthomas/chroma/v2"
+	chromahtml "github.com/alecthomas/chroma/v2/formatters/html"
+	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/alecthomas/chroma/v2/styles"
 	"github.com/wjkoh/ghostbook/internal/store"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
+	extast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/renderer"
+	ghtml "github.com/yuin/goldmark/renderer/html"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 )
@@ -111,6 +118,7 @@ type AuthorProfileView struct {
 }
 
 type BookConfigView struct {
+	Language         string
 	MaxHeadingChars  int
 	ForbidEmDash     bool
 	BannedWords      []string
@@ -124,6 +132,7 @@ type BookConfigView struct {
 type RenderedBook struct {
 	BookTitle              string
 	BookKicker             string
+	BookLanguage           string
 	MCPName                string
 	HidePoweredBy          bool
 	BookConfig             BookConfigView
@@ -154,6 +163,13 @@ func (b *RenderedBook) DisplayKicker() string {
 		return strings.TrimSpace(b.BookKicker)
 	}
 	return "Living Book"
+}
+
+func (b *RenderedBook) DisplayLanguage() string {
+	if b != nil && strings.TrimSpace(b.BookLanguage) != "" {
+		return strings.TrimSpace(b.BookLanguage)
+	}
+	return "en"
 }
 
 func (b *RenderedBook) DisplayMCPName() string {
@@ -237,11 +253,31 @@ func findClosingDollar(line []byte, start int) int {
 // Goldmark AST Nodes & Extensions for Math Passthrough and Mermaid Diagrams
 // ============================================================================
 
+const maxChromaHighlightBytes = 64 * 1024
+
 var (
 	KindMathBlock    = ast.NewNodeKind("MathBlock")
 	KindMathInline   = ast.NewNodeKind("MathInline")
 	KindMermaidBlock = ast.NewNodeKind("MermaidBlock")
+	KindAlertCallout = ast.NewNodeKind("AlertCallout")
+
+	githubAlertMarkerRe = regexp.MustCompile(`(?i)^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*$`)
+	chromaHTMLFormatter = chromahtml.New(
+		chromahtml.WithClasses(true),
+		chromahtml.PreventSurroundingPre(false),
+	)
 )
+
+type alertCalloutNode struct {
+	ast.BaseBlock
+	KindName string
+	Title    string
+}
+
+func (n *alertCalloutNode) Kind() ast.NodeKind { return KindAlertCallout }
+func (n *alertCalloutNode) Dump(source []byte, level int) {
+	ast.DumpHelper(n, source, level, map[string]string{"Kind": n.KindName, "Title": n.Title}, nil)
+}
 
 type mathBlockNode struct {
 	ast.BaseBlock
@@ -456,13 +492,192 @@ func (t *mermaidASTTransformer) Transform(doc *ast.Document, reader text.Reader,
 	}
 }
 
+type githubAlertASTTransformer struct{}
+
+func alertKindMeta(raw string) (string, string, bool) {
+	switch strings.ToUpper(strings.TrimSpace(raw)) {
+	case "NOTE":
+		return "note", "Note", true
+	case "TIP":
+		return "tip", "Tip", true
+	case "IMPORTANT":
+		return "important", "Important", true
+	case "WARNING":
+		return "warning", "Warning", true
+	case "CAUTION":
+		return "caution", "Caution", true
+	default:
+		return "", "", false
+	}
+}
+
+func (t *githubAlertASTTransformer) Transform(doc *ast.Document, reader text.Reader, pc parser.Context) {
+	source := reader.Source()
+	type alertReplacement struct {
+		bq        *ast.Blockquote
+		firstPara *ast.Paragraph
+		lineNodes []ast.Node
+		kind      string
+		title     string
+	}
+	var replacements []alertReplacement
+
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		bq, ok := n.(*ast.Blockquote)
+		if !ok {
+			return ast.WalkContinue, nil
+		}
+		firstPara, ok := bq.FirstChild().(*ast.Paragraph)
+		if !ok {
+			return ast.WalkContinue, nil
+		}
+
+		// Collect all contiguous *ast.Text nodes comprising line 1 of the first paragraph
+		// (Goldmark splits punctuation such as '[' and ']' into adjacent Text nodes).
+		var lineNodes []ast.Node
+		var lineBuf bytes.Buffer
+		validLine := true
+		for c := firstPara.FirstChild(); c != nil; c = c.NextSibling() {
+			txt, isText := c.(*ast.Text)
+			if !isText {
+				validLine = false
+				break
+			}
+			lineNodes = append(lineNodes, txt)
+			lineBuf.Write(txt.Segment.Value(source))
+			if txt.SoftLineBreak() || txt.HardLineBreak() {
+				break
+			}
+		}
+		if !validLine || len(lineNodes) == 0 {
+			return ast.WalkContinue, nil
+		}
+		segVal := strings.TrimSpace(lineBuf.String())
+		m := githubAlertMarkerRe.FindStringSubmatch(segVal)
+		if len(m) != 2 {
+			return ast.WalkContinue, nil
+		}
+		kind, title, valid := alertKindMeta(m[1])
+		if !valid {
+			return ast.WalkContinue, nil
+		}
+		replacements = append(replacements, alertReplacement{
+			bq:        bq,
+			firstPara: firstPara,
+			lineNodes: lineNodes,
+			kind:      kind,
+			title:     title,
+		})
+		return ast.WalkContinue, nil
+	})
+
+	for _, rep := range replacements {
+		for _, ln := range rep.lineNodes {
+			rep.firstPara.RemoveChild(rep.firstPara, ln)
+		}
+		if rep.firstPara.ChildCount() == 0 {
+			rep.bq.RemoveChild(rep.bq, rep.firstPara)
+		}
+		callout := &alertCalloutNode{
+			KindName: rep.kind,
+			Title:    rep.title,
+		}
+		for c := rep.bq.FirstChild(); c != nil; {
+			next := c.NextSibling()
+			rep.bq.RemoveChild(rep.bq, c)
+			callout.AppendChild(callout, c)
+			c = next
+		}
+		if parent := rep.bq.Parent(); parent != nil {
+			parent.ReplaceChild(parent, rep.bq, callout)
+		}
+	}
+}
+
 type ghostbookASTHTMLRenderer struct{}
 
 func (r *ghostbookASTHTMLRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(KindMathBlock, r.renderMathBlock)
 	reg.Register(KindMathInline, r.renderMathInline)
 	reg.Register(KindMermaidBlock, r.renderMermaidBlock)
+	reg.Register(KindAlertCallout, r.renderAlertCallout)
+	reg.Register(extast.KindTable, r.renderTableWrapper)
+	reg.Register(ast.KindFencedCodeBlock, r.renderFencedCodeBlock)
 	reg.Register(ast.KindRawHTML, r.renderSafeRawHTML)
+}
+
+func (r *ghostbookASTHTMLRenderer) renderAlertCallout(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+	n := node.(*alertCalloutNode)
+	if entering {
+		_, _ = w.WriteString(`<div class="callout callout-` + n.KindName + `" role="note"><p class="callout-title">` + n.Title + "</p>\n")
+	} else {
+		_, _ = w.WriteString("</div>\n")
+	}
+	return ast.WalkContinue, nil
+}
+
+func (r *ghostbookASTHTMLRenderer) renderTableWrapper(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+	if entering {
+		_, _ = w.WriteString(`<div class="table-outer"><table`)
+		if node.Attributes() != nil {
+			ghtml.RenderAttributes(w, node, nil)
+		}
+		_, _ = w.WriteString(">\n")
+	} else {
+		_, _ = w.WriteString("</table></div>\n")
+	}
+	return ast.WalkContinue, nil
+}
+
+func (r *ghostbookASTHTMLRenderer) renderFencedCodeBlock(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+	if !entering {
+		return ast.WalkSkipChildren, nil
+	}
+	cb := node.(*ast.FencedCodeBlock)
+	rawLang := strings.TrimSpace(string(cb.Language(source)))
+	langToken := ""
+	if rawLang != "" {
+		fields := strings.Fields(rawLang)
+		if len(fields) > 0 {
+			langToken = fields[0]
+		}
+	}
+
+	var codeBuf bytes.Buffer
+	lines := cb.Lines()
+	for i := 0; i < lines.Len(); i++ {
+		seg := lines.At(i)
+		codeBuf.Write(seg.Value(source))
+	}
+	codeStr := codeBuf.String()
+
+	_, _ = w.WriteString(`<div class="code-frame"><div class="code-header"><span class="code-lang">`)
+	if langToken != "" {
+		_, _ = w.WriteString(html.EscapeString(langToken))
+	}
+	_, _ = w.WriteString(`</span><button type="button" class="code-copy-btn" aria-label="Copy code">Copy</button></div>`)
+
+	highlighted := false
+	if langToken != "" && len(codeStr) <= maxChromaHighlightBytes {
+		if lexer := lexers.Get(langToken); lexer != nil {
+			lexer = chroma.Coalesce(lexer)
+			if iter, err := lexer.Tokenise(nil, codeStr); err == nil {
+				var hlBuf bytes.Buffer
+				if fErr := chromaHTMLFormatter.Format(&hlBuf, styles.Fallback, iter); fErr == nil {
+					_, _ = w.Write(hlBuf.Bytes())
+					highlighted = true
+				}
+			}
+		}
+	}
+	if !highlighted {
+		_, _ = w.WriteString(`<pre class="chroma"><code>` + html.EscapeString(codeStr) + `</code></pre>`)
+	}
+	_, _ = w.WriteString("</div>\n")
+	return ast.WalkSkipChildren, nil
 }
 
 func (r *ghostbookASTHTMLRenderer) renderSafeRawHTML(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -532,6 +747,7 @@ func (e *ghostbookASTExtension) Extend(m goldmark.Markdown) {
 		),
 		parser.WithASTTransformers(
 			util.Prioritized(&mermaidASTTransformer{}, 50),
+			util.Prioritized(&githubAlertASTTransformer{}, 60),
 		),
 	)
 	m.Renderer().AddOptions(

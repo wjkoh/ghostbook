@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="{{.Book.DisplayLanguage}}" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,6 +11,7 @@
   <style>{{studioCSS}}</style>
 </head>
 <body data-active-slug="{{.ActiveChapter.Slug}}" data-active-rev="{{.ActiveChapter.LastCommitSHA}}" data-markdown-url="{{.MarkdownPath}}">
+{{template "skip_link" .}}
 <div class="layout-shell">
   {{template "sidebar" .}}
   <div class="main-column">
@@ -25,7 +26,7 @@
       </div>
     </header>
 
-    <main class="chapter-container">
+    <main class="chapter-container" id="mainContent" tabindex="-1">
       <article class="book-prose" id="ssrChapterHistoryRoot">
         <div class="chapter-part-kicker">Git Provenance &amp; Unified Diffs</div>
         <h1>History &amp; Blame · {{.ActiveChapter.Title}}</h1>

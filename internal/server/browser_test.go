@@ -24,10 +24,14 @@ import (
 const macChromeBin = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 type cdpClient struct {
-	ws             *websocket.Conn
-	nextID         atomic.Int64
-	networkURLs    []string
-	xhrOrFetchURLs []string
+	ws               *websocket.Conn
+	nextID           atomic.Int64
+	networkURLs      []string
+	xhrOrFetchURLs   []string
+	consoleErrors    []string
+	pageExceptions   []string
+	logErrors        []string
+	badHTTPResponses []string
 }
 
 type cdpMessage struct {
@@ -115,7 +119,130 @@ func startChromeCDP(t *testing.T, initialURL string) *cdpClient {
 	_, _ = c.call("Page.enable", nil)
 	_, _ = c.call("Runtime.enable", nil)
 	_, _ = c.call("Network.enable", nil)
+	_, _ = c.call("Log.enable", nil)
 	return c
+}
+
+func (c *cdpClient) recordCDPEvent(msg cdpMessage) {
+	switch msg.Method {
+	case "Network.requestWillBeSent":
+		resType, _ := msg.Params["type"].(string)
+		if reqMap, ok := msg.Params["request"].(map[string]any); ok {
+			if u, ok := reqMap["url"].(string); ok && u != "" {
+				c.networkURLs = append(c.networkURLs, u)
+				switch resType {
+				case "XHR", "Fetch", "WebSocket", "EventSource":
+					c.xhrOrFetchURLs = append(c.xhrOrFetchURLs, resType+":"+u)
+				}
+			}
+		}
+	case "Network.responseReceived":
+		if respMap, ok := msg.Params["response"].(map[string]any); ok {
+			statusFloat, _ := respMap["status"].(float64)
+			u, _ := respMap["url"].(string)
+			if int(statusFloat) >= 400 && u != "" {
+				c.badHTTPResponses = append(c.badHTTPResponses, fmt.Sprintf("%d %s", int(statusFloat), u))
+			}
+		}
+	case "Runtime.consoleAPICalled":
+		if typ, _ := msg.Params["type"].(string); typ == "error" {
+			var parts []string
+			if args, ok := msg.Params["args"].([]any); ok {
+				for _, a := range args {
+					if m, ok := a.(map[string]any); ok {
+						if v, ok := m["value"]; ok {
+							parts = append(parts, fmt.Sprintf("%v", v))
+						} else if desc, ok := m["description"].(string); ok {
+							parts = append(parts, desc)
+						}
+					}
+				}
+			}
+			c.consoleErrors = append(c.consoleErrors, strings.Join(parts, " "))
+		}
+	case "Runtime.exceptionThrown":
+		if det, ok := msg.Params["exceptionDetails"].(map[string]any); ok {
+			text, _ := det["text"].(string)
+			if exc, ok := det["exception"].(map[string]any); ok {
+				if desc, ok := exc["description"].(string); ok && desc != "" {
+					text = text + ": " + desc
+				}
+			}
+			c.pageExceptions = append(c.pageExceptions, text)
+		}
+	case "Log.entryAdded":
+		if entry, ok := msg.Params["entry"].(map[string]any); ok {
+			level, _ := entry["level"].(string)
+			text, _ := entry["text"].(string)
+			source, _ := entry["source"].(string)
+			if level == "error" || strings.Contains(strings.ToLower(text), "content security policy") {
+				c.logErrors = append(c.logErrors, fmt.Sprintf("[%s/%s] %s", source, level, text))
+			}
+		}
+	}
+}
+
+func (c *cdpClient) assertNoBrowserErrors(t *testing.T, allowedOriginPrefix string) {
+	t.Helper()
+	if len(c.consoleErrors) > 0 {
+		t.Errorf("E2E-TELEMETRY-01: browser console errors: %v", c.consoleErrors)
+	}
+	if len(c.pageExceptions) > 0 {
+		t.Errorf("E2E-TELEMETRY-01: uncaught page exceptions: %v", c.pageExceptions)
+	}
+	if len(c.logErrors) > 0 {
+		t.Errorf("E2E-TELEMETRY-01: browser/CSP log errors: %v", c.logErrors)
+	}
+	if len(c.badHTTPResponses) > 0 {
+		t.Errorf("E2E-TELEMETRY-01: HTTP >= 400 subresource responses: %v", c.badHTTPResponses)
+	}
+	for _, u := range c.networkURLs {
+		if strings.HasPrefix(u, "data:") || strings.HasPrefix(u, "blob:") || strings.HasPrefix(u, "chrome") || u == "about:blank" {
+			continue
+		}
+		if allowedOriginPrefix != "" && !strings.HasPrefix(u, allowedOriginPrefix) {
+			t.Errorf("E2E-TELEMETRY-01: external network request leaked: %s", u)
+		}
+	}
+}
+
+func (c *cdpClient) printToPDF(t *testing.T, outPath string) []byte {
+	t.Helper()
+	raw, err := c.call("Page.printToPDF", map[string]any{
+		"paperWidth":              8.5,
+		"paperHeight":             11.0,
+		"marginTop":               0.65,
+		"marginBottom":            0.65,
+		"marginLeft":              0.7,
+		"marginRight":             0.7,
+		"printBackground":         true,
+		"preferCSSPageSize":       true,
+		"displayHeaderFooter":     false,
+		"generateTaggedPDF":       false,
+		"generateDocumentOutline": false,
+	})
+	if err != nil {
+		t.Fatalf("Page.printToPDF: %v", err)
+	}
+	var res struct {
+		Data string `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &res); err != nil {
+		t.Fatalf("unmarshal printToPDF: %v", err)
+	}
+	pdfBytes, err := base64.StdEncoding.DecodeString(res.Data)
+	if err != nil {
+		t.Fatalf("decode printToPDF base64: %v", err)
+	}
+	if outPath != "" {
+		if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
+			t.Fatalf("mkdir pdf dir: %v", err)
+		}
+		if err := os.WriteFile(outPath, pdfBytes, 0o644); err != nil {
+			t.Fatalf("write pdf %s: %v", outPath, err)
+		}
+	}
+	return pdfBytes
 }
 
 func (c *cdpClient) call(method string, params map[string]any) (json.RawMessage, error) {
@@ -133,18 +260,7 @@ func (c *cdpClient) call(method string, params map[string]any) (json.RawMessage,
 		if err := websocket.JSON.Receive(c.ws, &msg); err != nil {
 			return nil, fmt.Errorf("cdp recv %s: %w", method, err)
 		}
-		if msg.Method == "Network.requestWillBeSent" {
-			resType, _ := msg.Params["type"].(string)
-			if reqMap, ok := msg.Params["request"].(map[string]any); ok {
-				if u, ok := reqMap["url"].(string); ok && u != "" {
-					c.networkURLs = append(c.networkURLs, u)
-					switch resType {
-					case "XHR", "Fetch", "WebSocket", "EventSource":
-						c.xhrOrFetchURLs = append(c.xhrOrFetchURLs, resType+":"+u)
-					}
-				}
-			}
-		}
+		c.recordCDPEvent(msg)
 		if msg.ID == id {
 			if msg.Error != nil {
 				return nil, fmt.Errorf("cdp error %s (%d): %s", method, msg.Error.Code, msg.Error.Message)
@@ -187,10 +303,25 @@ func (c *cdpClient) navigate(t *testing.T, url string) {
 
 func (c *cdpClient) eval(t *testing.T, expr string) any {
 	t.Helper()
+	return c.evalOpts(t, expr, false)
+}
+
+func (c *cdpClient) evalWithUserGesture(t *testing.T, expr string) string {
+	t.Helper()
+	v := c.evalOpts(t, expr, true)
+	if s, ok := v.(string); ok {
+		return s
+	}
+	return fmt.Sprintf("%v", v)
+}
+
+func (c *cdpClient) evalOpts(t *testing.T, expr string, userGesture bool) any {
+	t.Helper()
 	raw, err := c.call("Runtime.evaluate", map[string]any{
 		"expression":    expr,
 		"awaitPromise":  true,
 		"returnByValue": true,
+		"userGesture":   userGesture,
 	})
 	if err != nil {
 		t.Fatalf("eval(%s): %v", expr, err)

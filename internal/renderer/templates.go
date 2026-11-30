@@ -446,10 +446,11 @@ func (d GuidePageData) JSONLDDiscovery() template.HTML {
 }
 
 type APIDocsPageData struct {
-	BaseURL     string
-	BookTitle   string
-	SpecVersion string
-	Title       string
+	BaseURL      string
+	BookTitle    string
+	BookLanguage string
+	SpecVersion  string
+	Title        string
 }
 
 func (d APIDocsPageData) DisplayBookTitle() string {
@@ -457,6 +458,13 @@ func (d APIDocsPageData) DisplayBookTitle() string {
 		return strings.TrimSpace(d.BookTitle)
 	}
 	return "Ghostbook"
+}
+
+func (d APIDocsPageData) DisplayLanguage() string {
+	if strings.TrimSpace(d.BookLanguage) != "" {
+		return strings.TrimSpace(d.BookLanguage)
+	}
+	return "en"
 }
 
 type SearchResultLineView struct {

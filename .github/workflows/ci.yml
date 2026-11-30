@@ -30,6 +30,9 @@ jobs:
             exit 1
           fi
 
+      - name: Verify vendored asset checksums
+        run: sha256sum -c VENDOR_CHECKSUMS.sha256
+
       - name: Vet
         run: go vet ./...
 

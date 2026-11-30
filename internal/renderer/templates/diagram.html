@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{.Book.DisplayLanguage}}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -12,7 +12,14 @@
   <meta name="markdown-url" content="{{.MarkdownPath}}">
   {{.JSONLDDiscovery}}
   <style>
-    html, body { margin: 0; padding: 0; background: #ffffff; min-height: 100vh; }
+    @font-face {
+      font-family: "Inter";
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+      src: url("/static/vendor/fonts/inter-normal.woff2") format("woff2");
+    }
+    html, body { margin: 0; padding: 0; background: #ffffff; min-height: 100vh; font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif; }
     body { display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 24px; }
     pre.mermaid { margin: 0; padding: 0; width: 100%; text-align: center; max-width: 100%; }
     pre.mermaid svg { max-width: 100%; height: auto; }
@@ -28,7 +35,14 @@
     window.mermaid.initialize({
       startOnLoad: false,
       theme: 'neutral',
-      securityLevel: 'strict'
+      fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif',
+      securityLevel: 'strict',
+      flowchart: {
+        useMaxWidth: true,
+        htmlLabels: true,
+        wrappingWidth: 280,
+        subGraphTitleMargin: { top: 8, bottom: 16 }
+      }
     });
     var el = document.getElementById('standaloneMermaidPre');
     if (!el) return;

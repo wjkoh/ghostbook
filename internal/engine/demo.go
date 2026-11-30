@@ -497,13 +497,20 @@ Atlas stores canonical state in an append-only local Git repository paired with 
 
 ` + "```mermaid" + `
 flowchart LR
-    Agent["AI Agent (MCP / RPC)"] --> Auth["Token Auth"]
-    Auth --> Engine["Single-Writer Engine"]
-    Engine --> Git["Embedded go-git"]
-    Engine --> SQLite["SQLite WAL + FTS5"]
-    Engine --> Snap["Atomic Read Snapshot"]
+    subgraph Ingress["Authenticated AI Agent<br/>Ingestion & Lock Plane"]
+        Agent["AI Agent (MCP / RPC)"] --> Auth["Token Auth"]
+        Auth --> Engine["Single-Writer Engine"]
+    end
+    subgraph Storage["Immutable Git & SQLite<br/>Durability Layer"]
+        Engine --> Git["Embedded go-git"]
+        Engine --> SQLite["SQLite WAL + FTS5"]
+        Engine --> Snap["Atomic Read Snapshot"]
+    end
     Snap --> Reader["SSR Web Reader"]
 ` + "```" + `
+
+> [!NOTE]
+> Every committed revision produces an immutable permalink and a theme-independent standalone SVG diagram URL.
 
 ## 2. Request Lifecycle & Replication
 

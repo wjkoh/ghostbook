@@ -5,16 +5,19 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
 )
 
 const (
+	DefaultBookLanguage       = "en"
 	DefaultMaxHeadingChars    = 42
 	MaxBookConfigBytes        = 32 * 1024
 	MaxBookTitleRunes         = 120
 	MaxBookKickerRunes        = 80
+	MaxBookLanguageRunes      = 35
 	MaxHeadingCharsLimit      = 200
 	MaxBannedWordsCount       = 100
 	MaxBannedWordRunes        = 64
@@ -22,12 +25,15 @@ const (
 	MaxExtraLLMsMarkdownRunes = 16000
 )
 
+var bcp47LanguageRe = regexp.MustCompile(`^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$`)
+
 // BookConfigFile represents the optional repository-level editorial configuration
 // stored at src/book.json. Pointer fields allow distinguishing omitted keys
 // (inherit CLI/env defaults) from explicit overrides (false, 0, "", or []).
 type BookConfigFile struct {
 	Title             *string                 `json:"title,omitempty"`
 	Kicker            *string                 `json:"kicker,omitempty"`
+	Language          *string                 `json:"language,omitempty"`
 	HidePoweredBy     *bool                   `json:"hide_powered_by,omitempty"`
 	Lint              *BookLintConfigFile     `json:"lint,omitempty"`
 	Timeline          *BookTimelineConfigFile `json:"timeline,omitempty"`
@@ -56,6 +62,7 @@ type EffectiveLintConfig struct {
 type EffectiveBookConfig struct {
 	BookTitle         string
 	BookKicker        string
+	Language          string
 	HidePoweredBy     bool
 	Lint              EffectiveLintConfig
 	TimelineGuidance  string
@@ -75,6 +82,7 @@ func defaultEffectiveBookConfig(base EngineConfig) EffectiveBookConfig {
 	return EffectiveBookConfig{
 		BookTitle:     title,
 		BookKicker:    kicker,
+		Language:      DefaultBookLanguage,
 		HidePoweredBy: base.HidePoweredBy,
 		Lint: EffectiveLintConfig{
 			MaxHeadingChars: DefaultMaxHeadingChars,
@@ -153,6 +161,19 @@ func ParseAndValidateBookConfig(raw []byte) (*BookConfigFile, error) {
 		cfg.Kicker = &clean
 	}
 
+	if cfg.Language != nil {
+		if strings.ContainsAny(*cfg.Language, "\r\n") {
+			return nil, fmt.Errorf("%w: language must be a single line", ErrInvalidArgument)
+		}
+		clean := strings.TrimSpace(*cfg.Language)
+		if clean != "" {
+			if utf8.RuneCountInString(clean) > MaxBookLanguageRunes || !bcp47LanguageRe.MatchString(clean) {
+				return nil, fmt.Errorf("%w: language %q must be a valid BCP-47 tag (e.g. en, ko, en-US)", ErrInvalidArgument, clean)
+			}
+		}
+		cfg.Language = &clean
+	}
+
 	if cfg.Lint != nil {
 		if cfg.Lint.MaxHeadingChars != nil {
 			v := *cfg.Lint.MaxHeadingChars
@@ -226,6 +247,9 @@ func ResolveEffectiveBookConfig(base EngineConfig, raw []byte) (EffectiveBookCon
 	if parsed.Kicker != nil && *parsed.Kicker != "" {
 		eff.BookKicker = *parsed.Kicker
 	}
+	if parsed.Language != nil && *parsed.Language != "" {
+		eff.Language = *parsed.Language
+	}
 	if parsed.HidePoweredBy != nil {
 		eff.HidePoweredBy = *parsed.HidePoweredBy
 	}
@@ -255,9 +279,14 @@ func FormatEffectiveBookConfigJSON(eff EffectiveBookConfig) string {
 	if banned == nil {
 		banned = []string{}
 	}
+	lang := strings.TrimSpace(eff.Language)
+	if lang == "" {
+		lang = DefaultBookLanguage
+	}
 	payload := struct {
 		Title         string `json:"title"`
 		Kicker        string `json:"kicker"`
+		Language      string `json:"language"`
 		HidePoweredBy bool   `json:"hide_powered_by"`
 		Lint          struct {
 			MaxHeadingChars int      `json:"max_heading_chars"`
@@ -271,6 +300,7 @@ func FormatEffectiveBookConfigJSON(eff EffectiveBookConfig) string {
 	}{
 		Title:             eff.BookTitle,
 		Kicker:            eff.BookKicker,
+		Language:          lang,
 		HidePoweredBy:     eff.HidePoweredBy,
 		ExtraLLMsMarkdown: eff.ExtraLLMsMarkdown,
 	}

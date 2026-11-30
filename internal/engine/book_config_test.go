@@ -86,11 +86,29 @@ func TestBookConfig_ParseValidateAndPrecedence_UT_CFG_01_02(t *testing.T) {
 		{"multiline_title", []byte(`{"title":"Line1\nLine2"}`)},
 		{"multiline_kicker", []byte(`{"kicker":"Line1\r\nLine2"}`)},
 		{"too_many_banned", tooManyBannedJSON},
+		{"invalid_language_script", []byte(`{"language":"en\"><script>"}`)},
+		{"invalid_language_spaces", []byte(`{"language":"en US"}`)},
+		{"invalid_language_single_char", []byte(`{"language":"x"}`)},
 	}
 	for _, tc := range badPayloads {
 		if _, err := engine.ParseAndValidateBookConfig(tc.raw); !errors.Is(err, engine.ErrInvalidArgument) {
 			t.Fatalf("case %s: expected ErrInvalidArgument, got %v", tc.name, err)
 		}
+	}
+
+	// UT-CFG-LANG-01: Default en, valid BCP-47 overrides (ko, en-US), and fail-safe fallback
+	if effDefault.Language != "en" {
+		t.Fatalf("expected default language en, got %q", effDefault.Language)
+	}
+	for _, tag := range []string{"ko", "en-US", "zh-Hans"} {
+		effLang, langWarn := engine.ResolveEffectiveBookConfig(base, []byte(`{"language":"`+tag+`"}`))
+		if langWarn != "" || effLang.Language != tag {
+			t.Fatalf("expected language %q with zero warning, got lang=%q warn=%q", tag, effLang.Language, langWarn)
+		}
+	}
+	effBadLang, badWarn := engine.ResolveEffectiveBookConfig(base, []byte(`{"language":"not valid!"}`))
+	if badWarn == "" || effBadLang.Language != "en" {
+		t.Fatalf("expected invalid language fail-safe fallback to en with warning, got lang=%q warn=%q", effBadLang.Language, badWarn)
 	}
 }
 
