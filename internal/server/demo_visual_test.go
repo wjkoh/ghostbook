@@ -149,6 +149,12 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 	if svgs := cdp.evalString(t, `String(document.querySelectorAll('.mermaid-container svg').length)`); svgs != "2" {
 		t.Errorf("expected 2 rendered Mermaid SVGs in Chapter 1, got %s", svgs)
 	}
+	if figOK := cdp.evalString(t, `(() => {
+		const img = document.querySelector('#chapterProse img[src="/static/demo/latency-profile.svg"]');
+		return String(!!(img && img.complete && img.naturalWidth > 0 && img.getAttribute('data-zoomable') === 'true'));
+	})()`); figOK != "true" {
+		t.Errorf("expected Chapter 1 zoomable latency-profile.svg figure to load cleanly, got %s", figOK)
+	}
 	cdp.screenshotWithOptions(t, shot("02-chapter1-light-full.png"), true)
 
 	cdp.eval(t, `setReaderTheme('dark')`)

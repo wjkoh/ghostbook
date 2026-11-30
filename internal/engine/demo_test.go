@@ -61,13 +61,38 @@ func TestSeedDemoBook_PopulatesRichLineageTimelineAndIdempotency(t *testing.T) {
 		t.Fatalf("expected nested chapter 01a-failover-runbook at depth 1, got ok=%v ch=%+v", ok, ch)
 	}
 
-	// UT-DEMO-02: Verify Chapter 1 includes multi-line Mermaid subgraph and GitHub [!NOTE] alert callout
+	// UT-DEMO-02: Verify Chapter 1 includes multi-line Mermaid subgraph, GitHub [!NOTE] alert, and zoomable figure
 	ch1 := snap.BySlug["01-system-architecture"]
 	if ch1 == nil || !strings.Contains(ch1.Markdown, "subgraph Ingress") || !strings.Contains(ch1.Markdown, "> [!NOTE]") {
 		t.Fatalf("UT-DEMO-02: expected multi-line Mermaid subgraph and [!NOTE] callout in Chapter 1")
 	}
-	if !strings.Contains(string(ch1.RenderedHTML), `class="callout callout-note"`) || !strings.Contains(string(ch1.RenderedHTML), `class="table-outer"`) {
-		t.Fatalf("UT-DEMO-02: expected rendered callout-note and table-outer in Chapter 1 HTML")
+	if !strings.Contains(string(ch1.RenderedHTML), `class="callout callout-note"`) || !strings.Contains(string(ch1.RenderedHTML), `class="table-outer"`) || !strings.Contains(string(ch1.RenderedHTML), `/static/demo/latency-profile.svg`) {
+		t.Fatalf("UT-DEMO-02: expected rendered callout-note, table-outer, and latency-profile figure in Chapter 1 HTML")
+	}
+
+	// Verify SeedDemoBook covers all 5 GitHub alerts and all 6 inline editorial callouts across active chapters
+	var allDemoHTML strings.Builder
+	for _, ch := range snap.Chapters {
+		allDemoHTML.WriteString(string(ch.RenderedHTML))
+	}
+	combined := allDemoHTML.String()
+	for _, wantClass := range []string{
+		`class="callout callout-note"`,
+		`class="callout callout-tip"`,
+		`class="callout callout-important"`,
+		`class="callout callout-warning"`,
+		`class="callout callout-caution"`,
+		`class="editorial-callout editorial-callout-comment"`,
+		`class="editorial-callout editorial-callout-todo"`,
+		`class="editorial-callout editorial-callout-update"`,
+		`class="editorial-callout editorial-callout-decision"`,
+		`class="editorial-callout editorial-callout-question"`,
+		`class="editorial-callout editorial-callout-archive"`,
+		"<blockquote>\n<p>A living book compounds",
+	} {
+		if !strings.Contains(combined, wantClass) {
+			t.Fatalf("UT-DEMO-03: expected SeedDemoBook active chapters to showcase %q", wantClass)
+		}
 	}
 
 	// Verify lint cleanliness across all active demo chapters

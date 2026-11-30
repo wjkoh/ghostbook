@@ -958,6 +958,8 @@ func StaticAssetsHandler() http.Handler {
 			w.Header().Set("Content-Type", "text/css; charset=utf-8")
 		case strings.HasSuffix(p, ".js"):
 			w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		case strings.HasSuffix(p, ".svg"):
+			w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
 		}
 		fileServer.ServeHTTP(w, r)
 	})

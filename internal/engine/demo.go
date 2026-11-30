@@ -444,6 +444,7 @@ func chapterSHAFromSnap(snap *renderer.RenderedBook, slug string) string {
 const demoBookConfigJSON = `{
   "title": "Atlas Systems Handbook",
   "kicker": "Interactive Demo",
+  "language": "en",
   "hide_powered_by": false,
   "lint": {
     "max_heading_chars": 42,
@@ -468,9 +469,14 @@ Living Demo Edition · Co-Authors: Alice Chen, Bob Rivera, Carol Park
 
 This local demo instance runs **Ghostbook** with a complete multi-author Git history, live SQLite FTS5 search, KaTeX math, self-hosted Mermaid diagrams, and pre-registered co-authors. Every chapter below simulates a real engineering and product handbook maintained exclusively by AI agents over remote MCP and ConnectRPC.
 
+> A living book compounds institutional reasoning only when every change preserves who wrote it, why it changed, and which decision it superseded.
+
+> [!TIP]
+> Press Cmd+K (or Ctrl+K) anywhere to search across every chapter, switch between Light, Sepia, and Dark reading themes in the top bar, or click any diagram or figure to inspect it in full-screen lightbox view.
+
 Use the left sidebar or jump directly into key areas:
 
-- Read [Chapter 1: System Architecture](/chapters/01-system-architecture) for Mermaid diagrams, comparative tables, and multi-author Git blame.
+- Read [Chapter 1: System Architecture](/chapters/01-system-architecture) for Mermaid diagrams, comparative tables, click-to-zoom figures, and multi-author Git blame.
 - Explore [Chapter 2: Agent Authoring Workflow](/chapters/02-agent-workflow) for KaTeX equations, optimistic locking code snippets, and benchmark results.
 - Inspect [Style Guide & Rules](/STYLE_GUIDE) to see repository-managed editorial rules and active book configuration.
 - Open [Git Commit Log](/changelog) and [Agent Activity](/activity) to trace every commit and tool invocation.
@@ -539,6 +545,10 @@ sequenceDiagram
 
 All tiers run inside a single static Go binary with zero external coordinators.
 
+![Atlas Storage Engine Read Latency Profile](/static/demo/latency-profile.svg)
+
+> **[Decision · Bob Rivera · 2026-11-19]:** Standardize on embedded go-git plus SQLite WAL inside one static binary instead of adding an external coordinator fleet.
+
 ## 4. Open Design Questions
 
 See [Section 1A: Regional Failover Runbook](/chapters/01a-failover-runbook) for step-by-step promotion steps during an availability-zone outage.
@@ -566,6 +576,9 @@ $$P(\text{quorum}) = \sum_{k=\lceil (n+1)/2 \rceil}^{n} \binom{n}{k} p^k (1 - p)
 
 Agents must pass the revision SHA or sequential number returned by read_chapter when submitting a patch. If another co-author's agent committed first, Ghostbook rejects the stale write cleanly instead of clobbering prose.
 
+> [!IMPORTANT]
+> Always read the live chapter revision immediately before patching and pass expected_revision_sha so concurrent agent sessions fail closed instead of overwriting sibling edits.
+
 ` + "```json" + `
 {
   "tool": "patch_chapter",
@@ -588,6 +601,8 @@ Agents must pass the revision SHA or sequential number returned by read_chapter 
 | Full-Book FTS5 Query | 32 readers | 3.4 ms | 0.0% | 0 |
 
 > **[Comment · Carol Park · 2026-11-19]:** Confirm whether follower reads should require bounded staleness under 250 ms before promoting the draft.
+
+> **[Question · Carol Park · 2026-11-19]:** Should per-book read-repair throttling ceilings live in src/book.json or remain deployment-level flags?
 `
 
 const demoFailoverSubchapterMarkdown = `# Section 1A: Regional Failover Runbook
@@ -598,17 +613,27 @@ Living Demo Edition · Co-Authors: Alice Chen, Bob Rivera, Carol Park
 
 Initiate regional failover when primary zone health checks fail for three consecutive 10-second probes or when write-ahead log replication lag exceeds 5 seconds.
 
+> [!WARNING]
+> Freeze incoming write tokens at the reverse proxy before flipping DNS or tunnel origins so split-brain commits cannot land on both regions.
+
 ## 2. Promotion Sequence
 
 1. Freeze incoming write tokens at the reverse proxy while draining active in-flight commits.
 2. Verify the standby replica has applied the latest Git commit SHA from the backup remote.
 3. Flip DNS or tunnel origin to the promoted node and confirm /healthz reports the expected revision number.
 4. Resume write traffic and validate the next periodic remote sync succeeds within 60 seconds.
+
+> [!CAUTION]
+> Never force-push an unverified standby repository over a divergent primary remote; inspect commit lineage and reconcile conflicts locally first.
+
+> **[Update · Bob Rivera · 2026-11-28]:** Q4 failover drill cut end-to-end cold recovery time from 45 seconds to 31 seconds after pre-warming standby WAL indexes.
 `
 
 const demoDraftQuorumMarkdown = `# Draft: Quorum Read Tuning
 
 Staged Review Draft · Author: Carol Park
+
+> **[Archived · Carol Park · 2026-11-29]:** Findings folded into Chapter 2 (bounded-staleness follower reads); preserved here as an immutable historical permalink.
 
 ## 1. Experimental Summary
 
@@ -650,6 +675,8 @@ book.example.com {
 - Confirm Ghostbook binds strictly to 127.0.0.1:8090 with no public firewall port on 8090.
 - Pin GitHub SSH host keys via GITHUB_KNOWN_HOSTS_PATH instead of disabling verification.
 - Verify /healthz returns HTTP 200 and matches HEAD before promoting staged binaries.
+
+> **[Draft · Carol Park · 2026-11-29]:** Preliminary systemd socket-activation latency figures are pending final measurement on ARM64 Linux hosts.
 
 > **[TODO · Carol Park · 2026-11-19]:** Add a systemd socket-activation benchmark comparing cold start versus staged binary swap.
 `
