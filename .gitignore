@@ -8,3 +8,4 @@ data/
 *.env
 coverage.out
 .DS_Store
+.direnv/
