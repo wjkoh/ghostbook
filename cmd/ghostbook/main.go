@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -306,9 +307,18 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		}()
 	}
 
+	telemetry := server.NewRequestTelemetry()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		server.StartRuntimeHeartbeat(runCtx, eng, version, telemetry, 30*time.Minute)
+	}()
+
 	handler := server.NewHTTPHandler(eng, server.HTTPHandlerOptions{
 		AllowedHosts:   effectiveAllowedHosts,
 		URLPrefixStrip: effectivePrefixStrip,
+		Version:        version,
+		Telemetry:      telemetry,
 	})
 	httpSrv := &http.Server{
 		Handler:           handler,
@@ -339,6 +349,16 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		shutWG.Wait()
 	}()
 
+	if snap := eng.CurrentSnapshot(); snap != nil {
+		slog.Info("ghostbook_started",
+			"version", version,
+			"addr", ln.Addr().String(),
+			"head_rev", fmt.Sprintf("r%d", snap.HeadRevisionNumber),
+			"head_sha", snap.HeadCommitSHA,
+			"chapters", len(snap.Chapters),
+			"language", snap.DisplayLanguage(),
+		)
+	}
 	log.Printf("%s (Ghostbook %s) listening on %s (base=%s, data=%s)", effectiveTitle, version, ln.Addr().String(), *baseURL, *dataDir)
 	serveErr := httpSrv.Serve(ln)
 	cancelRun()

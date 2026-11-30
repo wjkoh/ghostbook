@@ -16,10 +16,12 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"runtime"
 	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -280,7 +282,11 @@ func EmailURLRouterMiddleware(eng *engine.BookEngine, mcpHandler http.Handler, c
 	})
 }
 
-func handleHealthz(eng *engine.BookEngine) http.HandlerFunc {
+func handleHealthz(eng *engine.BookEngine, version string) http.HandlerFunc {
+	ver := strings.TrimSpace(version)
+	if ver == "" {
+		ver = "dev"
+	}
 	return func(w http.ResponseWriter, _ *http.Request) {
 		headSHA := ""
 		headRev := ""
@@ -302,6 +308,7 @@ func handleHealthz(eng *engine.BookEngine) http.HandlerFunc {
 		}
 		writeJSON(w, map[string]any{
 			"status":                "ok",
+			"version":               ver,
 			"head_sha":              headSHA,
 			"head_revision":         headRev,
 			"chapters_count":        chaptersCount,
@@ -404,10 +411,80 @@ func newDynamicMCPProvider(eng *engine.BookEngine) func(*http.Request) *mcp.Serv
 }
 
 // HTTPHandlerOptions customizes optional host reflection and path-prefix stripping on NewHTTPHandler.
+// RequestTelemetry tracks lightweight atomic counters for periodic runtime health heartbeats.
+type RequestTelemetry struct {
+	StartedAt     time.Time
+	TotalRequests atomic.Int64
+	Status4xx     atomic.Int64
+	Status5xx     atomic.Int64
+	SlowRequests  atomic.Int64
+	StaticErrors  atomic.Int64
+	MCPRequests   atomic.Int64
+}
+
+func NewRequestTelemetry() *RequestTelemetry {
+	return &RequestTelemetry{StartedAt: time.Now().UTC()}
+}
+
+// StartRuntimeHeartbeat logs periodic structured runtime and traffic telemetry until ctx is cancelled.
+func StartRuntimeHeartbeat(ctx context.Context, eng *engine.BookEngine, version string, tel *RequestTelemetry, interval time.Duration) {
+	if interval <= 0 {
+		interval = 30 * time.Minute
+	}
+	if tel == nil {
+		tel = NewRequestTelemetry()
+	}
+	ver := strings.TrimSpace(version)
+	if ver == "" {
+		ver = "dev"
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			var ms runtime.MemStats
+			runtime.ReadMemStats(&ms)
+			headSHA, headRev, chapters := "", "", 0
+			if eng != nil {
+				if snap := eng.CurrentSnapshot(); snap != nil {
+					headSHA = snap.HeadCommitSHA
+					if snap.HeadRevisionNumber > 0 {
+						headRev = fmt.Sprintf("r%d", snap.HeadRevisionNumber)
+					}
+					chapters = len(snap.Chapters)
+				}
+			}
+			slog.Info("runtime_heartbeat",
+				"version", ver,
+				"uptime_sec", int64(time.Since(tel.StartedAt).Seconds()),
+				"goroutines", runtime.NumGoroutine(),
+				"heap_alloc_mb", float64(ms.HeapAlloc)/(1024*1024),
+				"sys_mb", float64(ms.Sys)/(1024*1024),
+				"head_rev", headRev,
+				"head_sha", headSHA,
+				"chapters", chapters,
+				"requests_total", tel.TotalRequests.Load(),
+				"requests_4xx", tel.Status4xx.Load(),
+				"requests_5xx", tel.Status5xx.Load(),
+				"requests_slow", tel.SlowRequests.Load(),
+				"static_errors", tel.StaticErrors.Load(),
+				"mcp_requests", tel.MCPRequests.Load(),
+			)
+		}
+	}
+}
+
 type HTTPHandlerOptions struct {
 	AllowedHosts   []string
 	URLPrefixStrip string
+	Version        string
+	Telemetry      *RequestTelemetry
 }
+
+const faviconSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#141413"/><path d="M8 10.5c0-.8.7-1.5 1.5-1.5h4.2c1.2 0 2.3.5 2.3 1.7V23c-.5-.8-1.4-1.2-2.5-1.2H9.5c-.8 0-1.5-.7-1.5-1.5v-9.8zm16 0c0-.8-.7-1.5-1.5-1.5h-4.2c-1.2 0-2.3.5-2.3 1.7V23c.5-.8 1.4-1.2 2.5-1.2h4c.8 0 1.5-.7 1.5-1.5v-9.8z" fill="none" stroke="#fcfcfa" stroke-width="1.8" stroke-linejoin="round"/></svg>`
 
 const maxRPCBodyBytes = 16 << 20
 
@@ -471,6 +548,11 @@ func NewHTTPHandler(eng *engine.BookEngine, opts ...HTTPHandlerOptions) http.Han
 	connectPath, rawConnectHandler := bookv1connect.NewBookServiceHandler(connectAdapter)
 	connectHandler := maxBodyBytesMiddleware(maxRPCBodyBytes, rawConnectHandler)
 
+	tel := cfg.Telemetry
+	if tel == nil {
+		tel = NewRequestTelemetry()
+	}
+
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", AuthMiddleware(eng, mcpHTTPHandler))
 	mux.Handle("/mcp/", AuthMiddleware(eng, mcpHTTPHandler))
@@ -479,19 +561,24 @@ func NewHTTPHandler(eng *engine.BookEngine, opts ...HTTPHandlerOptions) http.Han
 	mux.HandleFunc("/api-docs", ServeOpenAPIDocs(eng))
 	mux.HandleFunc("/docs", ServeOpenAPIDocs(eng))
 	mux.Handle("/static/", http.StripPrefix("/static/", renderer.StaticAssetsHandler()))
+	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		_, _ = io.WriteString(w, faviconSVG)
+	})
 	mux.HandleFunc("/robots.txt", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Cache-Control", "public, max-age=300")
 		_, _ = io.WriteString(w, RobotsTxtBody)
 	})
-	mux.HandleFunc("/healthz", handleHealthz(eng))
+	mux.HandleFunc("/healthz", handleHealthz(eng, cfg.Version))
 	mux.HandleFunc("/api/github-webhook", handleGitHubWebhook(eng))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		serveWebStudio(eng, cfg.URLPrefixStrip, w, r)
 	})
 
 	return allowedHostsMiddleware(eng.BaseURL(), cfg.AllowedHosts,
-		requestLoggerMiddleware(eng, EmailURLRouterMiddleware(eng, mcpHTTPHandler, connectHandler, mux)))
+		requestLoggerMiddleware(eng, tel, EmailURLRouterMiddleware(eng, mcpHTTPHandler, connectHandler, mux)))
 }
 
 type statusRecorder struct {
@@ -529,24 +616,64 @@ func (r *statusRecorder) Unwrap() http.ResponseWriter {
 	return r.ResponseWriter
 }
 
+// RedactSecretInPath scrubs author secret keys or opaque tokens inside any /u/<cred>/ segment
+// whether at the start of the path or nested beneath discovery/proxy prefixes (such as RFC 9728
+// /.well-known/oauth-protected-resource/u/<email>:<secret>/mcp probes).
+func RedactSecretInPath(p string) string {
+	return redactSecretInPath(p)
+}
+
 func redactSecretInPath(p string) string {
-	if !strings.HasPrefix(p, "/u/") {
+	idx := strings.Index(p, "/u/")
+	if idx < 0 {
 		return p
 	}
-	rawEmailPart, suffix, ok := splitEmailRoutePath(p)
+	prefix := p[:idx]
+	rest := p[idx:]
+	rawEmailPart, suffix, ok := splitEmailRoutePath(rest)
 	if !ok {
-		return "/u/***"
+		return prefix + "/u/***"
 	}
+	// Recursively redact any additional nested /u/ segments in suffix.
+	redactedSuffix := redactSecretInPath(suffix)
 	if colonIdx := strings.IndexByte(rawEmailPart, ':'); colonIdx >= 0 {
-		return "/u/" + rawEmailPart[:colonIdx] + ":***" + suffix
+		return prefix + "/u/" + rawEmailPart[:colonIdx] + ":***" + redactedSuffix
 	}
 	if pctIdx := strings.Index(strings.ToLower(rawEmailPart), "%3a"); pctIdx >= 0 {
-		return "/u/" + rawEmailPart[:pctIdx] + ":***" + suffix
+		return prefix + "/u/" + rawEmailPart[:pctIdx] + ":***" + redactedSuffix
 	}
 	if !strings.Contains(rawEmailPart, "@") {
-		return "/u/***" + suffix
+		return prefix + "/u/***" + redactedSuffix
 	}
-	return p
+	return prefix + "/u/" + rawEmailPart + redactedSuffix
+}
+
+// ClientIPForLog resolves the real client IP behind trusted loopback reverse proxies (e.g. Caddy/Cloudflare)
+// while ignoring spoofable forwarding headers when requests arrive directly from non-loopback sockets.
+func ClientIPForLog(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	remoteHost := strings.TrimSpace(r.RemoteAddr)
+	if host, _, err := net.SplitHostPort(remoteHost); err == nil {
+		remoteHost = host
+	}
+	ip := net.ParseIP(strings.Trim(remoteHost, "[]"))
+	if ip != nil && ip.IsLoopback() {
+		if cfIP := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cfIP != "" {
+			return cfIP
+		}
+		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+			if first, _, ok := strings.Cut(xff, ","); ok {
+				if clean := strings.TrimSpace(first); clean != "" {
+					return clean
+				}
+			} else {
+				return xff
+			}
+		}
+	}
+	return r.RemoteAddr
 }
 
 // RobotsTagHeaderValue instructs all search engines and web archivers never to index, follow, cache, or snippet any response.
@@ -794,10 +921,13 @@ func isAuthenticatedAgentRoute(r *http.Request) bool {
 		strings.HasPrefix(p, "/book.v1.BookService/")
 }
 
-func requestLoggerMiddleware(eng *engine.BookEngine, next http.Handler) http.Handler {
+const slowRequestThresholdMs int64 = 500
+
+func requestLoggerMiddleware(eng *engine.BookEngine, tel *RequestTelemetry, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		safePath := redactSecretInPath(r.URL.Path)
+		clientIP := ClientIPForLog(r)
 		ua := r.Header.Get("User-Agent")
 		if IsExternalInteractiveFetcherUserAgent(ua) {
 			w.Header().Set("X-Robots-Tag", InteractiveFetcherRobotsTagHeaderValue)
@@ -808,8 +938,8 @@ func requestLoggerMiddleware(eng *engine.BookEngine, next http.Handler) http.Han
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Content-Security-Policy", DefaultContentSecurityPolicy)
-		if r.URL.Path != "/robots.txt" && r.URL.Path != "/healthz" && !isAuthenticatedAgentRoute(r) && IsBlockedSearchCrawlerUserAgent(ua) {
-			slog.Warn("http_crawler_blocked", "method", r.Method, "path", safePath, "ua", ua)
+		if r.URL.Path != "/robots.txt" && r.URL.Path != "/healthz" && r.URL.Path != "/favicon.ico" && !isAuthenticatedAgentRoute(r) && IsBlockedSearchCrawlerUserAgent(ua) {
+			slog.Warn("http_crawler_blocked", "method", r.Method, "path", safePath, "client_ip", clientIP, "ua", ua)
 			http.Error(w, "Forbidden: search engine indexing and bulk scraping are disallowed", http.StatusForbidden)
 			return
 		}
@@ -818,7 +948,10 @@ func requestLoggerMiddleware(eng *engine.BookEngine, next http.Handler) http.Han
 		defer func() {
 			if recVal := recover(); recVal != nil {
 				stack := string(debug.Stack())
-				slog.Error("http_panic_recovered", "method", r.Method, "path", safePath, "panic", fmt.Sprintf("%v", recVal))
+				if tel != nil {
+					tel.Status5xx.Add(1)
+				}
+				slog.Error("http_panic_recovered", "method", r.Method, "path", safePath, "client_ip", clientIP, "panic", fmt.Sprintf("%v", recVal))
 				if eng != nil {
 					eng.NotifyAlert(r.Context(), "http_panic", fmt.Sprintf("Panic on %s %s: %v", r.Method, safePath, recVal), stack)
 				}
@@ -830,22 +963,65 @@ func requestLoggerMiddleware(eng *engine.BookEngine, next http.Handler) http.Han
 
 		next.ServeHTTP(rec, r)
 
-		// Skip noisy static asset and health-probe logs when status is 2xx/3xx
-		if rec.status < 400 && (r.URL.Path == "/healthz" || strings.HasPrefix(r.URL.Path, "/static/")) {
+		durationMs := time.Since(start).Milliseconds()
+		isStatic := strings.HasPrefix(r.URL.Path, "/static/")
+		isMCP := r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") || strings.HasSuffix(r.URL.Path, "/mcp")
+		if tel != nil {
+			tel.TotalRequests.Add(1)
+			if isMCP {
+				tel.MCPRequests.Add(1)
+			}
+			if rec.status >= 500 {
+				tel.Status5xx.Add(1)
+			} else if rec.status >= 400 {
+				tel.Status4xx.Add(1)
+			}
+			if isStatic && rec.status >= 400 {
+				tel.StaticErrors.Add(1)
+			}
+			if durationMs >= slowRequestThresholdMs {
+				tel.SlowRequests.Add(1)
+			}
+		}
+
+		// Skip noisy static asset, favicon, and health-probe logs when status is 2xx/3xx and fast
+		if rec.status < 400 && durationMs < slowRequestThresholdMs && (r.URL.Path == "/healthz" || r.URL.Path == "/favicon.ico" || isStatic) {
 			return
 		}
-		durationMs := time.Since(start).Milliseconds()
-		if rec.status >= 500 && eng != nil {
-			eng.NotifyAlert(r.Context(), "http_5xx", fmt.Sprintf("HTTP %d on %s %s", rec.status, r.Method, safePath), fmt.Sprintf("RemoteAddr: %s\nStatus: %d\nDurationMs: %d", r.RemoteAddr, rec.status, durationMs))
-		}
-		if rec.status >= 400 {
+		if rec.status >= 500 {
+			if eng != nil {
+				eng.NotifyAlert(r.Context(), "http_5xx", fmt.Sprintf("HTTP %d on %s %s", rec.status, r.Method, safePath), fmt.Sprintf("ClientIP: %s\nRemoteAddr: %s\nStatus: %d\nDurationMs: %d", clientIP, r.RemoteAddr, rec.status, durationMs))
+			}
+			slog.Error("http_request_5xx",
+				"method", r.Method,
+				"path", safePath,
+				"status", rec.status,
+				"bytes", rec.bytes,
+				"duration_ms", durationMs,
+				"client_ip", clientIP,
+				"static_asset", isStatic,
+				"ua", ua,
+			)
+		} else if rec.status >= 400 {
 			slog.Warn("http_request",
 				"method", r.Method,
 				"path", safePath,
 				"status", rec.status,
 				"bytes", rec.bytes,
 				"duration_ms", durationMs,
+				"client_ip", clientIP,
 				"remote_addr", r.RemoteAddr,
+				"static_asset", isStatic,
+				"ua", ua,
+			)
+		} else if durationMs >= slowRequestThresholdMs {
+			slog.Warn("http_request_slow",
+				"method", r.Method,
+				"path", safePath,
+				"status", rec.status,
+				"bytes", rec.bytes,
+				"duration_ms", durationMs,
+				"client_ip", clientIP,
 				"ua", ua,
 			)
 		} else if r.URL.Path == "/robots.txt" {

@@ -28,12 +28,42 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
+        flex-wrap: wrap;
+        gap: 10px 16px;
         z-index: 20;
+      }
+      .print-toolbar-left {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+      }
+      .print-toolbar-meta {
+        font-size: 12.5px;
+        color: #222222;
       }
       .print-container {
         max-width: 7.0in;
         margin: 0 auto;
-        padding: 36px 0 72px;
+        padding: 36px 24px 72px;
+      }
+      @media screen and (max-width: 720px) {
+        .print-toolbar {
+          padding: 10px 16px;
+        }
+        .print-container {
+          padding: 24px 18px 56px;
+        }
+        .print-cover {
+          padding: 24px 0 24px;
+        }
+        .print-toc-item {
+          flex-wrap: wrap;
+          gap: 2px 12px;
+        }
+        .print-toc-meta {
+          margin-left: 0;
+        }
       }
       .print-cover {
         padding: 40px 0 32px;
@@ -131,9 +161,9 @@
 </head>
 <body data-markdown-url="{{.MarkdownPath}}">
   <div class="print-toolbar">
-    <div>
+    <div class="print-toolbar-left">
       <a href="/" class="studio-btn">← Back to Interactive Studio</a>
-      <span style="margin-left:12px;font-size:12.5px;color:#222;">US-Letter Grayscale-Laser-Printer Edition · Revision <strong>r{{.Book.HeadRevisionNumber}} ({{.Book.HeadCommitSHA}})</strong> · {{len .Book.Chapters}} {{if eq (len .Book.Chapters) 1}}Chapter{{else}}Chapters{{end}} · {{formatNumber .TotalWords}} Words</span>
+      <span class="print-toolbar-meta">US-Letter Grayscale-Laser-Printer Edition · Revision <strong>r{{.Book.HeadRevisionNumber}} ({{.Book.HeadCommitSHA}})</strong> · {{len .Book.Chapters}} {{if eq (len .Book.Chapters) 1}}Chapter{{else}}Chapters{{end}} · {{formatNumber .TotalWords}} Words</span>
     </div>
     <div>
       <button class="studio-btn primary" id="btnPrintBook" onclick="window.print()">⎙ Print / Save as US-Letter PDF</button>

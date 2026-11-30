@@ -181,6 +181,14 @@ func TestMonographCraft_GitHubAlertsAndXSSSafety_UT_ALERT_01_XSS_01(t *testing.T
 
 > **[TODO · Bob Rivera · 2026-11-29]:** Editorial inline todo stays untouched.
 
+> **[Update · 2026-11-29]:** Reconciled Q4 numbers.
+
+> **[Decision · 2026-11-29]:** Lock single-binary architecture.
+
+> **[Question · Carol Park]:** Confirm custody cutoff.
+
+> **[Archived 2026-11-29]:** Superseded draft snapshot.
+
 > [!NOTE] <script>alert("xss1")</script>
 > Line with inline script after marker must not trigger alert or leak script.
 
@@ -209,6 +217,12 @@ fmt.Println("<script>safe</script>")
 		`<div class="callout callout-caution" role="note"><p class="callout-title">Caution</p>`,
 		`<blockquote>`,
 		`Plain standard blockquote should remain a blockquote.`,
+		`<blockquote class="editorial-callout editorial-callout-comment" data-callout="comment">`,
+		`<blockquote class="editorial-callout editorial-callout-todo" data-callout="todo">`,
+		`<blockquote class="editorial-callout editorial-callout-update" data-callout="update">`,
+		`<blockquote class="editorial-callout editorial-callout-decision" data-callout="decision">`,
+		`<blockquote class="editorial-callout editorial-callout-question" data-callout="question">`,
+		`<blockquote class="editorial-callout editorial-callout-archive" data-callout="archive">`,
 		`Editorial inline comment stays untouched.`,
 		`Editorial inline todo stays untouched.`,
 	} {

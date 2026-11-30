@@ -262,6 +262,7 @@ var (
 	KindAlertCallout = ast.NewNodeKind("AlertCallout")
 
 	githubAlertMarkerRe = regexp.MustCompile(`(?i)^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*$`)
+	editorialCalloutRe  = regexp.MustCompile(`(?i)^(?:\[\s*(COMMENT|TODO|UPDATE|DECISION|OPEN\s+QUESTION|QUESTION|DRAFT|ARCHIVED?)\b[^\]]*\]\s*:?|(UPDATE|ARCHIVED|DRAFT)\s*(?:\([^)]+\))?\s*:)`)
 	chromaHTMLFormatter = chromahtml.New(
 		chromahtml.WithClasses(true),
 		chromahtml.PreventSurroundingPre(false),
@@ -597,6 +598,87 @@ func (t *githubAlertASTTransformer) Transform(doc *ast.Document, reader text.Rea
 	}
 }
 
+type editorialCalloutBlockquoteTransformer struct{}
+
+func extractPlainTextPrefix(n ast.Node, source []byte, limit int) string {
+	var b strings.Builder
+	_ = ast.Walk(n, func(cur ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering || b.Len() >= limit {
+			return ast.WalkContinue, nil
+		}
+		switch v := cur.(type) {
+		case *ast.Text:
+			b.Write(v.Segment.Value(source))
+			if v.SoftLineBreak() || v.HardLineBreak() {
+				b.WriteByte(' ')
+			}
+		case *ast.String:
+			b.Write(v.Value)
+		case *ast.CodeSpan:
+			for c := v.FirstChild(); c != nil; c = c.NextSibling() {
+				if t, ok := c.(*ast.Text); ok {
+					b.Write(t.Segment.Value(source))
+				}
+			}
+			return ast.WalkSkipChildren, nil
+		}
+		return ast.WalkContinue, nil
+	})
+	return strings.TrimSpace(b.String())
+}
+
+func classifyEditorialCallout(rawTag string) string {
+	switch strings.ToUpper(strings.Join(strings.Fields(rawTag), " ")) {
+	case "COMMENT":
+		return "comment"
+	case "TODO":
+		return "todo"
+	case "UPDATE":
+		return "update"
+	case "DECISION":
+		return "decision"
+	case "QUESTION", "OPEN QUESTION":
+		return "question"
+	case "DRAFT", "ARCHIVE", "ARCHIVED":
+		return "archive"
+	default:
+		return ""
+	}
+}
+
+func (t *editorialCalloutBlockquoteTransformer) Transform(doc *ast.Document, reader text.Reader, pc parser.Context) {
+	source := reader.Source()
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		bq, ok := n.(*ast.Blockquote)
+		if !ok {
+			return ast.WalkContinue, nil
+		}
+		firstPara, ok := bq.FirstChild().(*ast.Paragraph)
+		if !ok {
+			return ast.WalkContinue, nil
+		}
+		lead := extractPlainTextPrefix(firstPara, source, 120)
+		m := editorialCalloutRe.FindStringSubmatch(lead)
+		if len(m) < 3 {
+			return ast.WalkContinue, nil
+		}
+		rawTag := m[1]
+		if rawTag == "" {
+			rawTag = m[2]
+		}
+		kind := classifyEditorialCallout(rawTag)
+		if kind == "" {
+			return ast.WalkContinue, nil
+		}
+		bq.SetAttributeString("class", []byte("editorial-callout editorial-callout-"+kind))
+		bq.SetAttributeString("data-callout", []byte(kind))
+		return ast.WalkContinue, nil
+	})
+}
+
 type ghostbookASTHTMLRenderer struct{}
 
 func (r *ghostbookASTHTMLRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
@@ -748,6 +830,7 @@ func (e *ghostbookASTExtension) Extend(m goldmark.Markdown) {
 		parser.WithASTTransformers(
 			util.Prioritized(&mermaidASTTransformer{}, 50),
 			util.Prioritized(&githubAlertASTTransformer{}, 60),
+			util.Prioritized(&editorialCalloutBlockquoteTransformer{}, 70),
 		),
 	)
 	m.Renderer().AddOptions(

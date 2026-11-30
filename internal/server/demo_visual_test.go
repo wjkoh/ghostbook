@@ -129,6 +129,18 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 	assertNoOverflow("home-mobile")
 	cdp.screenshotWithOptions(t, shot("01-home-mobile-full.png"), true)
 
+	// 1b. Introduction (/chapters/00-intro)
+	cdp.setViewport(t, 1440, 900, false)
+	cdp.navigate(t, ts.URL+"/chapters/00-intro")
+	time.Sleep(250 * time.Millisecond)
+	assertNoOverflow("intro-desktop-light")
+	cdp.screenshotWithOptions(t, shot("01b-intro-light-full.png"), true)
+	cdp.setViewport(t, 390, 844, true)
+	cdp.navigate(t, ts.URL+"/chapters/00-intro")
+	time.Sleep(200 * time.Millisecond)
+	assertNoOverflow("intro-mobile")
+	cdp.screenshotWithOptions(t, shot("01b-intro-mobile-full.png"), true)
+
 	// 2. Chapter 1: Architecture (Mermaid flowchart + sequenceDiagram + table + callout)
 	cdp.setViewport(t, 1440, 900, false)
 	cdp.navigate(t, ts.URL+"/chapters/01-system-architecture")
@@ -148,11 +160,23 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 	cdp.navigate(t, ts.URL+"/chapters/01-system-architecture")
 	time.Sleep(350 * time.Millisecond)
 	assertNoOverflow("ch1-mobile")
-	cdp.screenshotWithOptions(t, shot("02-chapter1-mobile.png"), false)
+	cdp.screenshotWithOptions(t, shot("02-chapter1-mobile.png"), true)
 	cdp.eval(t, `toggleSidebar()`)
 	time.Sleep(250 * time.Millisecond)
 	cdp.screenshotWithOptions(t, shot("02-chapter1-mobile-toc.png"), false)
 	cdp.eval(t, `closeMobileSidebar()`)
+
+	// 2b. Section 1A: Regional Failover Runbook (/chapters/01a-failover-runbook)
+	cdp.setViewport(t, 1440, 900, false)
+	cdp.navigate(t, ts.URL+"/chapters/01a-failover-runbook")
+	time.Sleep(200 * time.Millisecond)
+	assertNoOverflow("ch1a-desktop-light")
+	cdp.screenshotWithOptions(t, shot("02b-section1a-light-full.png"), true)
+	cdp.setViewport(t, 390, 844, true)
+	cdp.navigate(t, ts.URL+"/chapters/01a-failover-runbook")
+	time.Sleep(200 * time.Millisecond)
+	assertNoOverflow("ch1a-mobile")
+	cdp.screenshotWithOptions(t, shot("02b-section1a-mobile-full.png"), true)
 
 	// 3. Chapter 2: Math (KaTeX) + Code Block + Table
 	cdp.setViewport(t, 1440, 900, false)
@@ -167,8 +191,38 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 	time.Sleep(150 * time.Millisecond)
 	cdp.screenshotWithOptions(t, shot("03-chapter2-dark.png"), false)
 	cdp.eval(t, `setReaderTheme('light')`)
+	cdp.setViewport(t, 390, 844, true)
+	cdp.navigate(t, ts.URL+"/chapters/02-agent-workflow")
+	time.Sleep(300 * time.Millisecond)
+	assertNoOverflow("ch2-mobile")
+	cdp.screenshotWithOptions(t, shot("03-chapter2-mobile-full.png"), true)
+
+	// 3b. Chapter 3: Lineage & Audit Trail (/chapters/03-lineage-and-audit)
+	cdp.setViewport(t, 1440, 900, false)
+	cdp.navigate(t, ts.URL+"/chapters/"+demoRes.RenamedToSlug)
+	time.Sleep(200 * time.Millisecond)
+	assertNoOverflow("ch3-desktop-light")
+	cdp.screenshotWithOptions(t, shot("03b-chapter3-light-full.png"), true)
+	cdp.setViewport(t, 390, 844, true)
+	cdp.navigate(t, ts.URL+"/chapters/"+demoRes.RenamedToSlug)
+	time.Sleep(200 * time.Millisecond)
+	assertNoOverflow("ch3-mobile")
+	cdp.screenshotWithOptions(t, shot("03b-chapter3-mobile-full.png"), true)
+
+	// 3c. Chapter 4: Single-Binary Deployment (/chapters/04-deployment-ops)
+	cdp.setViewport(t, 1440, 900, false)
+	cdp.navigate(t, ts.URL+"/chapters/04-deployment-ops")
+	time.Sleep(250 * time.Millisecond)
+	assertNoOverflow("ch4-desktop-light")
+	cdp.screenshotWithOptions(t, shot("03c-chapter4-light-full.png"), true)
+	cdp.setViewport(t, 390, 844, true)
+	cdp.navigate(t, ts.URL+"/chapters/04-deployment-ops")
+	time.Sleep(200 * time.Millisecond)
+	assertNoOverflow("ch4-mobile")
+	cdp.screenshotWithOptions(t, shot("03c-chapter4-mobile-full.png"), true)
 
 	// 4. Outdated revision permalink (with diff expanded)
+	cdp.setViewport(t, 1440, 900, false)
 	cdp.navigate(t, ts.URL+"/chapters/"+demoRes.OutdatedChapterSlug+"/rev/"+demoRes.OutdatedRevision)
 	time.Sleep(300 * time.Millisecond)
 	cdp.eval(t, `(() => { const d = document.getElementById('permalinkDiffDetails'); if (d) d.open = true; })()`)
@@ -179,20 +233,40 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 	time.Sleep(120 * time.Millisecond)
 	cdp.screenshotWithOptions(t, shot("04-permalink-outdated-dark.png"), false)
 	cdp.eval(t, `setReaderTheme('light')`)
+	cdp.setViewport(t, 390, 844, true)
+	cdp.navigate(t, ts.URL+"/chapters/"+demoRes.OutdatedChapterSlug+"/rev/"+demoRes.OutdatedRevision)
+	time.Sleep(250 * time.Millisecond)
+	cdp.eval(t, `(() => { const d = document.getElementById('permalinkDiffDetails'); if (d) d.open = true; })()`)
+	time.Sleep(120 * time.Millisecond)
+	assertNoOverflow("permalink-outdated-mobile")
+	cdp.screenshotWithOptions(t, shot("04-permalink-outdated-mobile.png"), false)
 
 	// 5. Moved / Renamed chapter lineage banner
+	cdp.setViewport(t, 1440, 900, false)
 	cdp.navigate(t, ts.URL+"/chapters/"+demoRes.RenamedFromSlug)
 	time.Sleep(200 * time.Millisecond)
 	assertNoOverflow("moved-chapter")
 	cdp.screenshotWithOptions(t, shot("05-moved-chapter-light.png"), false)
+	cdp.setViewport(t, 390, 844, true)
+	cdp.navigate(t, ts.URL+"/chapters/"+demoRes.RenamedFromSlug)
+	time.Sleep(200 * time.Millisecond)
+	assertNoOverflow("moved-chapter-mobile")
+	cdp.screenshotWithOptions(t, shot("05-moved-chapter-mobile.png"), false)
 
 	// 6. Deleted / Retired draft chapter lineage banner
+	cdp.setViewport(t, 1440, 900, false)
 	cdp.navigate(t, ts.URL+"/chapters/"+demoRes.RetiredDraftSlug)
 	time.Sleep(200 * time.Millisecond)
 	assertNoOverflow("deleted-draft")
 	cdp.screenshotWithOptions(t, shot("06-deleted-draft-light.png"), false)
+	cdp.setViewport(t, 390, 844, true)
+	cdp.navigate(t, ts.URL+"/chapters/"+demoRes.RetiredDraftSlug)
+	time.Sleep(200 * time.Millisecond)
+	assertNoOverflow("deleted-draft-mobile")
+	cdp.screenshotWithOptions(t, shot("06-deleted-draft-mobile.png"), false)
 
 	// 7. History & Blame (multi-author)
+	cdp.setViewport(t, 1440, 900, false)
 	cdp.navigate(t, ts.URL+"/chapters/01-system-architecture/history")
 	time.Sleep(200 * time.Millisecond)
 	assertNoOverflow("history-desktop-light")
@@ -210,9 +284,16 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 	cdp.setViewport(t, 1440, 900, false)
 	cdp.navigate(t, ts.URL+diagramPath)
 	time.Sleep(350 * time.Millisecond)
+	assertNoOverflow("diagram-desktop")
 	cdp.screenshotWithOptions(t, shot("08-diagram-standalone.png"), false)
+	cdp.setViewport(t, 390, 844, true)
+	cdp.navigate(t, ts.URL+diagramPath)
+	time.Sleep(300 * time.Millisecond)
+	assertNoOverflow("diagram-mobile")
+	cdp.screenshotWithOptions(t, shot("08-diagram-standalone-mobile.png"), false)
 
 	// 9. STYLE_GUIDE & Active Book Config Card
+	cdp.setViewport(t, 1440, 900, false)
 	cdp.navigate(t, ts.URL+"/STYLE_GUIDE")
 	time.Sleep(200 * time.Millisecond)
 	assertNoOverflow("style-guide-desktop")
@@ -240,6 +321,16 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 	cdp.setViewport(t, 390, 844, true)
 	cdp.navigate(t, ts.URL+"/changelog")
 	assertNoOverflow("changelog-mobile")
+	if clOverlap := cdp.evalString(t, `(() => {
+		const row = document.querySelector('#rawCommitLedger tbody tr');
+		if (!row) return 'no-row';
+		const pill = row.cells[0].querySelector('.rev-pill');
+		const col1 = row.cells[1];
+		if (!pill || !col1) return 'missing';
+		return pill.getBoundingClientRect().right <= col1.getBoundingClientRect().left + 1 ? 'ok' : 'overlap:' + Math.round(pill.getBoundingClientRect().right) + '>' + Math.round(col1.getBoundingClientRect().left);
+	})()`); clOverlap != "ok" {
+		t.Errorf("changelog-mobile cell 0 pill overlaps cell 1: %s", clOverlap)
+	}
 	cdp.screenshotWithOptions(t, shot("10-changelog-mobile.png"), false)
 
 	// 11. Agent Tool Audit Log (/activity)
@@ -254,6 +345,19 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 	cdp.setViewport(t, 390, 844, true)
 	cdp.navigate(t, ts.URL+"/activity")
 	assertNoOverflow("activity-mobile")
+	if actOverlap := cdp.evalString(t, `(() => {
+		const row = document.querySelector('#ssrActivityTable tbody tr');
+		if (!row) return 'no-row';
+		const c0 = row.cells[0];
+		const c1 = row.cells[1];
+		const r = document.createRange();
+		r.selectNodeContents(c0);
+		const textRight = r.getBoundingClientRect().right;
+		const c1Left = c1.getBoundingClientRect().left;
+		return textRight <= c1Left + 1 ? 'ok' : 'overlap:' + Math.round(textRight) + '>' + Math.round(c1Left);
+	})()`); actOverlap != "ok" {
+		t.Errorf("activity-mobile timestamp overlaps author column: %s", actOverlap)
+	}
 	cdp.screenshotWithOptions(t, shot("11-activity-mobile.png"), false)
 
 	// 12. Full-Text Search (/search?q=quorum)
@@ -291,8 +395,14 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 	time.Sleep(450 * time.Millisecond)
 	assertNoOverflow("print-desktop")
 	cdp.screenshotWithOptions(t, shot("14-print-top.png"), false)
+	cdp.setViewport(t, 390, 844, true)
+	cdp.navigate(t, ts.URL+"/print")
+	time.Sleep(350 * time.Millisecond)
+	assertNoOverflow("print-mobile")
+	cdp.screenshotWithOptions(t, shot("14-print-mobile.png"), false)
 
 	// 15. Interactive API Docs (/api-docs)
+	cdp.setViewport(t, 1440, 900, false)
 	cdp.navigate(t, ts.URL+"/api-docs")
 	for attempt := 0; attempt < 25; attempt++ {
 		ok := cdp.evalString(t, `String((document.getElementById('openapi-viewer-mount')?.innerText || '').includes('GetTableOfContents'))`)
@@ -301,7 +411,19 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
+	assertNoOverflow("api-docs-desktop")
 	cdp.screenshotWithOptions(t, shot("15-api-docs.png"), false)
+	cdp.setViewport(t, 390, 844, true)
+	cdp.navigate(t, ts.URL+"/api-docs")
+	for attempt := 0; attempt < 25; attempt++ {
+		ok := cdp.evalString(t, `String((document.getElementById('openapi-viewer-mount')?.innerText || '').includes('GetTableOfContents'))`)
+		if ok == "true" {
+			break
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	assertNoOverflow("api-docs-mobile")
+	cdp.screenshotWithOptions(t, shot("15-api-docs-mobile.png"), false)
 
 	// Verify zero console errors, CSP violations, >=400 subresources, or external leaks across the entire demo visual audit
 	cdp.assertNoBrowserErrors(t, ts.URL)
@@ -394,6 +516,18 @@ flowchart LR
 > Always reconcile pending wire confirmations before triggering month-end NAV finalization.
 
 > Standard editorial blockquote remains visually distinct from semantic GitHub alerts.
+
+> **[Comment · Alice Chen · 2026-11-30]:** Confirm settlement cutoff times with regional custodians before freezing tranche sizing.
+
+> **[TODO · Bob Rivera · 2026-11-30]:** Attach audited fee schedule appendix for EMEA tranche C.
+
+> **[Update · Carol Park · 2026-11-30]:** Updated APAC haircut from 9.5% to 9.0% following committee review.
+
+> **[Decision · Alice Chen · 2026-11-30]:** Adopted T+1 wire settlement as baseline for Senior A tranche.
+
+> **[Question · Bob Rivera · 2026-11-30]:** Should custody snapshots publish hourly or only at market close?
+
+> **[Draft · Carol Park · 2026-11-30]:** Preliminary tranche figures pending final external audit sign-off.
 
 한국어와 영문이 혼합된 금융 보고서 문단에서도 단어 중간이 어색하게 끊어지지 않고 자연스럽게 줄바꿈되어야 합니다.
 

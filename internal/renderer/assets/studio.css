@@ -276,6 +276,7 @@
   }
   .layout-shell:has(.book-sidebar.collapsed) {
     background: var(--bg-page);
+    --breakout-side: 135px;
   }
 
   /* Mobile Sidebar Backdrop */
@@ -820,13 +821,38 @@
     border-radius: 0;
   }
 
+  /* Monograph reading scale & fluid headings for chapter prose */
+  .book-prose.prose-grid {
+    font-size: clamp(1.125rem, 1.09rem + 0.15vw, 1.1875rem);
+    line-height: 1.64;
+  }
+  @media screen and (max-width: 640px) {
+    .book-prose.prose-grid {
+      line-height: 1.56;
+    }
+  }
+  .book-prose.prose-grid h1 {
+    font-size: clamp(1.75rem, 1.5rem + 1vw, 2.25rem);
+    line-height: 1.18;
+    letter-spacing: -0.025em;
+  }
+  .book-prose.prose-grid h2 {
+    font-size: clamp(1.35rem, 1.24rem + 0.45vw, 1.65rem);
+    line-height: 1.24;
+    letter-spacing: -0.02em;
+  }
+  .book-prose.prose-grid h3 {
+    font-size: clamp(1.15rem, 1.09rem + 0.25vw, 1.32rem);
+    line-height: 1.3;
+    letter-spacing: -0.015em;
+  }
+
   /*
    * Single-direction margin-top vertical rhythm inside CSS Grid (.book-prose.prose-grid):
-   * Grid items never collapse vertical margins, so setting margin-bottom: 0 on direct children
-   * prevents additive double-gaps before headings, tables, code frames, and <hr>.
+   * Matches Monograph's exact rem rhythm while preventing additive double-gaps.
    */
   .book-prose.prose-grid > * {
-    margin-top: 18px;
+    margin-top: 1.25rem;
     margin-bottom: 0;
   }
   .book-prose.prose-grid > :first-child {
@@ -836,38 +862,38 @@
     margin-top: 0;
   }
   .book-prose.prose-grid > h2 {
-    margin-top: 36px;
+    margin-top: 2.5rem;
   }
   .book-prose.prose-grid > h3 {
-    margin-top: 26px;
+    margin-top: 1.85rem;
   }
   .book-prose.prose-grid > h4 {
-    margin-top: 20px;
+    margin-top: 1.45rem;
   }
   .book-prose.prose-grid > .table-outer,
   .book-prose.prose-grid > .code-frame,
   .book-prose.prose-grid > .mermaid-container {
-    margin-top: 24px;
+    margin-top: 1.65rem;
   }
   .book-prose.prose-grid > .callout,
   .book-prose.prose-grid > blockquote {
-    margin-top: 22px;
+    margin-top: 1.5rem;
   }
   .book-prose.prose-grid > hr {
-    margin-top: 28px;
+    margin-top: 2rem;
   }
   .book-prose.prose-grid > :is(h1, h2, h3, h4) + * {
-    margin-top: 12px;
+    margin-top: 0.65rem;
   }
   .book-prose.prose-grid > h2 + h3 {
-    margin-top: 14px;
+    margin-top: 0.85rem;
   }
   .book-prose.prose-grid > hr + * {
-    margin-top: 24px;
+    margin-top: 1.85rem;
   }
   .book-prose.prose-grid > blockquote + *,
   .book-prose.prose-grid > .callout + * {
-    margin-top: 20px;
+    margin-top: 1.5rem;
   }
 
   .book-prose a.heading-anchor,
@@ -935,13 +961,13 @@
   .book-prose thead th {
     text-align: left;
     font-weight: 700;
-    padding: 9px 10px;
+    padding: 10px 12px;
     border-bottom: 1px solid var(--border-strong);
     color: var(--text-primary);
     background: var(--bg-elevated);
   }
   .book-prose tbody td {
-    padding: 9px 10px;
+    padding: 10px 12px;
     border-bottom: 1px solid var(--border-subtle);
     vertical-align: top;
   }
@@ -983,11 +1009,6 @@
     .book-prose .table-scroll-wrap table:not(.ledger-table) {
       display: table;
       min-width: 520px;
-    }
-    .book-prose table.ledger-table {
-      display: table;
-      table-layout: auto;
-      min-width: 620px;
     }
     .book-prose table th,
     .book-prose table td {
@@ -1105,14 +1126,16 @@
     margin: 0;
     border: 0;
     border-radius: 0;
-    padding: 13px 16px;
+    padding: 15px 18px;
+    font-size: 13.5px;
+    line-height: 1.58;
     background: var(--bg-code);
   }
 
   /* GitHub-Style Alert Callouts */
   .callout {
-    margin: 20px 0;
-    padding: 13px 16px;
+    margin: 1.5rem 0;
+    padding: 1.05rem 1.3rem;
     border-radius: 8px;
     border: 1px solid var(--border-subtle);
     border-left: 4px solid var(--alert-note);
@@ -1162,6 +1185,65 @@
   }
   .callout-caution .callout-title {
     color: var(--alert-caution);
+  }
+
+  /* Inline Editorial Blockquote Callouts (Comment, TODO, Update, Decision, Question, Draft/Archive) */
+  .book-prose blockquote.editorial-callout {
+    padding: 1.05rem 1.3rem;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    border-left: 4px solid var(--border-strong);
+    background: var(--bg-elevated);
+  }
+  .book-prose blockquote.editorial-callout > p:first-child > strong:first-child {
+    font-family: var(--font-sans);
+    font-size: 0.88em;
+    letter-spacing: 0.01em;
+  }
+  .book-prose blockquote.editorial-callout-comment {
+    border-left-color: var(--alert-note);
+    background: var(--alert-note-bg);
+  }
+  .book-prose blockquote.editorial-callout-comment > p:first-child > strong:first-child {
+    color: var(--alert-note);
+  }
+  .book-prose blockquote.editorial-callout-todo {
+    border-left-color: var(--alert-warning);
+    background: var(--alert-warning-bg);
+  }
+  .book-prose blockquote.editorial-callout-todo > p:first-child > strong:first-child {
+    color: var(--alert-warning);
+  }
+  .book-prose blockquote.editorial-callout-update {
+    border-left-color: var(--alert-tip);
+    background: var(--alert-tip-bg);
+  }
+  .book-prose blockquote.editorial-callout-update > p:first-child > strong:first-child {
+    color: var(--alert-tip);
+  }
+  .book-prose blockquote.editorial-callout-decision {
+    border-left-color: var(--alert-important);
+    background: var(--alert-important-bg);
+  }
+  .book-prose blockquote.editorial-callout-decision > p:first-child > strong:first-child {
+    color: var(--alert-important);
+  }
+  .book-prose blockquote.editorial-callout-question {
+    border-left-color: var(--alert-warning);
+    background: var(--alert-warning-bg);
+  }
+  .book-prose blockquote.editorial-callout-question > p:first-child > strong:first-child {
+    color: var(--alert-warning);
+  }
+  .book-prose blockquote.editorial-callout-archive {
+    border-style: dashed;
+    border-left-style: solid;
+    border-left-width: 4px;
+    border-left-color: var(--text-muted);
+    background: var(--bg-elevated);
+  }
+  .book-prose blockquote.editorial-callout-archive > p:first-child > strong:first-child {
+    color: var(--text-secondary);
   }
 
   /* Search, Diffs & Ledger Tables */
@@ -1270,6 +1352,18 @@
   }
   .ledger-table code {
     white-space: nowrap;
+  }
+  @media screen and (max-width: 900px) {
+    .ledger-table {
+      display: table;
+      width: 100%;
+      min-width: 720px;
+      max-width: none;
+      table-layout: auto;
+    }
+    .ledger-table col {
+      width: auto !important;
+    }
   }
   .activity-tool-cell,
   .activity-target-cell {
@@ -2087,7 +2181,8 @@
   .book-prose.prose-grid > .table-outer,
   .book-prose.prose-grid > .code-frame,
   .book-prose.prose-grid > .mermaid-container,
-  .book-prose.prose-grid > .callout {
+  .book-prose.prose-grid > .callout,
+  .book-prose.prose-grid > blockquote.editorial-callout {
     margin-bottom: 0;
   }
 
