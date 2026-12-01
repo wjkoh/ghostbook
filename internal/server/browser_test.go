@@ -783,12 +783,21 @@ func TestBrowserEndToEnd_BT01_to_BT05(t *testing.T) {
 		time.Sleep(150 * time.Millisecond)
 
 		// Emulate @media print at US-Letter width (816px) and verify .book-sidebar, .studio-topbar, and .mermaid-expand-badge are display:none
+		// and body prose scales down cleanly to US-Letter print typography (~10pt = 13.33px, never screen 18-19px)
 		cdp.setViewport(t, 816, 1056, false)
 		_, _ = cdp.call("Emulation.setEmulatedMedia", map[string]any{"media": "print"})
 		printSidebarDisplay := cdp.evalString(t, `getComputedStyle(document.getElementById('bookSidebar')).display`)
 		printBadgeDisplay := cdp.evalString(t, `getComputedStyle(document.querySelector('.mermaid-expand-badge')).display`)
+		printBodyFontPx := cdp.evalString(t, `String(parseFloat(getComputedStyle(document.getElementById('chapterProse')).fontSize).toFixed(2))`)
+		printH1FontPx := cdp.evalString(t, `String(parseFloat(getComputedStyle(document.querySelector('#chapterProse h1')).fontSize).toFixed(2))`)
 		if printSidebarDisplay != "none" || printBadgeDisplay != "none" {
 			t.Fatalf("unexpected @media print styles: sidebar=%s badge=%s", printSidebarDisplay, printBadgeDisplay)
+		}
+		if printBodyFontPx != "13.33" {
+			t.Fatalf("expected @media print body prose font-size 10pt (13.33px), got %spx", printBodyFontPx)
+		}
+		if printH1FontPx != "25.33" {
+			t.Fatalf("expected @media print h1 font-size 19pt (25.33px), got %spx", printH1FontPx)
 		}
 		_, _ = cdp.call("Emulation.setEmulatedMedia", map[string]any{"media": "screen"})
 

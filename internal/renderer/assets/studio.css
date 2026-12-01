@@ -2299,6 +2299,8 @@
     html, body, .layout-shell, .main-column {
       background: #ffffff !important;
       color: #000000 !important;
+      font-size: 10pt;
+      line-height: 1.48;
       overflow: visible !important;
       box-shadow: none !important;
       min-height: 0 !important;
@@ -2320,7 +2322,8 @@
     .code-copy-btn,
     .ghostbook-lightbox,
     .chapter-pager,
-    .provenance-actions {
+    .provenance-actions,
+    .permalink-banner-actions {
       display: none !important;
       visibility: hidden !important;
       box-shadow: none !important;
@@ -2337,6 +2340,111 @@
       margin: 0 !important;
     }
 
+    .chapter-part-kicker {
+      font-size: 7.5pt !important;
+      margin: 0 0 3pt !important;
+    }
+
+    .provenance-banner {
+      margin: 0 0 10pt !important;
+      padding: 0 0 6pt !important;
+      border-bottom: 0.75pt solid #cccccc !important;
+    }
+
+    .provenance-meta {
+      font-size: 8pt !important;
+      gap: 4pt !important;
+    }
+
+    .rev-pill {
+      font-size: 7.5pt !important;
+      padding: 1pt 4pt !important;
+    }
+
+    .permalink-banner {
+      font-size: 8.5pt !important;
+      padding: 5pt 8pt !important;
+      margin: 0 0 10pt !important;
+    }
+
+    /* US-Letter print typography matching Monograph print scale */
+    .book-prose,
+    .book-prose.prose-grid {
+      font-size: 10pt !important;
+      line-height: 1.48 !important;
+    }
+
+    .book-prose h1,
+    .book-prose.prose-grid h1 {
+      font-size: 19pt !important;
+      line-height: 1.18 !important;
+      margin-top: 0 !important;
+      margin-bottom: 7pt !important;
+    }
+
+    .book-prose h2,
+    .book-prose.prose-grid h2 {
+      font-size: 13pt !important;
+      line-height: 1.25 !important;
+      margin-top: 14pt !important;
+      margin-bottom: 4pt !important;
+    }
+
+    .book-prose h3,
+    .book-prose.prose-grid h3 {
+      font-size: 11pt !important;
+      line-height: 1.3 !important;
+      margin-top: 11pt !important;
+      margin-bottom: 3pt !important;
+    }
+
+    .book-prose h4,
+    .book-prose.prose-grid h4 {
+      font-size: 10pt !important;
+      line-height: 1.35 !important;
+      margin-top: 9pt !important;
+      margin-bottom: 3pt !important;
+    }
+
+    .book-prose.prose-grid > * {
+      margin-top: 7pt !important;
+      margin-bottom: 0 !important;
+    }
+
+    .book-prose.prose-grid > :first-child {
+      margin-top: 0 !important;
+    }
+
+    .book-prose.prose-grid > :is(h1, h2, h3, h4) + * {
+      margin-top: 4pt !important;
+    }
+
+    .book-prose p {
+      margin-bottom: 7pt;
+    }
+
+    .book-prose ul,
+    .book-prose ol {
+      margin-top: 5pt;
+      margin-bottom: 7pt;
+      padding-left: 16pt;
+    }
+
+    .book-prose li {
+      margin-bottom: 3pt;
+    }
+
+    .book-prose li > p {
+      margin-top: 0;
+      margin-bottom: 3pt;
+    }
+
+    .book-prose a,
+    .book-prose a:visited {
+      color: #111111 !important;
+      text-decoration-color: #666666;
+    }
+
     h1, h2, h3, h4, dt {
       break-after: avoid;
       page-break-after: avoid;
@@ -2351,7 +2459,7 @@
     .table-scroll-wrap {
       overflow: visible !important;
       width: 100% !important;
-      margin-block: 10pt;
+      margin-block: 8pt !important;
     }
 
     .book-prose table {
@@ -2359,8 +2467,14 @@
       width: 100% !important;
       min-width: 0 !important;
       overflow: visible !important;
-      font-size: 9pt !important;
-      line-height: 1.38;
+      font-size: 8.5pt !important;
+      line-height: 1.36;
+    }
+
+    .book-prose table th,
+    .book-prose table td {
+      padding: 4pt 6pt !important;
+      border-color: #cccccc;
     }
 
     .book-prose thead {
@@ -2374,7 +2488,7 @@
 
     .code-frame {
       border: 0.75pt solid #bbbbbb;
-      margin-block: 10pt;
+      margin-block: 8pt !important;
       break-inside: avoid;
       page-break-inside: avoid;
     }
@@ -2393,6 +2507,15 @@
       font-size: 8.2pt !important;
       line-height: 1.38;
       padding: 7pt 9pt;
+    }
+
+    .callout,
+    .book-prose blockquote,
+    .book-prose blockquote.editorial-callout {
+      font-size: 9pt !important;
+      line-height: 1.42 !important;
+      padding: 6pt 9pt !important;
+      margin-block: 7pt !important;
     }
 
     .callout,
