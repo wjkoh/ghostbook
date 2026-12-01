@@ -3,6 +3,7 @@ package engine_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/wjkoh/ghostbook/internal/engine"
 	"github.com/wjkoh/ghostbook/internal/store"
 )
@@ -1195,4 +1197,74 @@ func TestMultiHunkPatch_AutoSummaryH1Sync_MetaRead_And_StyleWarnings(t *testing.
 	// Verify AlertNotifier integration on BookEngine
 	eng.SetAlertNotifier(store.NewAlertNotifier("", "", "", 0))
 	eng.NotifyAlert(ctx, "test_cat", "summary", "details")
+}
+
+func TestStartPeriodicGitHubSync_CoalescesWriteBurst(t *testing.T) {
+	eng, st := setupTestEngine(t)
+	ctx := context.Background()
+
+	bareDir := filepath.Join(t.TempDir(), "bare.git")
+	bareRepo, err := git.PlainInit(bareDir, true)
+	if err != nil {
+		t.Fatalf("init bare remote: %v", err)
+	}
+	if err := eng.ConfigureRemote(bareDir); err != nil {
+		t.Fatalf("ConfigureRemote: %v", err)
+	}
+
+	alice, err := st.ResolveAuthorName(ctx, "alice")
+	if err != nil {
+		t.Fatalf("resolve alice: %v", err)
+	}
+	ctxAlice := engine.WithAuthor(ctx, alice)
+
+	syncCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		// interval=300ms -> sliding debounce=150ms, maxCoalesce=300ms
+		eng.StartPeriodicGitHubSync(syncCtx, 300*time.Millisecond)
+		close(done)
+	}()
+
+	// Submit a rapid burst of 4 sequential patches separated by 25ms (< 150ms debounce)
+	oldText := "Ghostbook bundles pure-Go Git storage"
+	var lastSHA string
+	for i := 1; i <= 4; i++ {
+		nextText := fmt.Sprintf("Ghostbook bundles pure-Go Git storage v%d", i)
+		out, err := eng.PatchChapter(ctxAlice, &engine.PatchChapterInput{
+			Slug:          "01-system-architecture",
+			OldText:       oldText,
+			NewText:       nextText,
+			CommitMessage: fmt.Sprintf("Burst edit %d", i),
+		})
+		if err != nil {
+			t.Fatalf("burst patch %d: %v", i, err)
+		}
+		oldText = nextText
+		lastSHA = out.NewRevisionSHA
+		time.Sleep(25 * time.Millisecond)
+	}
+
+	// Wait for the coalesced burst sync to flush all 4 commits to the bare remote
+	deadline := time.Now().Add(2 * time.Second)
+	synced := false
+	for time.Now().Before(deadline) && !synced {
+		if branches, err := bareRepo.Branches(); err == nil {
+			_ = branches.ForEach(func(ref *plumbing.Reference) error {
+				if strings.HasPrefix(ref.Hash().String(), lastSHA) {
+					synced = true
+				}
+				return nil
+			})
+		}
+		if !synced {
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	cancel()
+	<-done
+
+	if !synced {
+		t.Fatalf("expected coalesced burst sync to push final commit %s to bare remote", lastSHA)
+	}
 }
