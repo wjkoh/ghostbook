@@ -2,20 +2,6 @@ const BASE_URL = document.body.getAttribute('data-base-url') || window.location.
 const MCP_SERVER_NAME = document.body.getAttribute('data-mcp-name') || 'ghostbook';
 let CACHED_URL_AUTH_SEGMENT = null;
 
-function safeGetGuideStorage(key) {
-  try {
-    return localStorage.getItem(key) || '';
-  } catch (_) {
-    return '';
-  }
-}
-
-function safeSetGuideStorage(key, val) {
-  try {
-    localStorage.setItem(key, val);
-  } catch (_) {}
-}
-
 function captureAndScrubUrlAuthSegment() {
   const pathMatch = window.location.pathname.match(/^\/u\/([^/]+)/);
   if (!pathMatch || !pathMatch[1]) {
@@ -36,41 +22,13 @@ function captureAndScrubUrlAuthSegment() {
   return CACHED_URL_AUTH_SEGMENT;
 }
 
-function listGuideProfileButtons() {
-  return Array.from(document.querySelectorAll('.profile-pill-btn[data-author-email]'));
-}
-
-function resolveUrlAuthSegmentForEmail(email, authorId) {
-  const rawSeg = CACHED_URL_AUTH_SEGMENT;
-  if (!rawSeg || !rawSeg.includes(':')) {
-    return null;
-  }
-  const aliasPart = rawSeg.split(':')[0].toLowerCase();
-  const targetEmail = (email || '').toLowerCase();
-  const targetId = (authorId || '').toLowerCase();
-  if (aliasPart === targetEmail || (targetId && aliasPart === targetId)) {
-    return rawSeg;
-  }
-  return null;
-}
-
-function selectGuideProfile(email, displayName, explicitAuthSegment, authorId) {
-  if (email) {
-    safeSetGuideStorage('ghostbook_author', email);
-  }
-  const urlSeg = explicitAuthSegment || resolveUrlAuthSegmentForEmail(email, authorId);
-  const effectiveEmail = email || 'you@example.com';
+function applyGuideCredentials(authSegment, displayName) {
+  const effectiveSeg = (authSegment && authSegment.includes(':'))
+    ? authSegment
+    : 'you@example.com:<secret-key>';
   const effectiveName = displayName || 'Co-Author';
-  const authSegment = (urlSeg && urlSeg.includes(':'))
-    ? urlSeg
-    : (effectiveEmail + ':<secret-key>');
+  const mcpUrl = BASE_URL + '/u/' + effectiveSeg + '/mcp';
 
-  listGuideProfileButtons().forEach(btn => {
-    const btnEmail = (btn.getAttribute('data-author-email') || '').toLowerCase();
-    btn.classList.toggle('active', btnEmail === effectiveEmail.toLowerCase());
-  });
-
-  const mcpUrl = BASE_URL + '/u/' + authSegment + '/mcp';
   const labelClaude = document.getElementById('labelAuthorClaude');
   if (labelClaude) labelClaude.textContent = effectiveName;
   const claudeMcp = document.getElementById('claudeMcpUrl');
@@ -126,39 +84,11 @@ function copyTextFrom(elId, btn) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  const buttons = listGuideProfileButtons();
   const rawSeg = captureAndScrubUrlAuthSegment();
+  const authName = (document.body.getAttribute('data-auth-name') || '').trim();
   if (rawSeg) {
-    const aliasPart = rawSeg.split(':')[0].toLowerCase();
-    const matched = buttons.find(btn => {
-      const e = (btn.getAttribute('data-author-email') || '').toLowerCase();
-      const id = (btn.getAttribute('data-author-id') || '').toLowerCase();
-      return e === aliasPart || (id && id === aliasPart);
-    });
-    if (matched) {
-      selectGuideProfile(
-        matched.getAttribute('data-author-email'),
-        matched.getAttribute('data-author-name'),
-        rawSeg,
-        matched.getAttribute('data-author-id')
-      );
-      return;
-    }
-    selectGuideProfile(aliasPart, aliasPart, rawSeg, '');
+    applyGuideCredentials(rawSeg, authName || 'Co-Author');
     return;
   }
-
-  const savedAuthor = safeGetGuideStorage('ghostbook_author').toLowerCase();
-  const savedBtn = buttons.find(btn => (btn.getAttribute('data-author-email') || '').toLowerCase() === savedAuthor);
-  const initialBtn = savedBtn || buttons[0];
-  if (initialBtn) {
-    selectGuideProfile(
-      initialBtn.getAttribute('data-author-email'),
-      initialBtn.getAttribute('data-author-name'),
-      null,
-      initialBtn.getAttribute('data-author-id')
-    );
-  } else {
-    selectGuideProfile('you@example.com', 'Co-Author', null, '');
-  }
+  applyGuideCredentials('you@example.com:<secret-key>', 'Co-Author');
 });

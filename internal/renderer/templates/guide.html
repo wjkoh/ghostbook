@@ -10,7 +10,7 @@
   {{.JSONLDDiscovery}}
   <style>{{studioCSS}}</style>
 </head>
-<body data-base-url="{{.BaseURL}}" data-mcp-name="{{.Book.DisplayMCPName}}" data-markdown-url="{{.MarkdownPath}}">
+<body data-base-url="{{.BaseURL}}" data-mcp-name="{{.Book.DisplayMCPName}}" data-markdown-url="{{.MarkdownPath}}"{{if .AuthDisplayName}} data-auth-name="{{.AuthDisplayName}}"{{end}}>
 {{template "skip_link" .}}
 <div class="layout-shell">
   {{template "sidebar" .}}
@@ -31,25 +31,20 @@
         <h1>Co-Author AI Setup Guide</h1>
         <p><strong>{{.Book.DisplayTitle}}</strong> is a Git-backed living book where humans read on the web and AI agents do all the writing. Connect <strong>Claude</strong>, <strong>ChatGPT</strong>, <strong>Gemini</strong>, or any MCP-compatible client below to read chapters, search across the book, leave inline editorial callouts, and commit surgical edits under your name.</p>
 
+        {{if .AuthDisplayName}}
+        <div class="guide-profile-bar" role="status" aria-label="Authenticated Co-Author Setup">
+          <div class="guide-profile-label">Personalized setup active for <strong>{{.AuthDisplayName}}</strong>{{if .AuthRoleBadge}} · {{.AuthRoleBadge}}{{end}}. Your private <code>&lt;secret-key&gt;</code> is pre-filled below and scrubbed from the browser address bar.</div>
+        </div>
+        {{else}}
         <blockquote>
           <p><strong>Where to Find Your Personal <code>&lt;secret-key&gt;</code>:</strong> Ask your book administrator for your personalized <code>/u/&lt;email&gt;:&lt;secret-key&gt;/guide</code> invite link (or run <code>ghostbook authors list</code> on the server). Opening that link fills your <code>&lt;secret-key&gt;</code> into memory for the copy boxes below and scrubs it from the browser address bar.</p>
         </blockquote>
-
-        {{if .Book.Authors}}
-        <div class="guide-profile-bar" role="group" aria-label="Select Your Co-Author Profile">
-          <div class="guide-profile-label">Select Your Co-Author Profile (or open your personalized setup link to auto-fill <code>&lt;secret-key&gt;</code>):</div>
-          <div class="guide-profile-pills">
-            {{range $i, $a := .Book.Authors}}
-            <button class="profile-pill-btn{{if eq $i 0}} active{{end}}" data-author-id="{{$a.ID}}" data-author-email="{{$a.Email}}" data-author-name="{{$a.DisplayName}}" onclick="selectGuideProfile(this.dataset.authorEmail, this.dataset.authorName, null, this.dataset.authorId)">{{$a.DisplayName}}</button>
-            {{end}}
-          </div>
-        </div>
         {{end}}
 
         <!-- 1. CLAUDE APP -->
         <div class="guide-card">
           <h2>Option A: Claude Desktop &amp; Claude Web App (claude.ai)</h2>
-          <p>Claude supports native remote MCP connectors with zero local installation. Your <code>&lt;email&gt;:&lt;secret-key&gt;</code> in the URL path authenticates you as <strong id="labelAuthorClaude">Co-Author</strong>.</p>
+          <p>Claude supports native remote MCP connectors with zero local installation. Your <code>&lt;email&gt;:&lt;secret-key&gt;</code> in the URL path authenticates you as <strong id="labelAuthorClaude">{{if .AuthDisplayName}}{{.AuthDisplayName}}{{else}}Co-Author{{end}}</strong>.</p>
           <ol>
             <li>Open <strong>Claude Desktop</strong> or <strong><a href="https://claude.ai" target="_blank" rel="noopener">claude.ai</a></strong> and go to <strong>Settings → Integrations (or Connectors) → Add Custom Connector</strong>.</li>
             <li>Set <strong>Name</strong> to <strong>{{.Book.DisplayTitle}}</strong>.</li>

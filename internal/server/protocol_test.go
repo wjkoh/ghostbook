@@ -757,6 +757,59 @@ func TestStudioWebRoutes_And_GitHubWebhookHMAC(t *testing.T) {
 		}
 	}
 
+	// 1b. Verify public pages & Markdown exports omit all co-author emails and public /guide is user-agnostic
+	alice, _ := st.ResolveAuthorName(ctx, "alice")
+	if alice == nil {
+		t.Fatalf("expected alice author to exist")
+	}
+	publicNoEmailRoutes := []string{
+		"/guide",
+		"/guide.md",
+		"/print",
+		"/changelog",
+		"/changelog.md",
+		"/book.md",
+		"/llms-full.txt",
+	}
+	for _, route := range publicNoEmailRoutes {
+		res, err := http.Get(ts.URL + route)
+		if err != nil {
+			t.Fatalf("GET %s: %v", route, err)
+		}
+		raw, _ := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		body := string(raw)
+		for _, forbiddenEmail := range []string{alice.GitEmail, bob.GitEmail} {
+			if strings.Contains(strings.ToLower(body), strings.ToLower(forbiddenEmail)) {
+				t.Fatalf("public route %s leaked co-author email %q", route, forbiddenEmail)
+			}
+		}
+		if route == "/guide" {
+			if strings.Contains(body, "profile-pill-btn") || strings.Contains(body, "data-auth-name=") {
+				t.Fatalf("public /guide must remain user-agnostic without profile pills or auth attributes")
+			}
+		}
+	}
+	// Authenticated /u/<bob>/guide personalizes strictly for Bob with private, no-store and omits Alice & all emails
+	authGuideRes, err := http.Get(ts.URL + "/u/" + bob.AuthIdentifier() + "/guide")
+	if err != nil {
+		t.Fatalf("GET authenticated /u/bob/guide: %v", err)
+	}
+	authGuideRaw, _ := io.ReadAll(authGuideRes.Body)
+	_ = authGuideRes.Body.Close()
+	if cc := authGuideRes.Header.Get("Cache-Control"); !strings.Contains(cc, "no-store") {
+		t.Fatalf("expected Cache-Control private, no-store on authenticated guide, got %q", cc)
+	}
+	authGuideBody := string(authGuideRaw)
+	if !strings.Contains(authGuideBody, `data-auth-name="`+bob.DisplayName+`"`) {
+		t.Fatalf("expected authenticated /u/bob/guide to carry Bob's display name")
+	}
+	for _, forbidden := range []string{alice.GitEmail, bob.GitEmail, "profile-pill-btn"} {
+		if strings.Contains(strings.ToLower(authGuideBody), strings.ToLower(forbidden)) {
+			t.Fatalf("authenticated /u/bob/guide must not contain %q", forbidden)
+		}
+	}
+
 	// 2. Verify 404 routes (including retired /api/studio/* JSON endpoints)
 	notFoundRoutes := []string{
 		"/api/studio/overview",

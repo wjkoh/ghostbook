@@ -1987,38 +1987,13 @@
   }
   .guide-profile-label {
     font-family: var(--font-sans);
-    font-size: 11.5px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--text-secondary);
-    margin-bottom: 10px;
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1.55;
+    color: var(--text-primary);
   }
   .guide-profile-label code {
-    text-transform: none;
-    letter-spacing: 0;
     white-space: nowrap;
-  }
-  .guide-profile-pills {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .profile-pill-btn {
-    padding: 7px 13px;
-    border-radius: 6px;
-    border: 1px solid var(--border-subtle);
-    background: var(--bg-surface);
-    color: var(--text-primary);
-    font-family: var(--font-sans);
-    font-size: 12.5px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .profile-pill-btn.active {
-    background: var(--accent-primary);
-    color: var(--bg-surface);
-    border-color: var(--accent-primary);
   }
   .guide-card {
     border: 1px solid var(--border-subtle);

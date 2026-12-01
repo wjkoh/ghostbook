@@ -1815,6 +1815,10 @@ func serveWebStudio(eng *engine.BookEngine, urlPrefixStrip string, w http.Respon
 			Book:    snap,
 			BaseURL: eng.BaseURL(),
 		}
+		if auth := engine.AuthorFromContext(r.Context()); auth != nil {
+			gdData.AuthDisplayName = auth.DisplayName
+			gdData.AuthRoleBadge = auth.RoleBadge
+		}
 		pageBytes, err := renderer.RenderGuidePage(gdData)
 		writeHTMLResponse(w, r, pageBytes, err, gdData.MarkdownPath())
 

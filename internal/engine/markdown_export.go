@@ -486,11 +486,7 @@ func (e *BookEngine) AssembleFullBookMarkdown(_ context.Context, revSpec string)
 	if snap := e.CurrentSnapshot(); snap != nil && len(snap.Authors) > 0 {
 		var parts []string
 		for _, a := range snap.Authors {
-			if strings.TrimSpace(a.Email) != "" {
-				parts = append(parts, fmt.Sprintf("%s (%s)", a.DisplayName, a.Email))
-			} else {
-				parts = append(parts, a.DisplayName)
-			}
+			parts = append(parts, a.DisplayName)
 		}
 		fmt.Fprintf(&b, "- **Co-Authors:** %s\n", strings.Join(parts, " · "))
 	}
@@ -585,8 +581,8 @@ func (e *BookEngine) AssembleChangelogMarkdown(_ context.Context) (*MarkdownExpo
 		}
 		summary := escCell(c.CommitMessage)
 		filesCell := escCell(strings.Join(fileLinks, ", "))
-		fmt.Fprintf(&b, "| %s | %s (%s) | %s | %s | %s |\n",
-			bookPerm, escCell(c.AuthorName), escCell(c.AuthorEmail), c.TimestampISO, summary, filesCell)
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n",
+			bookPerm, escCell(c.AuthorName), c.TimestampISO, summary, filesCell)
 	}
 
 	md := b.String()

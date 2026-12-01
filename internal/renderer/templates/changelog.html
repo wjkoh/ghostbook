@@ -52,7 +52,7 @@
               {{range .Book.RecentCommits}}
               <tr>
                 <td><a href="/rev/{{.ShortSHA}}" class="rev-pill" style="text-decoration:none;">{{if gt .RevisionNumber 0}}r{{.RevisionNumber}} · {{end}}{{.ShortSHA}}</a></td>
-                <td><strong>{{.AuthorName}}</strong><br><span style="font-size:11.5px;color:var(--text-muted);">{{.AuthorEmail}}</span></td>
+                <td><strong>{{.AuthorName}}</strong></td>
                 <td title="{{.TimestampISO}}" style="font-size:12.5px;">{{formatTimestamp .TimestampISO}}</td>
                 <td>{{.CommitMessage}}</td>
                 <td><div style="display:flex;flex-wrap:wrap;gap:4px;">{{range .FilesChanged}}<span class="ledger-file-pill">{{.}}</span>{{end}}</div></td>

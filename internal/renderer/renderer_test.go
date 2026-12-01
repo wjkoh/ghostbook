@@ -209,6 +209,73 @@ func TestRenderPages_ChapterChangelogPrintAndGuide(t *testing.T) {
 		t.Fatalf("expected RenderGuidePage bottom footnote to link /api-docs and /openapi.json")
 	}
 
+	// Verify public /guide is user-agnostic (no co-author names or emails), authenticated /u/.../guide shows only the authenticated co-author, and public /print & /changelog omit co-author emails.
+	book.Authors = []renderer.AuthorProfileView{
+		{ID: "alice", DisplayName: "Alice Chen", Email: "alice@example.com", RoleBadge: "Lead Author"},
+		{ID: "bob", DisplayName: "Bob Rivera", Email: "bob@example.com", RoleBadge: "Editor"},
+	}
+	pubGuideBytes, err := renderer.RenderGuidePage(renderer.GuidePageData{
+		Book:    book,
+		BaseURL: "https://docs.example.com",
+	})
+	if err != nil {
+		t.Fatalf("RenderGuidePage (public privacy check): %v", err)
+	}
+	pubGuideHTML := string(pubGuideBytes)
+	for _, forbidden := range []string{"alice@example.com", "bob@example.com", "profile-pill-btn", "data-author-email", "data-auth-name="} {
+		if strings.Contains(pubGuideHTML, forbidden) {
+			t.Fatalf("public RenderGuidePage must not contain %q", forbidden)
+		}
+	}
+	if !strings.Contains(pubGuideHTML, "you@example.com:&lt;secret-key&gt;/mcp") {
+		t.Fatalf("expected public RenderGuidePage to show generic placeholder MCP URL")
+	}
+
+	authGuideBytes, err := renderer.RenderGuidePage(renderer.GuidePageData{
+		Book:            book,
+		BaseURL:         "https://docs.example.com",
+		AuthDisplayName: "Bob Rivera",
+		AuthRoleBadge:   "Editor",
+	})
+	if err != nil {
+		t.Fatalf("RenderGuidePage (authenticated privacy check): %v", err)
+	}
+	authGuideHTML := string(authGuideBytes)
+	if !strings.Contains(authGuideHTML, `data-auth-name="Bob Rivera"`) || !strings.Contains(authGuideHTML, "Personalized setup active for <strong>Bob Rivera</strong>") {
+		t.Fatalf("expected authenticated RenderGuidePage to personalize strictly for Bob Rivera")
+	}
+	for _, forbidden := range []string{"alice@example.com", "bob@example.com", "profile-pill-btn", "data-author-email"} {
+		if strings.Contains(authGuideHTML, forbidden) {
+			t.Fatalf("authenticated RenderGuidePage must not leak %q", forbidden)
+		}
+	}
+
+	pubPrintBytes, err := renderer.RenderPrintPage(renderer.PrintPageData{Book: book, BaseURL: "https://docs.example.com"})
+	if err != nil {
+		t.Fatalf("RenderPrintPage (privacy check): %v", err)
+	}
+	pubPrintHTML := string(pubPrintBytes)
+	if !strings.Contains(pubPrintHTML, "Alice Chen") || !strings.Contains(pubPrintHTML, "Bob Rivera") {
+		t.Fatalf("expected RenderPrintPage to preserve author display names")
+	}
+	for _, forbidden := range []string{"alice@example.com", "bob@example.com"} {
+		if strings.Contains(pubPrintHTML, forbidden) {
+			t.Fatalf("RenderPrintPage must not expose author email %q", forbidden)
+		}
+	}
+
+	pubChangelogBytes, err := renderer.RenderChangelogPage(renderer.ChangelogPageData{Book: book, BaseURL: "https://docs.example.com"})
+	if err != nil {
+		t.Fatalf("RenderChangelogPage (privacy check): %v", err)
+	}
+	pubChangelogHTML := string(pubChangelogBytes)
+	if !strings.Contains(pubChangelogHTML, "Alice Chen") {
+		t.Fatalf("expected RenderChangelogPage to preserve author display name")
+	}
+	if strings.Contains(pubChangelogHTML, "alice@example.com") {
+		t.Fatalf("RenderChangelogPage must not expose author email")
+	}
+
 	apiBytes, err := renderer.RenderAPIDocsPage()
 	if err != nil || !strings.Contains(string(apiBytes), `id="openapi-viewer-mount"`) || !strings.Contains(string(apiBytes), "/openapi.json") {
 		t.Fatalf("RenderAPIDocsPage failed: err=%v", err)
@@ -249,8 +316,8 @@ func TestEmbeddedAssets_NonEmptyAndValidSyntax(t *testing.T) {
 	if !strings.Contains(renderer.StudioJS(), "function focusSidebarOrPageSearch") || !strings.Contains(renderer.StudioJS(), "function setReaderTheme") || !strings.Contains(renderer.StudioJS(), "function initHeadingAnchors") {
 		t.Fatalf("expected StudioJS to contain core progressive-enhancement functions and heading anchor initializer")
 	}
-	if !strings.Contains(renderer.GuideJS(), "function selectGuideProfile") {
-		t.Fatalf("expected GuideJS to contain profile switcher")
+	if !strings.Contains(renderer.GuideJS(), "function applyGuideCredentials") || !strings.Contains(renderer.GuideJS(), "function captureAndScrubUrlAuthSegment") {
+		t.Fatalf("expected GuideJS to contain credential filler and URL scrubber")
 	}
 
 	handler := renderer.StaticAssetsHandler()

@@ -409,8 +409,10 @@ func (d PrintPageData) TotalWords() int32 {
 }
 
 type GuidePageData struct {
-	Book    *RenderedBook
-	BaseURL string
+	Book            *RenderedBook
+	BaseURL         string
+	AuthDisplayName string
+	AuthRoleBadge   string
 }
 
 func (d GuidePageData) ActiveChapterSlug() string {

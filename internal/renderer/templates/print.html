@@ -173,7 +173,7 @@
     <section class="print-cover book-prose">
       <div style="font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;margin-bottom:8px;">{{.Book.DisplayKicker}}</div>
       <h1 style="font-size:32px;margin-bottom:12px;">{{.Book.DisplayTitle}}</h1>
-      {{if .Book.Authors}}<p style="font-size:15px;color:#111;">{{if eq (len .Book.Authors) 1}}Author{{else}}Co-Authors{{end}}: {{range $i, $a := .Book.Authors}}{{if $i}} · {{end}}{{$a.DisplayName}}{{if $a.Email}} ({{$a.Email}}){{end}}{{end}}</p>{{end}}
+      {{if .Book.Authors}}<p style="font-size:15px;color:#111;">{{if eq (len .Book.Authors) 1}}Author{{else}}Co-Authors{{end}}: {{range $i, $a := .Book.Authors}}{{if $i}} · {{end}}{{$a.DisplayName}}{{end}}</p>{{end}}
       <p style="font-size:12.5px;color:#222;">Compiled from Git Revision <strong>r{{.Book.HeadRevisionNumber}} ({{.Book.HeadCommitSHA}})</strong> · {{len .Book.Chapters}} {{if eq (len .Book.Chapters) 1}}Chapter{{else}}Chapters{{end}} ({{formatNumber .TotalWords}} Words) · Formatted for US Letter (8.5in × 11.0in) Monochrome Laser Printing</p>
     </section>
 
