@@ -580,7 +580,7 @@ async function renderMermaidDiagramsOnce() {
   window.mermaid.initialize({
     startOnLoad: false,
     theme: 'neutral',
-    fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif',
+    fontFamily: '"Source Sans 3", -apple-system, BlinkMacSystemFont, sans-serif',
     securityLevel: 'strict',
     flowchart: {
       useMaxWidth: true,

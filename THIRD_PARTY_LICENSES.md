@@ -7,7 +7,7 @@ To guarantee zero external CDN requests, strict Content-Security-Policy complian
 | Component | Path | License | Upstream Project |
 | :--- | :--- | :--- | :--- |
 | **Literata** (Latin variable woff2) | `internal/renderer/assets/vendor/fonts/literata-*.woff2` | SIL OFL-1.1 | [googlefonts/literata](https://github.com/googlefonts/literata) |
-| **Inter** (Latin variable woff2) | `internal/renderer/assets/vendor/fonts/inter-normal.woff2` | SIL OFL-1.1 | [rsms/inter](https://github.com/rsms/inter) |
+| **Source Sans 3** (Latin variable woff2) | `internal/renderer/assets/vendor/fonts/source-sans-3-normal.woff2` | SIL OFL-1.1 | [adobe-fonts/source-sans](https://github.com/adobe-fonts/source-sans) |
 | **JetBrains Mono** (Latin variable woff2) | `internal/renderer/assets/vendor/fonts/jetbrains-mono-*.woff2` | SIL OFL-1.1 | [JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono) |
 | **KaTeX** (CSS, JS, auto-render, fonts) | `internal/renderer/assets/vendor/katex/` | MIT | [KaTeX/KaTeX](https://github.com/KaTeX/KaTeX) |
 | **Mermaid** (diagram renderer) | `internal/renderer/assets/vendor/mermaid/` | MIT | [mermaid-js/mermaid](https://github.com/mermaid-js/mermaid) |

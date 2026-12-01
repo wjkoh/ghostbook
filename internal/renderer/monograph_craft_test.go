@@ -395,7 +395,7 @@ func TestMonographCraft_CSSLayersFontsAndPrintRules_UT_CSS_01(t *testing.T) {
 	for _, want := range []string{
 		`/static/vendor/fonts/literata-normal.woff2`,
 		`/static/vendor/fonts/literata-italic.woff2`,
-		`/static/vendor/fonts/inter-normal.woff2`,
+		`/static/vendor/fonts/source-sans-3-normal.woff2`,
 		`/static/vendor/fonts/jetbrains-mono-normal.woff2`,
 		`/static/vendor/fonts/jetbrains-mono-italic.woff2`,
 		`font-weight: 380;`,
@@ -431,7 +431,7 @@ func TestMonographCraft_CSSLayersFontsAndPrintRules_UT_CSS_01(t *testing.T) {
 		t.Fatalf("RenderDiagramPage: %v", err)
 	}
 	for _, want := range []string{
-		`/static/vendor/fonts/inter-normal.woff2`,
+		`/static/vendor/fonts/source-sans-3-normal.woff2`,
 		`subGraphTitleMargin`,
 		`wrappingWidth: 280`,
 	} {

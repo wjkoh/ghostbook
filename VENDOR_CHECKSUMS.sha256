@@ -1,11 +1,11 @@
 # Ghostbook Vendored Asset SHA-256 Checksums
-# KaTeX (MIT) | Mermaid (MIT) | Scalar OpenAPI Viewer (MIT) | Literata, Inter, JetBrains Mono Latin woff2 (SIL OFL-1.1)
+# KaTeX (MIT) | Mermaid (MIT) | Scalar OpenAPI Viewer (MIT) | Literata, Source Sans 3, JetBrains Mono Latin woff2 (SIL OFL-1.1)
 # Verify with: shasum -a 256 -c VENDOR_CHECKSUMS.sha256 (macOS) or sha256sum -c VENDOR_CHECKSUMS.sha256 (Linux)
-c940764593d0fe5d596be327ca7558855e018039fb78509aa21921fd3644c3e4  internal/renderer/assets/vendor/fonts/inter-normal.woff2
 00ba27973ba2965d3e7e03ee0f2c66491956cda2ecf8cc6066c969696577f47b  internal/renderer/assets/vendor/fonts/jetbrains-mono-italic.woff2
 2c32b9b3ee358c119e210f6f5195f9bd34894d78a785ff2e95d60e718e400af4  internal/renderer/assets/vendor/fonts/jetbrains-mono-normal.woff2
 07cc4f2be8b0f8a354f7dbf91078c1246d445e9b5df392becc4e25dfceea9830  internal/renderer/assets/vendor/fonts/literata-italic.woff2
 55c10c2e8178fb96a0f39842382c2c778dade7860286f47049b574d1df15c80f  internal/renderer/assets/vendor/fonts/literata-normal.woff2
+587435ca9d90732b8c1ce4958222c6ad3ade2b875500188e1d318efbcb61f4c5  internal/renderer/assets/vendor/fonts/source-sans-3-normal.woff2
 7b57d427ac6270677daf8d8380ded2cc73336f9149a167b8e1fe0d6ef66604ae  internal/renderer/assets/vendor/katex/auto-render.min.js
 0cdd387c9590a1a9f9794560022dbb59654a7d86f187aa0c81495ad42d3a7308  internal/renderer/assets/vendor/katex/fonts/KaTeX_AMS-Regular.woff2
 de7701e42cf1f4cf0b766c03fb27977207eee2f4fd5d76fa82188406da43ea4c  internal/renderer/assets/vendor/katex/fonts/KaTeX_Caligraphic-Bold.woff2

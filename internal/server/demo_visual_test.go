@@ -584,7 +584,7 @@ func ComputeNetProceeds(grossCents int64, feeBps int64) int64 {
 		const loaded = new Set();
 		document.fonts.forEach(f => { if (f.status === 'loaded') loaded.add(f.family.replace(/['"]/g, '')); });
 		const hasLit = loaded.has('Literata');
-		const hasInt = loaded.has('Inter');
+		const hasSans = loaded.has('Source Sans 3');
 		const hasMono = loaded.has('JetBrains Mono');
 		const prose = document.getElementById('chapterProse');
 		const ff = getComputedStyle(prose).fontFamily;
@@ -596,11 +596,11 @@ func ComputeNetProceeds(grossCents int64, feeBps int64) int64 {
 		const wDark = getComputedStyle(prose).fontWeight;
 		const lsDark = parseFloat(getComputedStyle(prose).letterSpacing) || 0;
 		setReaderTheme('light');
-		return JSON.stringify({ hasLit, hasInt, hasMono, ff, wLight, wSepia, wDark, lsDark });
+		return JSON.stringify({ hasLit, hasSans, hasMono, ff, wLight, wSepia, wDark, lsDark });
 	})()`)
 	var fonts struct {
 		HasLit  bool    `json:"hasLit"`
-		HasInt  bool    `json:"hasInt"`
+		HasSans bool    `json:"hasSans"`
 		HasMono bool    `json:"hasMono"`
 		FF      string  `json:"ff"`
 		WLight  string  `json:"wLight"`
@@ -611,8 +611,8 @@ func ComputeNetProceeds(grossCents int64, feeBps int64) int64 {
 	if err := json.Unmarshal([]byte(fontRes), &fonts); err != nil {
 		t.Fatalf("unmarshal E2E-FONTS-01: %v (%s)", err, fontRes)
 	}
-	if !fonts.HasLit || !fonts.HasInt || !fonts.HasMono {
-		t.Errorf("E2E-FONTS-01: expected Literata, Inter, JetBrains Mono loaded, got %+v", fonts)
+	if !fonts.HasLit || !fonts.HasSans || !fonts.HasMono {
+		t.Errorf("E2E-FONTS-01: expected Literata, Source Sans 3, JetBrains Mono loaded, got %+v", fonts)
 	}
 	if !strings.Contains(fonts.FF, "Literata") {
 		t.Errorf("E2E-FONTS-01: expected #chapterProse fontFamily to include Literata, got %q", fonts.FF)
@@ -832,17 +832,17 @@ func ComputeNetProceeds(grossCents int64, feeBps int64) int64 {
 		t.Errorf("E2E-INTERACT-01: unexpected code-copy state: %+v", copyState)
 	}
 
-	// Verify standalone diagram badge navigates cleanly and loads embedded Inter
+	// Verify standalone diagram badge navigates cleanly and loads embedded Source Sans 3
 	diagHref := cdp.evalString(t, `document.querySelector('.mermaid-container .mermaid-expand-badge').getAttribute('href')`)
 	cdp.navigate(t, ts.URL+diagHref)
 	time.Sleep(400 * time.Millisecond)
 	diagOK := cdp.evalString(t, `(async () => {
 		await document.fonts.ready;
-		const loaded = Array.from(document.fonts).some(f => f.status === 'loaded' && f.family.replace(/['"]/g, '') === 'Inter');
+		const loaded = Array.from(document.fonts).some(f => f.status === 'loaded' && f.family.replace(/['"]/g, '') === 'Source Sans 3');
 		return String(loaded && !!document.querySelector('pre.mermaid svg'));
 	})()`)
 	if diagOK != "true" {
-		t.Errorf("E2E-INTERACT-01: standalone diagram page failed SVG render or Inter font load")
+		t.Errorf("E2E-INTERACT-01: standalone diagram page failed SVG render or Source Sans 3 font load")
 	}
 
 	// Laptop 1180px and Mobile 390px overflow checks on stress chapter

@@ -31,7 +31,7 @@ func TestMonographCraft_StaticFontHeaders_UT_STATIC_01(t *testing.T) {
 	fonts := []string{
 		"/static/vendor/fonts/literata-normal.woff2",
 		"/static/vendor/fonts/literata-italic.woff2",
-		"/static/vendor/fonts/inter-normal.woff2",
+		"/static/vendor/fonts/source-sans-3-normal.woff2",
 		"/static/vendor/fonts/jetbrains-mono-normal.woff2",
 		"/static/vendor/fonts/jetbrains-mono-italic.woff2",
 	}
