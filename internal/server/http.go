@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"log/slog"
 	"net"
@@ -539,6 +540,88 @@ func allowedHostsMiddleware(baseURL string, allowedHosts []string, next http.Han
 	})
 }
 
+func isBrowserMCPNavigation(r *http.Request) bool {
+	if r == nil || r.Method != http.MethodGet {
+		return false
+	}
+	if strings.TrimSpace(r.Header.Get("Mcp-Session-Id")) != "" {
+		return false
+	}
+	accept := strings.ToLower(r.Header.Get("Accept"))
+	if !strings.Contains(accept, "text/html") {
+		return false
+	}
+	if strings.Contains(accept, "text/event-stream") || strings.Contains(accept, "application/json") {
+		return false
+	}
+	return true
+}
+
+// mcpBrowserHintMiddleware intercepts direct human browser GET navigations to /mcp (or /u/<cred>/mcp)
+// while strictly preserving MCP Streamable HTTP semantics: it still returns HTTP 405 Method Not Allowed
+// with Allow: POST, never echoes credentials into the body, and renders a friendly setup hint linking
+// to the author's personalized /guide page. Programmatic MCP clients (POST, Accept: text/event-stream,
+// Accept: application/json, or Mcp-Session-Id) pass straight through to the SDK handler untouched.
+func mcpBrowserHintMiddleware(eng *engine.BookEngine, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isBrowserMCPNavigation(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		guideHref := "/guide"
+		switch r.URL.Path {
+		case "/mcp":
+			guideHref = "guide"
+		case "/mcp/":
+			guideHref = "../guide"
+		}
+		bookTitle := "Ghostbook"
+		if eng != nil {
+			if t := strings.TrimSpace(eng.BookTitle()); t != "" {
+				bookTitle = t
+			}
+		}
+		greeting := "Your personal invite is active."
+		if auth := engine.AuthorFromContext(r.Context()); auth != nil && strings.TrimSpace(auth.DisplayName) != "" {
+			greeting = fmt.Sprintf("Hi %s — your personal invite is active.", strings.TrimSpace(auth.DisplayName))
+		}
+		w.Header().Set("Allow", "POST")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("Vary", "Accept")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		_, _ = fmt.Fprintf(w, `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>%s — Private MCP Endpoint</title>
+<style>
+body{margin:0;padding:24px;background:#faf8f5;color:#1c1b19;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;line-height:1.6}
+main{max-width:540px;margin:8vh auto 0;padding:32px;background:#fff;border:1px solid #e7e2d9;border-radius:10px}
+.eyebrow{margin:0 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#6e675f}
+h1{margin:0 0 12px;font-size:22px;line-height:1.3}
+p{margin:0 0 16px;color:#3d3934;font-size:15px}
+.btn{display:inline-block;padding:10px 18px;background:#1c1b19;color:#faf8f5;text-decoration:none;border-radius:6px;font-weight:600;font-size:14px}
+.btn:hover{opacity:.9}
+.meta{margin:20px 0 0;padding-top:16px;border-top:1px solid #efebe3;font-size:12px;color:#7a7268}
+</style>
+</head>
+<body>
+<main>
+<p class="eyebrow">%s · Private MCP Endpoint</p>
+<h1>This link is for your AI app, not a web browser</h1>
+<p>%s Copy this URL from the address bar and paste it into your AI client&#39;s MCP settings (Claude, ChatGPT, Cursor, or another MCP-compatible app).</p>
+<p><a class="btn" href="%s">Open Personalized Setup Guide &rarr;</a></p>
+<p class="meta">HTTP 405 Method Not Allowed · MCP Streamable HTTP expects POST requests.</p>
+</main>
+</body>
+</html>
+`, html.EscapeString(bookTitle), html.EscapeString(bookTitle), html.EscapeString(greeting), guideHref)
+	})
+}
+
 func NewHTTPHandler(eng *engine.BookEngine, opts ...HTTPHandlerOptions) http.Handler {
 	var cfg HTTPHandlerOptions
 	if len(opts) > 0 {
@@ -548,7 +631,7 @@ func NewHTTPHandler(eng *engine.BookEngine, opts ...HTTPHandlerOptions) http.Han
 		DisableLocalhostProtection: true,
 		Stateless:                  true,
 	})
-	mcpHTTPHandler := maxBodyBytesMiddleware(maxRPCBodyBytes, rawMCPHandler)
+	mcpHTTPHandler := mcpBrowserHintMiddleware(eng, maxBodyBytesMiddleware(maxRPCBodyBytes, rawMCPHandler))
 
 	connectAdapter := NewConnectAdapter(eng)
 	connectPath, rawConnectHandler := bookv1connect.NewBookServiceHandler(connectAdapter)

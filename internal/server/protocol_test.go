@@ -1468,3 +1468,91 @@ func TestMCPBookConfigHotReload_IT_MCP_01(t *testing.T) {
 		t.Fatalf("expected /openapi.json to reflect hot-reloaded title without server restart")
 	}
 }
+
+func TestMCPBrowserGETHintPreserves405Spec(t *testing.T) {
+	ctx := context.Background()
+	ts, _, st := setupTestServer(t)
+
+	alice, err := st.ResolveAuthorName(ctx, "alice")
+	if err != nil {
+		t.Fatalf("ResolveAuthorName(alice): %v", err)
+	}
+	authURL := ts.URL + "/u/" + alice.AuthIdentifier() + "/mcp"
+
+	// 1. Direct browser navigation to /u/<cred>/mcp returns HTTP 405 with friendly HTML and zero credential echo
+	browserReq, _ := http.NewRequest(http.MethodGet, authURL, nil)
+	browserReq.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	resp, err := http.DefaultClient.Do(browserReq)
+	if err != nil {
+		t.Fatalf("browser GET /u/.../mcp: %v", err)
+	}
+	bodyBytes, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	body := string(bodyBytes)
+	if resp.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405 Method Not Allowed for browser GET /u/.../mcp, got %d", resp.StatusCode)
+	}
+	if resp.Header.Get("Allow") != "POST" {
+		t.Fatalf("expected Allow: POST, got %q", resp.Header.Get("Allow"))
+	}
+	if !strings.Contains(resp.Header.Get("Content-Type"), "text/html") {
+		t.Fatalf("expected text/html content type for browser GET, got %q", resp.Header.Get("Content-Type"))
+	}
+	if !strings.Contains(resp.Header.Get("Cache-Control"), "no-store") {
+		t.Fatalf("expected Cache-Control no-store, got %q", resp.Header.Get("Cache-Control"))
+	}
+	if !strings.Contains(body, `href="guide"`) || !strings.Contains(body, "AI app, not a web browser") {
+		t.Fatalf("expected friendly setup hint and relative guide link, got:\n%s", body)
+	}
+	if strings.Contains(body, alice.GitEmail) || (alice.SecretKey != "" && strings.Contains(body, alice.SecretKey)) {
+		t.Fatalf("browser 405 hint must never echo author email or secret key in HTML body")
+	}
+
+	// 2. Trailing slash /u/<cred>/mcp/ links cleanly to ../guide
+	slashReq, _ := http.NewRequest(http.MethodGet, authURL+"/", nil)
+	slashReq.Header.Set("Accept", "text/html")
+	slashResp, err := http.DefaultClient.Do(slashReq)
+	if err != nil {
+		t.Fatalf("browser GET /u/.../mcp/: %v", err)
+	}
+	slashBytes, _ := io.ReadAll(slashResp.Body)
+	_ = slashResp.Body.Close()
+	if slashResp.StatusCode != http.StatusMethodNotAllowed || !strings.Contains(string(slashBytes), `href="../guide"`) {
+		t.Fatalf("expected 405 with ../guide link for trailing slash, got status=%d body=%s", slashResp.StatusCode, string(slashBytes))
+	}
+
+	// 3. Programmatic MCP SSE / JSON / wildcard probes must bypass HTML hint and hit the raw SDK handler
+	for _, accept := range []string{"text/event-stream", "text/event-stream, text/html", "application/json", "*/*", ""} {
+		req, _ := http.NewRequest(http.MethodGet, authURL, nil)
+		if accept != "" {
+			req.Header.Set("Accept", accept)
+		}
+		probeResp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("GET with Accept=%q: %v", accept, err)
+		}
+		_, _ = io.Copy(io.Discard, probeResp.Body)
+		_ = probeResp.Body.Close()
+		if probeResp.StatusCode != http.StatusMethodNotAllowed {
+			t.Fatalf("Accept=%q: expected 405 from MCP SDK, got %d", accept, probeResp.StatusCode)
+		}
+		if strings.Contains(probeResp.Header.Get("Content-Type"), "text/html") {
+			t.Fatalf("Accept=%q: MCP probe must not receive text/html response", accept)
+		}
+	}
+
+	// 4. Unauthenticated browser GET /mcp and invalid /u/bad/mcp still return 401
+	for _, unauthURL := range []string{ts.URL + "/mcp", ts.URL + "/u/invalid@example.com:wrong/mcp"} {
+		uReq, _ := http.NewRequest(http.MethodGet, unauthURL, nil)
+		uReq.Header.Set("Accept", "text/html")
+		uResp, err := http.DefaultClient.Do(uReq)
+		if err != nil {
+			t.Fatalf("unauth GET %s: %v", unauthURL, err)
+		}
+		_, _ = io.Copy(io.Discard, uResp.Body)
+		_ = uResp.Body.Close()
+		if uResp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("unauth browser GET %s: expected 401, got %d", unauthURL, uResp.StatusCode)
+		}
+	}
+}

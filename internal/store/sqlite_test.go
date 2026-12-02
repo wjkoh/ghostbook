@@ -377,7 +377,7 @@ func TestAuthorSecretKeyAndIdempotentInvites(t *testing.T) {
 		if msg.From != testMailConfig.From {
 			t.Fatalf("unexpected From: %q", msg.From)
 		}
-		if !strings.Contains(msg.Text, "/guide") || !strings.Contains(msg.Text, "/mcp") {
+		if !strings.Contains(msg.Text, "/guide") || !strings.Contains(msg.Text, "/mcp") || !strings.Contains(msg.Text, "do not open in a browser") {
 			t.Fatalf("unexpected email body:\n%s", msg.Text)
 		}
 	}

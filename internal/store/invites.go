@@ -75,7 +75,7 @@ Open your personalized setup guide below to connect your AI agent in one click:
 
 %s
 
-Your private MCP server URL is:
+Your private MCP server URL (paste into Claude, ChatGPT, or Cursor — do not open in a browser):
 
 %s
 
