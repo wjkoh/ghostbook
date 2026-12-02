@@ -2,9 +2,15 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 )
+
+// gitSyncAlertThreshold requires consecutive remote sync failures before dispatching
+// an alert email so isolated single-packet GitHub SSH EOF hiccups do not page operators,
+// while sustained remote/credential outages still alert within ~3 periodic ticks.
+const gitSyncAlertThreshold int64 = 3
 
 func (e *BookEngine) triggerSync() {
 	select {
@@ -41,13 +47,27 @@ func (e *BookEngine) syncWithRemoteReason(ctx context.Context, reason string) er
 		}
 	}
 	if syncErr != nil {
-		slog.Warn("git_remote_sync_failed", "reason", reason, "error", syncErr.Error(), "duration_ms", time.Since(start).Milliseconds())
-		if ctx.Err() == nil {
-			e.NotifyAlert(ctx, "git_remote_sync", "Git remote sync failed", syncErr.Error())
+		failures := e.syncConsecutiveFailures.Add(1)
+		slog.Warn("git_remote_sync_failed",
+			"reason", reason,
+			"consecutive_failures", failures,
+			"error", syncErr.Error(),
+			"duration_ms", time.Since(start).Milliseconds(),
+		)
+		if ctx.Err() == nil && failures >= gitSyncAlertThreshold {
+			detail := fmt.Sprintf("Consecutive failures: %d\nReason: %s\nError: %s", failures, reason, syncErr.Error())
+			e.NotifyAlert(ctx, "git_remote_sync", "Git remote sync failed", detail)
 		}
 		return syncErr
 	}
-	if reason == "write_burst" || pulledNewCommits {
+	if prevFailures := e.syncConsecutiveFailures.Swap(0); prevFailures > 0 {
+		slog.Info("git_remote_sync_recovered",
+			"reason", reason,
+			"prior_failures", prevFailures,
+			"pulled", pulledNewCommits,
+			"duration_ms", time.Since(start).Milliseconds(),
+		)
+	} else if reason == "write_burst" || pulledNewCommits {
 		slog.Info("git_remote_sync_completed", "reason", reason, "pulled", pulledNewCommits, "duration_ms", time.Since(start).Milliseconds())
 	}
 	return nil

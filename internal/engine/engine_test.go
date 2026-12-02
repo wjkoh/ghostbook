@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1434,5 +1437,78 @@ func TestCommitHistoryCache_PermalinkAndHistoryHitCacheConcurrently(t *testing.T
 	afterWrite := eng.CommitCacheStats()
 	if afterWrite.ChainRebuilds != rebuildsBefore+1 {
 		t.Fatalf("expected exactly 1 incremental chain rebuild on single commit, before=%d after=%d", rebuildsBefore, afterWrite.ChainRebuilds)
+	}
+}
+
+func TestSyncWithRemote_AlertThresholdAndRecovery(t *testing.T) {
+	eng, _ := setupTestEngine(t)
+	ctx := context.Background()
+
+	var alertCount atomic.Int32
+	mockResend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		alertCount.Add(1)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"id":"re_sync_alert_test"}`))
+	}))
+	defer mockResend.Close()
+
+	eng.SetAlertNotifier(store.NewAlertNotifier(
+		"re_test_key",
+		mockResend.URL,
+		"https://docs.example.com",
+		0,
+		store.MailConfig{
+			BookTitle:  "Ghostbook",
+			From:       "Ghostbook <ghostbook@example.com>",
+			ReplyTo:    "Alice Smith <alice@example.com>",
+			Recipients: []string{"Alice Smith <alice@example.com>"},
+		},
+	))
+
+	// Point origin at an unreachable local path to simulate transient sync failures.
+	missingRemote := filepath.Join(t.TempDir(), "missing-origin.git")
+	if err := eng.ConfigureRemote(missingRemote); err != nil {
+		t.Fatalf("ConfigureRemote missing: %v", err)
+	}
+
+	// Failures #1 and #2 must not trigger an alert email.
+	for i := 1; i <= 2; i++ {
+		if err := eng.SyncWithRemote(ctx); err == nil {
+			t.Fatalf("expected sync failure #%d against missing remote", i)
+		}
+		if got := alertCount.Load(); got != 0 {
+			t.Fatalf("expected 0 alerts after %d transient failure(s), got %d", i, got)
+		}
+	}
+
+	// Failure #3 crosses the sustained-outage threshold and dispatches an alert email.
+	if err := eng.SyncWithRemote(ctx); err == nil {
+		t.Fatalf("expected sync failure #3 against missing remote")
+	}
+	if got := alertCount.Load(); got != 1 {
+		t.Fatalf("expected 1 alert after 3 consecutive failures, got %d", got)
+	}
+
+	// Switching to a valid bare remote recovers cleanly and resets consecutive failure count.
+	validRemote := filepath.Join(t.TempDir(), "origin.git")
+	if _, err := git.PlainInit(validRemote, true); err != nil {
+		t.Fatalf("init bare remote: %v", err)
+	}
+	if err := eng.ConfigureRemote(validRemote); err != nil {
+		t.Fatalf("ConfigureRemote valid: %v", err)
+	}
+	if err := eng.SyncWithRemote(ctx); err != nil {
+		t.Fatalf("expected recovery sync to succeed, got %v", err)
+	}
+
+	// After recovery, a single isolated failure must again stay silent.
+	if err := eng.ConfigureRemote(missingRemote); err != nil {
+		t.Fatalf("ConfigureRemote missing again: %v", err)
+	}
+	if err := eng.SyncWithRemote(ctx); err == nil {
+		t.Fatalf("expected sync failure after re-breaking remote")
+	}
+	if got := alertCount.Load(); got != 1 {
+		t.Fatalf("expected alert count to remain 1 after single post-recovery failure, got %d", got)
 	}
 }

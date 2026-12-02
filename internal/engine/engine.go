@@ -125,30 +125,31 @@ type CommitCacheStats struct {
 }
 
 type BookEngine struct {
-	repoDir             string
-	baseURL             string
-	cfg                 EngineConfig
-	effectiveCfg        atomic.Pointer[EffectiveBookConfig]
-	repo                *git.Repository
-	store               *store.Store
-	alerter             atomic.Pointer[store.AlertNotifier]
-	briefSynth          atomic.Pointer[BriefSynthesizer]
-	mu                  sync.RWMutex
-	syncMu              sync.Mutex
-	briefMu             sync.Mutex
-	snapshot            atomic.Pointer[renderer.RenderedBook]
-	commitCacheMu       sync.RWMutex
-	commitFilesCache    map[plumbing.Hash][]string
-	orderedHeadHash     plumbing.Hash
-	orderedCommits      []*object.Commit
-	orderedRevMap       map[string]int32
-	commitFilesHits     atomic.Int64
-	commitFilesMisses   atomic.Int64
-	commitChainHits     atomic.Int64
-	commitChainRebuilds atomic.Int64
-	commitClock         func() time.Time
-	syncCh              chan struct{}
-	briefCh             chan struct{}
+	repoDir                 string
+	baseURL                 string
+	cfg                     EngineConfig
+	effectiveCfg            atomic.Pointer[EffectiveBookConfig]
+	repo                    *git.Repository
+	store                   *store.Store
+	alerter                 atomic.Pointer[store.AlertNotifier]
+	briefSynth              atomic.Pointer[BriefSynthesizer]
+	mu                      sync.RWMutex
+	syncMu                  sync.Mutex
+	briefMu                 sync.Mutex
+	snapshot                atomic.Pointer[renderer.RenderedBook]
+	commitCacheMu           sync.RWMutex
+	commitFilesCache        map[plumbing.Hash][]string
+	orderedHeadHash         plumbing.Hash
+	orderedCommits          []*object.Commit
+	orderedRevMap           map[string]int32
+	commitFilesHits         atomic.Int64
+	commitFilesMisses       atomic.Int64
+	commitChainHits         atomic.Int64
+	commitChainRebuilds     atomic.Int64
+	syncConsecutiveFailures atomic.Int64
+	commitClock             func() time.Time
+	syncCh                  chan struct{}
+	briefCh                 chan struct{}
 }
 
 // CommitCacheStats returns a thread-safe snapshot of Git history cache metrics for runtime telemetry.
