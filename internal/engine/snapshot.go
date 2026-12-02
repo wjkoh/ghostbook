@@ -46,13 +46,7 @@ func (e *BookEngine) buildCommitHistoryIndexLocked(recentLimit int) (*commitHist
 
 	for i := len(chronological) - 1; i >= 0; i-- {
 		c := chronological[i]
-		files, cached := e.commitFilesCache[c.Hash]
-		if !cached {
-			files, _ = commitModifiedFiles(c)
-			if e.commitFilesCache != nil {
-				e.commitFilesCache[c.Hash] = files
-			}
-		}
+		files, _ := e.commitModifiedFilesCached(c)
 		for _, p := range files {
 			if _, seen := latestByPath[p]; !seen {
 				latestByPath[p] = c
@@ -68,7 +62,7 @@ func (e *BookEngine) buildCommitHistoryIndexLocked(recentLimit int) (*commitHist
 				AuthorEmail:    c.Author.Email,
 				TimestampISO:   c.Author.When.UTC().Format(time.RFC3339),
 				CommitMessage:  strings.TrimSpace(c.Message),
-				FilesChanged:   files,
+				FilesChanged:   slices.Clone(files),
 			})
 		}
 	}

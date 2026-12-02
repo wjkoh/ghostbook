@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/wjkoh/ghostbook/internal/renderer"
 	"github.com/wjkoh/ghostbook/internal/store"
 )
@@ -114,23 +115,54 @@ type EngineConfig struct {
 	InitialCommitTime time.Time
 }
 
+// CommitCacheStats summarizes in-memory Git commit chain and per-commit file-diff cache activity.
+type CommitCacheStats struct {
+	Entries       int
+	FileHits      int64
+	FileMisses    int64
+	ChainHits     int64
+	ChainRebuilds int64
+}
+
 type BookEngine struct {
-	repoDir          string
-	baseURL          string
-	cfg              EngineConfig
-	effectiveCfg     atomic.Pointer[EffectiveBookConfig]
-	repo             *git.Repository
-	store            *store.Store
-	alerter          atomic.Pointer[store.AlertNotifier]
-	briefSynth       atomic.Pointer[BriefSynthesizer]
-	mu               sync.RWMutex
-	syncMu           sync.Mutex
-	briefMu          sync.Mutex
-	snapshot         atomic.Pointer[renderer.RenderedBook]
-	commitFilesCache map[plumbing.Hash][]string
-	commitClock      func() time.Time
-	syncCh           chan struct{}
-	briefCh          chan struct{}
+	repoDir             string
+	baseURL             string
+	cfg                 EngineConfig
+	effectiveCfg        atomic.Pointer[EffectiveBookConfig]
+	repo                *git.Repository
+	store               *store.Store
+	alerter             atomic.Pointer[store.AlertNotifier]
+	briefSynth          atomic.Pointer[BriefSynthesizer]
+	mu                  sync.RWMutex
+	syncMu              sync.Mutex
+	briefMu             sync.Mutex
+	snapshot            atomic.Pointer[renderer.RenderedBook]
+	commitCacheMu       sync.RWMutex
+	commitFilesCache    map[plumbing.Hash][]string
+	orderedHeadHash     plumbing.Hash
+	orderedCommits      []*object.Commit
+	orderedRevMap       map[string]int32
+	commitFilesHits     atomic.Int64
+	commitFilesMisses   atomic.Int64
+	commitChainHits     atomic.Int64
+	commitChainRebuilds atomic.Int64
+	commitClock         func() time.Time
+	syncCh              chan struct{}
+	briefCh             chan struct{}
+}
+
+// CommitCacheStats returns a thread-safe snapshot of Git history cache metrics for runtime telemetry.
+func (e *BookEngine) CommitCacheStats() CommitCacheStats {
+	e.commitCacheMu.RLock()
+	entries := len(e.commitFilesCache)
+	e.commitCacheMu.RUnlock()
+	return CommitCacheStats{
+		Entries:       entries,
+		FileHits:      e.commitFilesHits.Load(),
+		FileMisses:    e.commitFilesMisses.Load(),
+		ChainHits:     e.commitChainHits.Load(),
+		ChainRebuilds: e.commitChainRebuilds.Load(),
+	}
 }
 
 func sanitizeMCPName(raw string) string {

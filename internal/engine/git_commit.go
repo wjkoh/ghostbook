@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -307,11 +309,45 @@ func (e *BookEngine) headCommitLocked() (*object.Commit, error) {
 
 // orderedCommitsLocked returns all commits from root (index 0, revision 1) to HEAD (revision N)
 // by walking the cryptographic first-parent hash chain, along with a map from full SHA to 1-based revision number.
+// Callers must treat the returned slice and map as read-only; both are cached keyed by HEAD hash.
 func (e *BookEngine) orderedCommitsLocked() ([]*object.Commit, map[string]int32, error) {
 	head, err := e.headCommitLocked()
 	if err != nil {
 		return nil, nil, err
 	}
+
+	e.commitCacheMu.RLock()
+	if e.orderedHeadHash == head.Hash && len(e.orderedCommits) > 0 {
+		commits := e.orderedCommits
+		revMap := e.orderedRevMap
+		e.commitCacheMu.RUnlock()
+		e.commitChainHits.Add(1)
+		return commits, revMap, nil
+	}
+	prevHead := e.orderedHeadHash
+	prevCommits := e.orderedCommits
+	prevRevMap := e.orderedRevMap
+	e.commitCacheMu.RUnlock()
+
+	// Fast path: HEAD advanced by a single first-parent commit on top of the cached chain.
+	if prevHead != plumbing.ZeroHash && len(prevCommits) > 0 && head.NumParents() > 0 {
+		if parent, pErr := head.Parent(0); pErr == nil && parent.Hash == prevHead {
+			chronological := make([]*object.Commit, len(prevCommits)+1)
+			copy(chronological, prevCommits)
+			chronological[len(prevCommits)] = head
+			revMap := maps.Clone(prevRevMap)
+			revMap[head.Hash.String()] = int32(len(chronological))
+
+			e.commitCacheMu.Lock()
+			e.orderedHeadHash = head.Hash
+			e.orderedCommits = chronological
+			e.orderedRevMap = revMap
+			e.commitCacheMu.Unlock()
+			e.commitChainRebuilds.Add(1)
+			return chronological, revMap, nil
+		}
+	}
+
 	var reverseCommits []*object.Commit
 	seen := make(map[plumbing.Hash]bool)
 	for cur := head; cur != nil && !seen[cur.Hash]; {
@@ -334,6 +370,13 @@ func (e *BookEngine) orderedCommitsLocked() ([]*object.Commit, map[string]int32,
 		chronological[i] = c
 		revMap[c.Hash.String()] = int32(i + 1)
 	}
+
+	e.commitCacheMu.Lock()
+	e.orderedHeadHash = head.Hash
+	e.orderedCommits = chronological
+	e.orderedRevMap = revMap
+	e.commitCacheMu.Unlock()
+	e.commitChainRebuilds.Add(1)
 	return chronological, revMap, nil
 }
 
@@ -422,16 +465,43 @@ func commitModifiedFiles(c *object.Commit) ([]string, error) {
 	seen := make(map[string]bool)
 	var files []string
 	for _, ch := range changes {
-		name := ch.To.Name
-		if name == "" {
-			name = ch.From.Name
-		}
-		if name != "" && !seen[name] {
-			seen[name] = true
-			files = append(files, name)
+		for _, name := range []string{ch.To.Name, ch.From.Name} {
+			if name != "" && !seen[name] {
+				seen[name] = true
+				files = append(files, name)
+			}
 		}
 	}
 	return files, nil
+}
+
+// commitModifiedFilesCached returns the list of file paths modified by commit c using
+// an immutable content-addressed cache keyed by c.Hash. Safe to call under e.mu.RLock()
+// or e.mu.Lock(); callers must treat the returned slice as read-only.
+func (e *BookEngine) commitModifiedFilesCached(c *object.Commit) ([]string, error) {
+	if c == nil {
+		return nil, nil
+	}
+	e.commitCacheMu.RLock()
+	files, ok := e.commitFilesCache[c.Hash]
+	e.commitCacheMu.RUnlock()
+	if ok {
+		e.commitFilesHits.Add(1)
+		return files, nil
+	}
+
+	computed, err := commitModifiedFiles(c)
+	if err != nil {
+		return nil, err
+	}
+	e.commitCacheMu.Lock()
+	if e.commitFilesCache == nil {
+		e.commitFilesCache = make(map[plumbing.Hash][]string)
+	}
+	e.commitFilesCache[c.Hash] = computed
+	e.commitCacheMu.Unlock()
+	e.commitFilesMisses.Add(1)
+	return computed, nil
 }
 
 func containsString(list []string, target string) bool {
@@ -450,7 +520,7 @@ func (e *BookEngine) latestCommitForFileLocked(relPath string) (*object.Commit, 
 	}
 	for i := len(chronological) - 1; i >= 0; i-- {
 		c := chronological[i]
-		files, fErr := commitModifiedFiles(c)
+		files, fErr := e.commitModifiedFilesCached(c)
 		if fErr == nil && containsString(files, relPath) {
 			return c, nil
 		}
@@ -482,7 +552,7 @@ func (e *BookEngine) listCommitsLocked(slug string, limit int) ([]CommitEntryIte
 	var out []CommitEntryItem
 	for i := len(chronological) - 1; i >= 0; i-- {
 		c := chronological[i]
-		files, _ := commitModifiedFiles(c)
+		files, _ := e.commitModifiedFilesCached(c)
 		if targetRel != "" && !containsString(files, targetRel) {
 			continue
 		}
@@ -495,7 +565,7 @@ func (e *BookEngine) listCommitsLocked(slug string, limit int) ([]CommitEntryIte
 			AuthorEmail:    c.Author.Email,
 			TimestampISO:   c.Author.When.UTC().Format(time.RFC3339),
 			CommitMessage:  strings.TrimSpace(c.Message),
-			FilesChanged:   files,
+			FilesChanged:   slices.Clone(files),
 		})
 		if len(out) >= limit {
 			break

@@ -218,11 +218,11 @@ func detectAddedChapterSlugInCommit(c *object.Commit, _ string) string {
 	return ""
 }
 
-// followSlugLineageToHead walks chronological commits from startIdx forward to find
+// followSlugLineageToHeadLocked walks chronological commits from startIdx forward to find
 // what happened when relPath ("src/<slug>.md") was removed or renamed, prioritizing
 // explicit [replaced-by: slug] commit hints over tree-diff heuristics and following
 // multi-hop renames/replacements all the way to HEAD.
-func followSlugLineageToHead(chronological []*object.Commit, startIdx int, initialSlug string) (
+func (e *BookEngine) followSlugLineageToHeadLocked(chronological []*object.Commit, startIdx int, initialSlug string) (
 	status string,
 	finalSlug string,
 	finalTitle string,
@@ -232,10 +232,17 @@ func followSlugLineageToHead(chronological []*object.Commit, startIdx int, initi
 		return "", "", "", nil
 	}
 	curSlug := initialSlug
+	curExistsAtPrev := true
 	for i := startIdx + 1; i < len(chronological); i++ {
 		c := chronological[i]
 		rel := "src/" + curSlug + ".md"
+		if curExistsAtPrev {
+			if files, fErr := e.commitModifiedFilesCached(c); fErr == nil && !containsString(files, rel) {
+				continue
+			}
+		}
 		if _, exists := readFileAtCommit(c, rel); exists {
+			curExistsAtPrev = true
 			continue
 		}
 		if hint := extractReplacedByHint(c.Message); hint != "" {
@@ -243,6 +250,7 @@ func followSlugLineageToHead(chronological []*object.Commit, startIdx int, initi
 			curSlug = hint
 			finalSlug = hint
 			eventCommit = c
+			_, curExistsAtPrev = readFileAtCommit(c, "src/"+curSlug+".md")
 			continue
 		}
 		if addedSlug := detectAddedChapterSlugInCommit(c, curSlug); addedSlug != "" {
@@ -251,6 +259,7 @@ func followSlugLineageToHead(chronological []*object.Commit, startIdx int, initi
 			}
 			curSlug = addedSlug
 			eventCommit = c
+			curExistsAtPrev = true
 			continue
 		}
 		status = "deleted"
@@ -319,7 +328,7 @@ func (e *BookEngine) resolveTargetCommitForPermalinkLocked(
 	return nil, -1, "", fmt.Errorf("%w: %s", ErrNotFound, strings.TrimSuffix(strings.TrimPrefix(relPath, "src/"), ".md"))
 }
 
-func populateHeadExistingLineage(
+func (e *BookEngine) populateHeadExistingLineageLocked(
 	out *ReadChapterOutput,
 	chronological []*object.Commit,
 	revMap map[string]int32,
@@ -334,7 +343,7 @@ func populateHeadExistingLineage(
 
 	for i := targetIdx + 1; i < len(chronological); i++ {
 		c := chronological[i]
-		files, _ := commitModifiedFiles(c)
+		files, _ := e.commitModifiedFilesCached(c)
 		if containsString(files, relPath) {
 			commitsBehind++
 			latestChapCommit = c
@@ -406,7 +415,7 @@ func (e *BookEngine) resolveChapterPermalinkLocked(slug, revSpec string) (*ReadC
 
 	chapCommitAtTarget := targetCommit
 	for i := targetIdx; i >= 0; i-- {
-		files, _ := commitModifiedFiles(chronological[i])
+		files, _ := e.commitModifiedFilesCached(chronological[i])
 		if containsString(files, relPath) {
 			chapCommitAtTarget = chronological[i]
 			break
@@ -452,11 +461,11 @@ func (e *BookEngine) resolveChapterPermalinkLocked(slug, revSpec string) (*ReadC
 	}
 
 	if contentAtHead, existsAtHead := readFileAtCommit(headCommit, relPath); existsAtHead {
-		populateHeadExistingLineage(out, chronological, revMap, targetIdx, chapCommitAtTarget, relPath, contentAtTarget, titleAtTarget, contentAtHead)
+		e.populateHeadExistingLineageLocked(out, chronological, revMap, targetIdx, chapCommitAtTarget, relPath, contentAtTarget, titleAtTarget, contentAtHead)
 		return out, nil
 	}
 
-	status, finalSlug, finalTitle, eventCommit := followSlugLineageToHead(chronological, targetIdx, cleanSlug)
+	status, finalSlug, finalTitle, eventCommit := e.followSlugLineageToHeadLocked(chronological, targetIdx, cleanSlug)
 	out.IsLatest = false
 	out.LifecycleStatus = status
 	out.MovedToSlug = finalSlug

@@ -201,7 +201,7 @@ func (e *BookEngine) collectBookAtRevision(revSpec string) (*exportedBookSnapsho
 
 	latestByPath := make(map[string]*object.Commit, len(entries))
 	for i := targetIdx; i >= 0; i-- {
-		files, _ := commitModifiedFiles(chronological[i])
+		files, _ := e.commitModifiedFilesCached(chronological[i])
 		for _, p := range files {
 			if _, seen := latestByPath[p]; !seen {
 				latestByPath[p] = chronological[i]

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1266,5 +1267,172 @@ func TestStartPeriodicGitHubSync_CoalescesWriteBurst(t *testing.T) {
 
 	if !synced {
 		t.Fatalf("expected coalesced burst sync to push final commit %s to bare remote", lastSHA)
+	}
+}
+
+func TestCommitHistoryCache_PermalinkAndHistoryHitCacheConcurrently(t *testing.T) {
+	eng, _ := setupTestEngine(t)
+	ctx := context.Background()
+
+	// Create a multi-commit history covering edits, a slug rename, and a deletion with replacement.
+	oldText := "Ghostbook bundles pure-Go Git storage"
+	for i := 1; i <= 5; i++ {
+		nextText := fmt.Sprintf("Ghostbook bundles pure-Go Git storage rev %d", i)
+		if _, err := eng.PatchChapter(ctx, &engine.PatchChapterInput{
+			Slug:          "01-system-architecture",
+			OldText:       oldText,
+			NewText:       nextText,
+			CommitMessage: fmt.Sprintf("Iterate architecture rev %d", i),
+			AuthorName:    "Alice Smith",
+		}); err != nil {
+			t.Fatalf("patch %d: %v", i, err)
+		}
+		oldText = nextText
+	}
+	if _, err := eng.RenameChapter(ctx, &engine.RenameChapterInput{
+		OldSlug:    "04-deployment-ops",
+		NewSlug:    "04-runtime-operations",
+		NewTitle:   "Chapter 4: Runtime Operations",
+		AuthorName: "Alice Smith",
+	}); err != nil {
+		t.Fatalf("RenameChapter: %v", err)
+	}
+	if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
+		Slug:            "99-temp-draft",
+		Title:           "Temporary Draft",
+		InitialMarkdown: "# Temporary Draft\n\nShort-lived draft body.",
+		AuthorName:      "Alice Smith",
+	}); err != nil {
+		t.Fatalf("CreateChapter: %v", err)
+	}
+	if _, err := eng.DeleteChapter(ctx, &engine.DeleteChapterInput{
+		Slug:           "99-temp-draft",
+		ReplacedBySlug: "01-system-architecture",
+		Reason:         "Retire temporary draft",
+		AuthorName:     "Alice Smith",
+	}); err != nil {
+		t.Fatalf("DeleteChapter: %v", err)
+	}
+
+	// Snapshot cache stats after all writes (every commit is already cached during snapshot rebuilds).
+	before := eng.CommitCacheStats()
+	if before.Entries < 9 {
+		t.Fatalf("expected >= 9 cached commits, got %+v", before)
+	}
+
+	// Mutating FilesChanged on a returned CommitEntryItem must not corrupt internal cache state.
+	histOnce, err := eng.ListRecentChanges(ctx, &engine.ListRecentChangesInput{
+		Slug:  "01-system-architecture",
+		Limit: 10,
+	})
+	if err != nil || len(histOnce.Commits) < 6 {
+		t.Fatalf("ListRecentChanges: %+v (err=%v)", histOnce, err)
+	}
+	if len(histOnce.Commits[0].FilesChanged) > 0 {
+		histOnce.Commits[0].FilesChanged[0] = "corrupted/path.md"
+	}
+
+	// Fan out concurrent historical permalink, history, and book-export reads under -race.
+	var wg sync.WaitGroup
+	errCh := make(chan error, 32)
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			outdated, err := eng.ReadChapter(ctx, &engine.ReadChapterInput{
+				Slug:     "01-system-architecture",
+				Revision: "r1",
+			})
+			if err != nil {
+				errCh <- fmt.Errorf("read outdated r1: %w", err)
+				return
+			}
+			if outdated.LifecycleStatus != "outdated" || outdated.CommitsBehind < 5 {
+				errCh <- fmt.Errorf("unexpected outdated lineage: %+v", outdated)
+				return
+			}
+
+			moved, err := eng.ReadChapter(ctx, &engine.ReadChapterInput{
+				Slug:     "04-deployment-ops",
+				Revision: "r1",
+			})
+			if err != nil {
+				errCh <- fmt.Errorf("read moved r1: %w", err)
+				return
+			}
+			if moved.LifecycleStatus != "moved" || moved.MovedToSlug != "04-runtime-operations" {
+				errCh <- fmt.Errorf("unexpected moved lineage: %+v", moved)
+				return
+			}
+
+			deleted, err := eng.ReadChapter(ctx, &engine.ReadChapterInput{
+				Slug: "99-temp-draft",
+			})
+			if err != nil {
+				errCh <- fmt.Errorf("read deleted draft: %w", err)
+				return
+			}
+			if deleted.LifecycleStatus != "deleted" || deleted.MovedToSlug != "01-system-architecture" {
+				errCh <- fmt.Errorf("unexpected deleted lineage: %+v", deleted)
+				return
+			}
+
+			changes, err := eng.ListRecentChanges(ctx, &engine.ListRecentChangesInput{
+				Slug:  "01-system-architecture",
+				Limit: 10,
+			})
+			if err != nil || len(changes.Commits) < 6 {
+				errCh <- fmt.Errorf("list changes: len=%d err=%v", len(changes.Commits), err)
+				return
+			}
+			for _, f := range changes.Commits[0].FilesChanged {
+				if f == "corrupted/path.md" {
+					errCh <- fmt.Errorf("internal commitFilesCache slice was mutated by caller")
+					return
+				}
+			}
+
+			if _, err := eng.AssembleFullBookMarkdown(ctx, "r1"); err != nil {
+				errCh <- fmt.Errorf("assemble historical book r1: %w", err)
+				return
+			}
+		}()
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatal(err)
+	}
+
+	after := eng.CommitCacheStats()
+	if after.FileMisses != before.FileMisses {
+		t.Fatalf("expected zero additional commit file cache misses during reads, before=%+v after=%+v", before, after)
+	}
+	if after.FileHits <= before.FileHits {
+		t.Fatalf("expected commit file cache hits to increase, before=%+v after=%+v", before, after)
+	}
+	if after.ChainHits <= before.ChainHits {
+		t.Fatalf("expected ordered commit chain cache hits to increase, before=%+v after=%+v", before, after)
+	}
+
+	// Verify incremental HEAD advance updates the cached chain cleanly without stale revisions.
+	rebuildsBefore := after.ChainRebuilds
+	patchOut, err := eng.PatchChapter(ctx, &engine.PatchChapterInput{
+		Slug:          "01-system-architecture",
+		OldText:       oldText,
+		NewText:       "Ghostbook bundles pure-Go Git storage final",
+		CommitMessage: "Incremental chain update check",
+		AuthorName:    "Alice Smith",
+	})
+	if err != nil {
+		t.Fatalf("incremental patch: %v", err)
+	}
+	latestRead, err := eng.ReadChapter(ctx, &engine.ReadChapterInput{Slug: "01-system-architecture"})
+	if err != nil || latestRead.RevisionSHA != patchOut.NewRevisionSHA || !latestRead.IsLatest {
+		t.Fatalf("unexpected latest chapter after incremental commit: %+v (err=%v)", latestRead, err)
+	}
+	afterWrite := eng.CommitCacheStats()
+	if afterWrite.ChainRebuilds != rebuildsBefore+1 {
+		t.Fatalf("expected exactly 1 incremental chain rebuild on single commit, before=%d after=%d", rebuildsBefore, afterWrite.ChainRebuilds)
 	}
 }
