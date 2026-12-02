@@ -176,11 +176,19 @@ func NewMCPServer(eng *engine.BookEngine) *mcp.Server {
 	if !strings.Contains(instructions, "report_platform_feedback") {
 		instructions += mcpPlatformFeedbackInstruction
 	}
+	// Ghostbook exposes a fixed static tool surface over stateless Streamable HTTP.
+	// Explicitly setting Tools.ListChanged=false prevents MCP 2026-07-28 clients
+	// (e.g., Claude-User) from holding long-lived subscriptions/listen POST streams
+	// open indefinitely, which otherwise leaks 4 goroutines and an HTTP connection
+	// per client session and delays graceful shutdown.
 	s := mcp.NewServer(&mcp.Implementation{
 		Name:    eng.MCPName(),
 		Version: "1.0.0",
 	}, &mcp.ServerOptions{
 		Instructions: instructions,
+		Capabilities: &mcp.ServerCapabilities{
+			Tools: &mcp.ToolCapabilities{ListChanged: false},
+		},
 	})
 
 	registerMCPTool(s, eng,

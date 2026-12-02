@@ -74,21 +74,21 @@ func (e *BookEngine) syncWithRemoteReason(ctx context.Context, reason string) er
 }
 
 // StartPeriodicGitHubSync runs background remote synchronization on a fixed cadence and
-// coalesces rapid local authoring bursts with a sliding quiet-period debounce (2.5s quiet
-// window, 12s max wait, scaled down for sub-second test intervals) so consecutive agent
+// coalesces rapid local authoring bursts with a sliding quiet-period debounce (5s quiet
+// window, 15s max wait, scaled down for sub-second test intervals) so consecutive agent
 // patch_chapter calls do not contend on e.mu with in-flight remote SSH pull/push handshakes.
 func (e *BookEngine) StartPeriodicGitHubSync(ctx context.Context, interval time.Duration) {
 	if interval <= 0 {
 		interval = 60 * time.Second
 	}
-	debounce := 2500 * time.Millisecond
+	debounce := 5000 * time.Millisecond
 	if half := interval / 2; half < debounce {
 		debounce = half
 	}
 	if debounce < 10*time.Millisecond {
 		debounce = 10 * time.Millisecond
 	}
-	maxCoalesce := 12 * time.Second
+	maxCoalesce := 15 * time.Second
 	if interval < maxCoalesce {
 		maxCoalesce = interval
 	}

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/go-git/go-git/v5"
@@ -1554,5 +1555,63 @@ func TestMCPBrowserGETHintPreserves405Spec(t *testing.T) {
 		if uResp.StatusCode != http.StatusUnauthorized {
 			t.Fatalf("unauth browser GET %s: expected 401, got %d", unauthURL, uResp.StatusCode)
 		}
+	}
+}
+
+func TestMCPStatelessSubscriptionsListen_ReturnsImmediatelyWithoutHanging(t *testing.T) {
+	ts, _, st := setupTestServer(t)
+	ctx := context.Background()
+
+	alice, err := st.ResolveAuthorName(ctx, "alice")
+	if err != nil {
+		t.Fatalf("ResolveAuthorName(alice): %v", err)
+	}
+	authURL := ts.URL + "/u/" + alice.AuthIdentifier() + "/mcp"
+
+	client := &http.Client{Timeout: 2 * time.Second}
+
+	// 1. initialize must advertise tools capability without listChanged=true.
+	initBody := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"test-client","version":"1.0.0"}}}`
+	initReq, err := http.NewRequestWithContext(ctx, http.MethodPost, authURL, strings.NewReader(initBody))
+	if err != nil {
+		t.Fatalf("new initialize req: %v", err)
+	}
+	initReq.Header.Set("Content-Type", "application/json")
+	initReq.Header.Set("Accept", "application/json, text/event-stream")
+	initResp, err := client.Do(initReq)
+	if err != nil {
+		t.Fatalf("POST initialize: %v", err)
+	}
+	initBytes, _ := io.ReadAll(initResp.Body)
+	_ = initResp.Body.Close()
+	if initResp.StatusCode != http.StatusOK {
+		t.Fatalf("initialize status=%d body=%s", initResp.StatusCode, string(initBytes))
+	}
+	if strings.Contains(string(initBytes), `"listChanged":true`) {
+		t.Fatalf("expected tools.listChanged to be false/omitted for static tool surface, got: %s", string(initBytes))
+	}
+
+	// 2. MCP 2026-07-28 subscriptions/listen requesting toolsListChanged must return
+	// immediately instead of hanging the stateless HTTP POST stream and leaking goroutines.
+	subBody := `{"jsonrpc":"2.0","id":2,"method":"subscriptions/listen","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"notifications":{"toolsListChanged":true}}}`
+	subReq, err := http.NewRequestWithContext(ctx, http.MethodPost, authURL, strings.NewReader(subBody))
+	if err != nil {
+		t.Fatalf("new subscriptions/listen req: %v", err)
+	}
+	subReq.Header.Set("Content-Type", "application/json")
+	subReq.Header.Set("Accept", "application/json, text/event-stream")
+	subReq.Header.Set("MCP-Protocol-Version", "2026-07-28")
+	subReq.Header.Set("Mcp-Method", "subscriptions/listen")
+	subResp, err := client.Do(subReq)
+	if err != nil {
+		t.Fatalf("POST subscriptions/listen hung or failed: %v", err)
+	}
+	subBytes, _ := io.ReadAll(subResp.Body)
+	_ = subResp.Body.Close()
+	if subResp.StatusCode != http.StatusOK {
+		t.Fatalf("subscriptions/listen status=%d body=%s", subResp.StatusCode, string(subBytes))
+	}
+	if strings.Contains(string(subBytes), `"toolsListChanged":true`) {
+		t.Fatalf("expected subscriptions/listen not to agree to toolsListChanged, got: %s", string(subBytes))
 	}
 }
