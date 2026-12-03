@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wjkoh/ghostbook/internal/engine"
 	"github.com/wjkoh/ghostbook/internal/server"
 	"github.com/wjkoh/ghostbook/internal/store"
@@ -119,5 +120,67 @@ func TestStandaloneSVGFigureEndpoints_SecurityHeadersAndRevisionPinning(t *testi
 	_ = nfResp.Body.Close()
 	if nfResp.StatusCode != http.StatusNotFound {
 		t.Fatalf("expected 404 for out-of-range SVG figure index, got %d", nfResp.StatusCode)
+	}
+}
+
+func TestMCPInstructions_AutoAppendsSVGGuidanceForCustomStyleGuide(t *testing.T) {
+	ctx := context.Background()
+	tmp := t.TempDir()
+
+	st, err := store.Open(filepath.Join(tmp, "book_studio.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+	if err := st.SyncConfiguredAuthors(ctx, store.DefaultDemoAuthors[:1]); err != nil {
+		t.Fatalf("sync authors: %v", err)
+	}
+	alice, _ := st.ResolveAuthorName(ctx, "alice")
+
+	eng, err := engine.NewBookEngineWithConfig(filepath.Join(tmp, "repo"), st, "http://127.0.0.1:8090", engine.EngineConfig{})
+	if err != nil {
+		t.Fatalf("new engine: %v", err)
+	}
+
+	connectAndGetInstructions := func(t *testing.T) string {
+		t.Helper()
+		srv := server.NewMCPServer(eng)
+		t1, t2 := mcp.NewInMemoryTransports()
+		srvSession, err := srv.Connect(ctx, t1, nil)
+		if err != nil {
+			t.Fatalf("srv.Connect: %v", err)
+		}
+		defer func() { _ = srvSession.Close() }()
+		client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "1.0"}, nil)
+		cSession, err := client.Connect(ctx, t2, nil)
+		if err != nil {
+			t.Fatalf("client.Connect: %v", err)
+		}
+		defer func() { _ = cSession.Close() }()
+		return cSession.InitializeResult().Instructions
+	}
+
+	// 1. Default STYLE_GUIDE already includes fenced `svg` guidance -> must not duplicate fallback header
+	defaultInstr := connectAndGetInstructions(t)
+	if !strings.Contains(defaultInstr, "fenced `svg`") {
+		t.Fatalf("expected default MCP instructions to mention fenced `svg`")
+	}
+	if strings.Contains(defaultInstr, "## Sanitized Vector Figures (Fenced SVG)") {
+		t.Fatalf("expected no duplicate fallback SVG section when STYLE_GUIDE already documents fenced `svg`")
+	}
+
+	// 2. Replace STYLE_GUIDE with a custom minimal guide omitting SVG -> NewMCPServer auto-appends fallback
+	if _, err := eng.PatchChapter(engine.WithAuthor(ctx, alice), &engine.PatchChapterInput{
+		Slug:          "STYLE_GUIDE",
+		OldText:       "*",
+		NewText:       "# Custom Guide\n\nKeep chapters concise and accurate.\n",
+		CommitMessage: "Install custom style guide without SVG guidance",
+	}); err != nil {
+		t.Fatalf("patch custom STYLE_GUIDE: %v", err)
+	}
+
+	customInstr := connectAndGetInstructions(t)
+	if !strings.Contains(customInstr, "## Sanitized Vector Figures (Fenced SVG)") || !strings.Contains(customInstr, "viewBox") {
+		t.Fatalf("expected fallback SVG guidance to be auto-appended for custom STYLE_GUIDE, got:\n%s", customInstr)
 	}
 }

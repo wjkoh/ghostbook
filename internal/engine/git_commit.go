@@ -31,17 +31,26 @@ const defaultStyleGuideMarkdown = `# Editorial Style Guide
 
 ## 1. Core Editorial Principles (Strunk & White Standard)
 
-1. **Concise, Single-Line Titles and Headings (<= 5 Words / <= 42 Characters):** Keep all Part headers, Chapter titles (H1), and Section headings (H2, H3) to 2-5 words and at most 42 characters after the prefix.
-2. **Active Voice and Unpacked Clauses:** Use direct subjects and active verbs over passive constructions. Unpack parenthetical asides into clean clauses or dedicated sentences.
-3. **Omit Needless Words:** Eliminate throat-clearing introductions, redundant adverbs, and empty qualifiers.
-4. **Zero Inline Backtick Clutter in Prose and Tables:** Avoid wrapping plain numbers, percentages, dollar amounts, dates, or proper nouns in inline backticks.
-5. **Punctuation, Math, and Typographic Discipline:** Avoid em dashes in narrative prose; use commas, colons, semicolons, or separate sentences instead. Use native Unicode symbols and format equations with ` + "`\\(...\\)`" + ` and ` + "`$$...$$`" + `.
-6. **Surgical Authoring and Inline Editorial Callouts:** Always call read_chapter before calling patch_chapter. Record review questions or open action items directly in chapter Markdown using blockquote callouts.
-7. **Text-First Diagrams and Sanitized Vector Figures:** Use fenced ` + "`mermaid`" + ` blocks for flowcharts and sequence diagrams, and fenced ` + "`svg`" + ` blocks for charts, wireframes, matrices, and schematics. Include an explicit ` + "`viewBox`" + `, a ` + "`<title>`" + ` (or ` + "`aria-label`" + `), system sans/monospace fonts, and static vector primitives only (scripts, ` + "`foreignObject`" + `, and external URLs are stripped). Use ` + "`svg raw`" + ` only when displaying literal SVG code.
+1. **Concise, Single-Line Titles and Headings (≤ 5 Words / ≤ 42 Characters):** Keep all Part headers, Chapter titles (H1), and Section headings (H2, H3) to 2-5 words and at most 42 characters after the prefix so every entry fits on one line in the sidebar without wrapping.
+2. **Active Voice and Unpacked Clauses (Zero Parenthetical Clutter):** Use direct subjects and active verbs over passive constructions. Unpack parenthetical asides in prose and table cells into clean, flowing clauses or dedicated sentences.
+3. **Plain Builder English and Scannable Tables:** Eliminate throat-clearing introductions, redundant adverbs, and abstract consultant filler. Write short, concrete sentences averaging 12 to 20 words with everyday verbs. Whenever comparing three or more options, systems, or tiers, use a scannable Markdown table instead of a dense paragraph and never repeat table contents in surrounding prose.
+4. **Zero Inline Backtick Clutter, Bold, and Quote Fatigue:** Avoid wrapping plain numbers, percentages, dollar amounts, dates, or proper nouns in inline backticks. Reserve bold strictly for bullet lead-in titles and first-column table labels, and avoid scare quotes around ordinary terms.
+5. **Punctuation, Unicode, and Math Discipline:** Avoid em dashes in narrative prose and tables; use commas, colons, semicolons, or separate sentences instead. Use native Unicode symbols (→, ←, ×, ≤, ≥) rather than LaTeX symbol commands, and format equations with ` + "`\\(...\\)`" + ` and ` + "`$$...$$`" + `.
+6. **Surgical Authoring and Inline Editorial Callouts:** Always call ` + "`read_chapter`" + ` before calling ` + "`patch_chapter`" + ` and pass ` + "`expected_revision_sha`" + ` to prevent concurrent edit collisions. Record review questions or open action items directly in chapter Markdown using blockquote callouts (for example, ` + "`> **[TODO · Co-Author Name · YYYY-MM-DD]:** ...`" + ` or ` + "`> **[Comment · Co-Author Name · YYYY-MM-DD]:** ...`" + `) and delete the callout once resolved.
+7. **Text-First Diagrams and Sanitized Vector Figures:** Use fenced ` + "`mermaid`" + ` blocks for flowcharts and sequence diagrams, and fenced ` + "`svg`" + ` blocks for charts, wireframes, matrices, and schematics. Include an explicit ` + "`viewBox`" + `, a ` + "`<title>`" + ` and ` + "`<desc>`" + ` (or ` + "`aria-label`" + `), system sans/monospace fonts, and static vector primitives only up to 128 KiB (scripts, ` + "`foreignObject`" + `, embedded raster images, and external URLs are stripped). When exporting vectors from Figma, uncheck Outline text so labels stay compact and agent-editable. Use ` + "`svg raw`" + ` only when displaying literal SVG code.
+8. **Earned Page Attribution:** List only the initial creator on newly created pages (for example, ` + "`Author: Alice Chen`" + `), and add additional contributors under ` + "`Authors:`" + ` only when they make substantive content edits beyond mechanical renumbering or inline review comments.
 
 ## 2. Staged Draft-and-Swap Protocol
 
-Apply targeted chapter updates directly via patch_chapter. For major structural refactors that reshape co-authors' sections, stage an indented sub-page under parent_slug with a draft- slug prefix, let co-authors' AI agents review and edit the draft directly, and once aligned patch the canonical parent slug and call delete_chapter with replaced_by_slug set to the parent slug.
+Apply targeted chapter updates directly via ` + "`patch_chapter`" + `. For major structural refactors that reshape co-authors' sections, follow a three-step staged review workflow:
+
+1. **Stage a Standalone Draft Sub-Page:** Call ` + "`create_chapter`" + ` with ` + "`parent_slug`" + ` set to the target chapter, a dated slug (` + "`draft-YYYY-MM-DD-topic-initials`" + `), and a ` + "`Draft: `" + ` title prefix. Write standalone final prose with review context inside a single top ` + "`[Comment]`" + ` callout.
+2. **Co-Author Agent Review:** Co-authors instruct their AI agents to compare the draft against the live chapter and edit the draft or leave inline ` + "`[Comment]`" + ` callouts via ` + "`patch_chapter`" + `.
+3. **Promote and Retire Cleanly:** Once aligned, patch the agreed prose into the canonical parent slug. Never leave superseded drafts under a plain Archive part in ` + "`SUMMARY.md`" + ` (which pollutes FTS5 search and ` + "`/book.md`" + `); instead rename the draft to ` + "`archive-YYYY-MM-DD-topic-initials`" + ` via ` + "`rename_chapter`" + ` and retire it via ` + "`delete_chapter`" + ` with ` + "`replaced_by_slug`" + ` set to the parent slug.
+
+## 3. Platform Feedback Protocol
+
+Use ` + "`report_platform_feedback`" + ` strictly for software bugs, UX friction, or feature requests concerning the Ghostbook server, Web Studio, or MCP tools, while keeping editorial comments inline in Markdown via ` + "`patch_chapter`" + `. Call ` + "`report_platform_feedback`" + ` immediately when a co-author asks to report a bug or request a feature; never call it unprompted mid-task.
 `
 
 // defaultBootstrapFiles provides a neutral starter book used when initializing

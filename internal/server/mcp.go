@@ -171,10 +171,16 @@ func registerMCPTool[In, Out any](
 
 const mcpPlatformFeedbackInstruction = "\n\n## Platform Feedback & Feature Requests\nUse `report_platform_feedback` strictly for bugs, UX friction, or feature requests concerning the book server, Web Studio, or MCP tools (editorial notes on book content belong inline in Markdown via `patch_chapter`). Call it immediately when the user asks to report a bug or request a feature; never call it unprompted mid-task—if you hit a reproducible tool defect or repetitive multi-call workaround (>=5 calls), finish the user's primary task first and ask in one brief postscript sentence before calling it."
 
+const mcpSVGFigureInstruction = "\n\n## Sanitized Vector Figures (Fenced SVG)\nUse fenced `mermaid` blocks for flowcharts and sequence diagrams, and fenced `svg` blocks for charts, wireframes, matrices, and schematics. Include an explicit `viewBox`, a `<title>` and `<desc>` (or `aria-label`), system sans/monospace fonts, and static vector primitives only (max 128 KiB; scripts, `foreignObject`, embedded raster images, and external URLs are stripped; when exporting from Figma, uncheck Outline text). Use `svg raw` only when displaying literal SVG code."
+
 func NewMCPServer(eng *engine.BookEngine) *mcp.Server {
 	instructions := eng.StyleGuide()
 	if !strings.Contains(instructions, "report_platform_feedback") {
 		instructions += mcpPlatformFeedbackInstruction
+	}
+	lowerInstr := strings.ToLower(instructions)
+	if !strings.Contains(lowerInstr, "fenced `svg`") && !strings.Contains(lowerInstr, "fenced svg") && !strings.Contains(lowerInstr, "```svg") {
+		instructions += mcpSVGFigureInstruction
 	}
 	// Ghostbook exposes a fixed static tool surface over stateless Streamable HTTP.
 	// Explicitly setting Tools.ListChanged=false prevents MCP 2026-07-28 clients
