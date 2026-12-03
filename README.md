@@ -270,7 +270,35 @@ Sample configurations live in the deploy directory:
 - [deploy/authors.example.json](deploy/authors.example.json) shows the declarative co-author schema.
 - [deploy/Caddyfile.example](deploy/Caddyfile.example) configures automatic HTTPS, HSTS, SSE flush settings for MCP, and blocks /debug paths.
 - [deploy/ghostbook.service.example](deploy/ghostbook.service.example) runs Ghostbook as an unprivileged systemd service bound to 127.0.0.1:8090.
-- [deploy/ghostbook-apply-staged.sh](deploy/ghostbook-apply-staged.sh), [deploy/ghostbook-upgrade.service.example](deploy/ghostbook-upgrade.service.example), and [deploy/ghostbook-upgrade.timer.example](deploy/ghostbook-upgrade.timer.example) implement zero-interruption upgrades that promote staged binaries during an idle window and automatically roll back if /healthz fails.
+- [deploy/ghostbook-apply-staged.sh](deploy/ghostbook-apply-staged.sh), [deploy/ghostbook-upgrade.service.example](deploy/ghostbook-upgrade.service.example), and [deploy/ghostbook-upgrade.timer.example](deploy/ghostbook-upgrade.timer.example) implement zero-interruption upgrades that snapshot `book_studio.db`, promote staged binaries during an idle window, and automatically roll back both binary and database if `/healthz` fails.
+
+### Upgrading, Backups & Database Compatibility
+
+Ghostbook keeps all canonical book prose in plain Git files (`data/repo/src/*.md`) and operational metadata (co-authors, hashed tokens, audit log, FTS5 index, feedback, editorial timeline) in a single SQLite database (`data/book_studio.db`) tracked with SQLite `PRAGMA user_version`.
+
+- **Check supported schema version:** Run `ghostbook version` (prints `ghostbook vX.Y.Z (schema vN)`) or inspect `schema_version` in `GET /healthz`. When two releases share the same schema version, upgrading or rolling back is a drop-in binary swap with zero database migration.
+- **Automatic pre-migration backup:** Whenever a newer binary opens an existing SQLite database with an older `user_version`, Ghostbook runs an atomic online SQLite backup (`VACUUM INTO book_studio.db.pre-vN.bak`, mode `0600`) before applying additive transactional migrations.
+- **Fail-closed downgrade guard:** If an older binary opens a database whose `PRAGMA user_version` is newer than the binary supports, Ghostbook refuses to start rather than risking silent schema corruption.
+- **CI backward-compatibility gate:** Every commit and release runs `TestSchemaSQLMatchesCurrentSchemaVersion` (preventing unversioned edits to `internal/store/schema.sql`) and `TestUpgradeCompatibility_*` against frozen legacy SQLite and Git repository fixtures.
+
+To back up, upgrade, or roll back manually on a standalone VM:
+
+```bash
+# 1. Create an online SQLite backup before upgrading (safe while running)
+sqlite3 /var/lib/ghostbook/data/book_studio.db ".backup '/var/lib/ghostbook/data/book_studio.manual.bak'"
+
+# 2. Swap the binary and restart (or use deploy/ghostbook-apply-staged.sh for idle-window promotion)
+sudo install -m 0755 ghostbook-linux-amd64 /usr/local/bin/ghostbook
+sudo systemctl restart ghostbook.service
+curl -fsS http://127.0.0.1:8090/healthz
+
+# 3. Roll back to a previous binary (if schema_version increased, restore the pre-migration backup while stopped)
+sudo systemctl stop ghostbook.service
+sudo rm -f /var/lib/ghostbook/data/book_studio.db-wal /var/lib/ghostbook/data/book_studio.db-shm
+sudo cp /var/lib/ghostbook/data/book_studio.db.pre-v2.bak /var/lib/ghostbook/data/book_studio.db
+sudo install -m 0755 /usr/local/bin/ghostbook.prev /usr/local/bin/ghostbook
+sudo systemctl start ghostbook.service
+```
 
 A multi-stage [Dockerfile](Dockerfile) is included for single-instance container deployments with a persistent volume:
 

@@ -200,7 +200,7 @@ func Open(dbPath string) (*Store, error) {
 		db:       db,
 		lastUsed: make(map[string]time.Time),
 	}
-	if err := s.initSchema(); err != nil {
+	if err := s.initSchema(cleanPath); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -270,41 +270,6 @@ func normalizeAndValidateAuthorConfig(cfg AuthorConfig) (AuthorConfig, error) {
 		Badge:       badge,
 		Aliases:     cleanAliases,
 	}, nil
-}
-
-func (s *Store) initSchema() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if _, err := s.db.Exec(schemaSQL); err != nil {
-		return fmt.Errorf("exec schema.sql: %w", err)
-	}
-
-	// Idempotent column migrations for existing SQLite databases
-	for _, stmt := range []string{
-		`ALTER TABLE authors ADD COLUMN secret_key TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE authors ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0`,
-		`ALTER TABLE authors ADD COLUMN invite_sent_at TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE authors ADD COLUMN invite_message_id TEXT NOT NULL DEFAULT ''`,
-	} {
-		if _, err := s.db.Exec(stmt); err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate column name") {
-			return fmt.Errorf("migrate schema (%s): %w", stmt, err)
-		}
-	}
-
-	// Revoke any legacy secretless bare-email or bare-ID tokens from earlier schema versions
-	if _, err := s.db.Exec(`UPDATE auth_tokens SET revoked = 1 WHERE instr(raw_identifier, ':') = 0`); err != nil {
-		return fmt.Errorf("revoke legacy secretless tokens: %w", err)
-	}
-	// Scrub any legacy plaintext :<secret_key> values previously stored in auth_tokens.raw_identifier
-	if _, err := s.db.Exec(`
-		UPDATE auth_tokens
-		SET raw_identifier = substr(raw_identifier, 1, instr(raw_identifier, ':') - 1) || ':redacted'
-		WHERE instr(raw_identifier, ':') > 0 AND raw_identifier NOT LIKE '%:redacted'
-	`); err != nil {
-		return fmt.Errorf("redact legacy auth_tokens raw_identifier: %w", err)
-	}
-	return nil
 }
 
 // UpsertAuthor registers or updates a single co-author, generating a random 32-hex (128-bit)

@@ -83,7 +83,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) > 0 {
 		switch args[0] {
 		case "version", "-version", "--version":
-			_, _ = fmt.Fprintf(out, "ghostbook %s\n", version)
+			_, _ = fmt.Fprintf(out, "ghostbook %s (schema v%d)\n", version, store.CurrentSchemaVersion)
 			return nil
 		case "authors":
 			return runAuthorsCommand(ctx, args[1:], out)

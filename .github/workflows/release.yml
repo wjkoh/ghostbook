@@ -37,6 +37,7 @@ jobs:
       - name: Vet and test
         run: |
           go vet ./...
+          go test -race -v -run 'TestUpgradeCompatibility|TestSchemaSQL' ./internal/store ./internal/engine
           go test -race -skip TestBrowserEndToEnd ./...
 
       - name: Cross-compile release binaries

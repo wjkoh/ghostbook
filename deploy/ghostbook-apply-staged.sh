@@ -86,6 +86,17 @@ if [ "$FORCE" != "--force" ] && [ -f "$DB_PATH" ]; then
 fi
 
 echo "[ghostbook-upgrade] Idle window confirmed. Applying staged binary ($STAGED_SHA)..."
+DB_BACKUP=""
+if [ -f "$DB_PATH" ]; then
+  DB_BACKUP="${DB_PATH}.pre-upgrade.${STAGED_SHA:0:12}.bak"
+  rm -f "$DB_BACKUP"
+  if ! runuser -u "$SERVICE_USER" -- sqlite3 -cmd ".timeout 10000" "$DB_PATH" ".backup '$DB_BACKUP'"; then
+    echo "[ghostbook-upgrade] ERROR: failed to create pre-upgrade SQLite backup at $DB_BACKUP; aborting upgrade." >&2
+    exit 1
+  fi
+  chmod 0600 "$DB_BACKUP"
+  echo "[ghostbook-upgrade] Created pre-upgrade SQLite backup at $DB_BACKUP."
+fi
 if [ -f "$LIVE_BIN" ]; then
   cp -f "$LIVE_BIN" "$PREV_BIN"
 fi
@@ -113,8 +124,14 @@ if [ "$HEALTH_OK" -ne 1 ]; then
     echo "[ghostbook-upgrade] ERROR: $HEALTHZ_URL failed after restart; rolling back to $PREV_BIN (preserving newer staged binary)." >&2
   fi
   if [ -f "$PREV_BIN" ]; then
+    systemctl stop ghostbook.service || true
     install -m 0755 -o root -g root "$PREV_BIN" "$LIVE_BIN"
-    systemctl restart ghostbook.service
+    if [ -n "$DB_BACKUP" ] && [ -f "$DB_BACKUP" ]; then
+      rm -f "${DB_PATH}-wal" "${DB_PATH}-shm"
+      install -m 0600 -o "$SERVICE_USER" -g "$SERVICE_USER" "$DB_BACKUP" "$DB_PATH"
+      echo "[ghostbook-upgrade] Restored pre-upgrade SQLite backup from $DB_BACKUP." >&2
+    fi
+    systemctl start ghostbook.service
     for _ in $(seq 1 10); do
       if curl -sf "$HEALTHZ_URL" >/dev/null 2>&1; then
         echo "[ghostbook-upgrade] Rollback to $PREV_BIN healthy." >&2
@@ -129,5 +146,10 @@ fi
 CURRENT_STAGED_SHA=$(sha256sum "$STAGED_BIN" 2>/dev/null | awk '{print $1}' || true)
 if [ "$CURRENT_STAGED_SHA" = "$STAGED_SHA" ]; then
   rm -f "$STAGED_BIN" "$STAGED_META"
+fi
+# Retain at most the 5 newest pre-upgrade SQLite backups to bound disk usage.
+if [ -f "$DB_PATH" ]; then
+  # shellcheck disable=SC2012
+  ls -1t "${DB_PATH}".pre-upgrade.*.bak 2>/dev/null | tail -n +6 | xargs -r rm -f || true
 fi
 echo "[ghostbook-upgrade] Promoted staged binary ($STAGED_SHA) and verified $HEALTHZ_URL."

@@ -36,6 +36,9 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      - name: Upgrade & schema compatibility check
+        run: go test -race -v -run 'TestUpgradeCompatibility|TestSchemaSQL' ./internal/store ./internal/engine
+
       - name: Test
         run: go test -race -skip TestBrowserEndToEnd ./...
 

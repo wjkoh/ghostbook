@@ -29,6 +29,7 @@ import (
 	"github.com/wjkoh/ghostbook/gen/book/v1/bookv1connect"
 	"github.com/wjkoh/ghostbook/internal/engine"
 	"github.com/wjkoh/ghostbook/internal/renderer"
+	"github.com/wjkoh/ghostbook/internal/store"
 )
 
 func withUserAgent(ctx context.Context, ua string) context.Context {
@@ -310,6 +311,7 @@ func handleHealthz(eng *engine.BookEngine, version string) http.HandlerFunc {
 		writeJSON(w, map[string]any{
 			"status":                "ok",
 			"version":               ver,
+			"schema_version":        store.CurrentSchemaVersion,
 			"head_sha":              headSHA,
 			"head_revision":         headRev,
 			"chapters_count":        chaptersCount,

@@ -1,0 +1,191 @@
+package store
+
+import (
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"strings"
+	"time"
+)
+
+// CurrentSchemaVersion is the SQLite PRAGMA user_version expected by this binary.
+// Any change to schema.sql MUST bump this version, add an additive transactional
+// migration below, and extend upgrade_compat_test.go with a frozen prior-version fixture.
+const CurrentSchemaVersion = 1
+
+// ErrSchemaTooNew is returned when opening a SQLite database whose PRAGMA user_version
+// exceeds CurrentSchemaVersion (fail-closed protection against unsafe binary downgrades).
+var ErrSchemaTooNew = errors.New("database schema version is newer than this ghostbook binary supports")
+
+type schemaMigration struct {
+	Version     int
+	Description string
+	Apply       func(tx *sql.Tx) error
+}
+
+var schemaMigrations = []schemaMigration{
+	{
+		Version:     1,
+		Description: "baseline schema, author secret/revocation/invite columns, and legacy token redaction",
+		Apply:       applyMigrationV1,
+	},
+}
+
+// SchemaSQLHash returns the SHA-256 hex digest of the embedded schema.sql file.
+// Used by CI drift tests to ensure schema edits are paired with a versioned migration.
+func SchemaSQLHash() string {
+	sum := sha256.Sum256([]byte(schemaSQL))
+	return hex.EncodeToString(sum[:])
+}
+
+// SchemaVersion returns the active SQLite PRAGMA user_version of the opened database.
+func (s *Store) SchemaVersion() (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return readUserVersion(s.db)
+}
+
+func readUserVersion(db *sql.DB) (int, error) {
+	var ver int
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&ver); err != nil {
+		return 0, fmt.Errorf("read PRAGMA user_version: %w", err)
+	}
+	return ver, nil
+}
+
+func hasExistingUserTables(db *sql.DB) (bool, error) {
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).Scan(&count); err != nil {
+		return false, fmt.Errorf("inspect sqlite_master: %w", err)
+	}
+	return count > 0, nil
+}
+
+func isMemoryDBPath(dbPath string) bool {
+	lower := strings.ToLower(strings.TrimSpace(dbPath))
+	return lower == ":memory:" || strings.Contains(lower, "mode=memory")
+}
+
+func escapeSQLiteStringLiteral(s string) string {
+	return strings.ReplaceAll(s, "'", "''")
+}
+
+// createPreMigrationBackup writes a consistent online SQLite snapshot via VACUUM INTO
+// before mutating an existing database to a newer schema version.
+func createPreMigrationBackup(db *sql.DB, dbPath string, fromVersion, toVersion int) (string, error) {
+	if isMemoryDBPath(dbPath) || strings.TrimSpace(dbPath) == "" {
+		return "", nil
+	}
+	basePath := fmt.Sprintf("%s.pre-v%d.bak", dbPath, toVersion)
+	backupPath := basePath
+	if _, err := os.Stat(backupPath); err == nil {
+		backupPath = fmt.Sprintf("%s.pre-v%d.%s.bak", dbPath, toVersion, time.Now().UTC().Format("20060102T150405Z"))
+	}
+	stmt := fmt.Sprintf("VACUUM INTO '%s'", escapeSQLiteStringLiteral(backupPath))
+	if _, err := db.Exec(stmt); err != nil {
+		return "", fmt.Errorf("create pre-migration SQLite backup at %s: %w", backupPath, err)
+	}
+	_ = os.Chmod(backupPath, 0o600)
+	slog.Info("sqlite_pre_migration_backup_created",
+		"backup_path", backupPath,
+		"from_schema_version", fromVersion,
+		"to_schema_version", toVersion,
+	)
+	return backupPath, nil
+}
+
+func applyMigrationV1(tx *sql.Tx) error {
+	if _, err := tx.Exec(schemaSQL); err != nil {
+		return fmt.Errorf("exec schema.sql: %w", err)
+	}
+
+	// Idempotent additive column migrations for pre-v1 SQLite databases.
+	for _, stmt := range []string{
+		`ALTER TABLE authors ADD COLUMN secret_key TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE authors ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE authors ADD COLUMN invite_sent_at TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE authors ADD COLUMN invite_message_id TEXT NOT NULL DEFAULT ''`,
+	} {
+		if _, err := tx.Exec(stmt); err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate column name") {
+			return fmt.Errorf("migrate schema (%s): %w", stmt, err)
+		}
+	}
+
+	// Revoke any legacy secretless bare-email or bare-ID tokens from earlier schema versions.
+	if _, err := tx.Exec(`UPDATE auth_tokens SET revoked = 1 WHERE instr(raw_identifier, ':') = 0`); err != nil {
+		return fmt.Errorf("revoke legacy secretless tokens: %w", err)
+	}
+	// Scrub any legacy plaintext :<secret_key> values previously stored in auth_tokens.raw_identifier.
+	if _, err := tx.Exec(`
+		UPDATE auth_tokens
+		SET raw_identifier = substr(raw_identifier, 1, instr(raw_identifier, ':') - 1) || ':redacted'
+		WHERE instr(raw_identifier, ':') > 0 AND raw_identifier NOT LIKE '%:redacted'
+	`); err != nil {
+		return fmt.Errorf("redact legacy auth_tokens raw_identifier: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) initSchema(dbPath string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	curVer, err := readUserVersion(s.db)
+	if err != nil {
+		return err
+	}
+	if curVer > CurrentSchemaVersion {
+		return fmt.Errorf("%w: database is at v%d, binary supports up to v%d (upgrade ghostbook or restore a pre-migration backup before downgrading)",
+			ErrSchemaTooNew, curVer, CurrentSchemaVersion)
+	}
+	if curVer == CurrentSchemaVersion {
+		return nil
+	}
+
+	existingTables, err := hasExistingUserTables(s.db)
+	if err != nil {
+		return err
+	}
+	if existingTables {
+		if _, err := createPreMigrationBackup(s.db, dbPath, curVer, CurrentSchemaVersion); err != nil {
+			return err
+		}
+	}
+
+	for _, m := range schemaMigrations {
+		if m.Version <= curVer {
+			continue
+		}
+		tx, err := s.db.Begin()
+		if err != nil {
+			return fmt.Errorf("begin migration v%d: %w", m.Version, err)
+		}
+		if err := m.Apply(tx); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("apply migration v%d (%s): %w", m.Version, m.Description, err)
+		}
+		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", m.Version)); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("stamp PRAGMA user_version = %d: %w", m.Version, err)
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("commit migration v%d: %w", m.Version, err)
+		}
+		curVer = m.Version
+		if existingTables {
+			slog.Info("sqlite_schema_migrated",
+				"schema_version", m.Version,
+				"description", m.Description,
+			)
+		}
+	}
+
+	if curVer != CurrentSchemaVersion {
+		return fmt.Errorf("schema migration ended at v%d, expected v%d", curVer, CurrentSchemaVersion)
+	}
+	return nil
+}
