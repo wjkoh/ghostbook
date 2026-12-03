@@ -8,7 +8,7 @@
   <link rel="alternate" type="text/markdown" href="{{.MarkdownPath}}" title="Co-Author AI Setup Guide (Raw Markdown)">
   <meta name="markdown-url" content="{{.MarkdownPath}}">
   {{.JSONLDDiscovery}}
-  <style>{{studioCSS}}</style>
+  <link rel="stylesheet" href="{{studioCSSURL}}">
 </head>
 <body data-base-url="{{.BaseURL}}" data-mcp-name="{{.Book.DisplayMCPName}}" data-markdown-url="{{.MarkdownPath}}"{{if .AuthDisplayName}} data-auth-name="{{.AuthDisplayName}}"{{end}}>
 {{template "skip_link" .}}
@@ -18,7 +18,7 @@
   <div class="main-column">
     <header class="studio-topbar">
       <div class="topbar-left">
-        <button class="icon-btn" id="sidebarToggleBtn" onclick="toggleSidebar()" title="Toggle Table of Contents">☰ Contents</button>
+        <button class="icon-btn" id="sidebarToggleBtn" title="Toggle Table of Contents">☰ Contents</button>
         <a href="/" class="studio-btn">← Back to Reader</a>
       </div>
       <div class="topbar-right">
@@ -52,12 +52,12 @@
           </ol>
           <div class="copy-row">
             <div class="copy-code-box" id="claudeMcpUrl">{{.BaseURL}}/u/you@example.com:&lt;secret-key&gt;/mcp</div>
-            <button class="studio-btn primary" onclick="copyTextFrom('claudeMcpUrl', this)">Copy MCP URL</button>
+            <button class="studio-btn primary" data-copy-target="claudeMcpUrl">Copy MCP URL</button>
           </div>
           <p class="guide-helper-label"><strong>Using Claude Code CLI in Terminal?</strong> Run this single command:</p>
           <div class="copy-row">
             <div class="copy-code-box" id="claudeCliCmd">claude mcp add --transport http {{.Book.DisplayMCPName}} {{.BaseURL}}/u/you@example.com:&lt;secret-key&gt;/mcp</div>
-            <button class="studio-btn" onclick="copyTextFrom('claudeCliCmd', this)">Copy Command</button>
+            <button class="studio-btn" data-copy-target="claudeCliCmd">Copy Command</button>
           </div>
         </div>
 
@@ -72,7 +72,7 @@
           </ol>
           <div class="copy-row">
             <div class="copy-code-box" id="chatgptMcpUrl">{{.BaseURL}}/u/you@example.com:&lt;secret-key&gt;/mcp</div>
-            <button class="studio-btn primary" onclick="copyTextFrom('chatgptMcpUrl', this)">Copy MCP URL</button>
+            <button class="studio-btn primary" data-copy-target="chatgptMcpUrl">Copy MCP URL</button>
           </div>
         </div>
 
@@ -82,7 +82,7 @@
           <p><strong>Gemini Web App:</strong> Navigate to <strong>Settings → Connected Apps → Add custom app link</strong> and paste your personal <strong>MCP Server URL</strong>:</p>
           <div class="copy-row">
             <div class="copy-code-box" id="geminiWebMcpUrl">{{.BaseURL}}/u/you@example.com:&lt;secret-key&gt;/mcp</div>
-            <button class="studio-btn primary" onclick="copyTextFrom('geminiWebMcpUrl', this)">Copy MCP URL</button>
+            <button class="studio-btn primary" data-copy-target="geminiWebMcpUrl">Copy MCP URL</button>
           </div>
           <p class="guide-helper-label"><strong>Using a local MCP JSON config?</strong> Add this block to your client's <code>mcp_config.json</code>:</p>
           <div class="copy-row">
@@ -93,7 +93,7 @@
     }
   }
 }</div>
-            <button class="studio-btn" onclick="copyTextFrom('geminiJsonConfig', this)">Copy JSON</button>
+            <button class="studio-btn" data-copy-target="geminiJsonConfig">Copy JSON</button>
           </div>
         </div>
 
@@ -123,27 +123,27 @@
 
         <div class="prompt-card">
           <div class="prompt-text" id="prompt1">“Read the table of contents and Chapter 1, then summarize the key claims and any gaps we should tighten.”</div>
-          <button class="studio-btn" onclick="copyTextFrom('prompt1', this)">Copy Prompt</button>
+          <button class="studio-btn" data-copy-target="prompt1">Copy Prompt</button>
         </div>
 
         <div class="prompt-card">
           <div class="prompt-text" id="prompt2">“Search the book for ‘TODO’ to list all open action items across chapters and help me draft resolutions.”</div>
-          <button class="studio-btn" onclick="copyTextFrom('prompt2', this)">Copy Prompt</button>
+          <button class="studio-btn" data-copy-target="prompt2">Copy Prompt</button>
         </div>
 
         <div class="prompt-card">
           <div class="prompt-text" id="prompt3">“Read Chapter 2 and surgically patch Section 2 to clarify the workflow, or insert an inline [Comment] blockquote if we need co-author sign-off first.”</div>
-          <button class="studio-btn" onclick="copyTextFrom('prompt3', this)">Copy Prompt</button>
+          <button class="studio-btn" data-copy-target="prompt3">Copy Prompt</button>
         </div>
 
         <div class="prompt-card">
           <div class="prompt-text" id="prompt4">“List the recent Git changes across the book and show me the unified diff of the latest commit.”</div>
-          <button class="studio-btn" onclick="copyTextFrom('prompt4', this)">Copy Prompt</button>
+          <button class="studio-btn" data-copy-target="prompt4">Copy Prompt</button>
         </div>
 
         <div class="prompt-card">
           <div class="prompt-text" id="prompt5">“Read STYLE_GUIDE and BOOK_CONFIG, summarize our current editorial rules, and update banned_words or agent instructions if needed.”</div>
-          <button class="studio-btn" onclick="copyTextFrom('prompt5', this)">Copy Prompt</button>
+          <button class="studio-btn" data-copy-target="prompt5">Copy Prompt</button>
         </div>
 
         <!-- 6. ALL 13 TOOLS TABLE -->
@@ -221,7 +221,7 @@
   </div>
 </div>
 
-<script>{{studioJS}}</script>
-<script>{{guideJS}}</script>
+<script src="{{studioJSURL}}"></script>
+<script src="{{guideJSURL}}"></script>
 </body>
 </html>

@@ -1138,8 +1138,8 @@ func TestPermalinkRoutes_OutdatedRenamedMovedAndDeletedBanners(t *testing.T) {
 		if strings.Contains(bodyStr, "cdn.jsdelivr.net") {
 			t.Fatalf("UT-VENDOR-06 %s: body still contains cdn.jsdelivr.net", route)
 		}
-		if strings.HasPrefix(route, "/u/") && !strings.Contains(bodyStr, `src="/static/vendor/katex/katex.min.js"`) {
-			t.Fatalf("UT-VENDOR-06 %s: expected root-relative /static/vendor/ script tag", route)
+		if strings.HasPrefix(route, "/u/") && (!strings.Contains(bodyStr, `href="/static/studio.css?v=`) || !strings.Contains(bodyStr, `src="/static/studio.js?v=`)) {
+			t.Fatalf("UT-VENDOR-06 %s: expected root-relative content-hashed /static/ studio asset tags", route)
 		}
 	}
 }

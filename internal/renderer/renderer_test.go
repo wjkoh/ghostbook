@@ -473,7 +473,8 @@ func TestSidebarAndTopbarParity_AcrossAllStudioPages(t *testing.T) {
 		for _, requiredShared := range []string{
 			`id="sidebarToggleBtn"`,
 			`id="themeSelect"`,
-			`onchange="setReaderTheme(this.value)"`,
+			`<link rel="stylesheet" href="` + renderer.StudioCSSURL() + `">`,
+			`<script src="` + renderer.StudioJSURL() + `"></script>`,
 			`<option value="system">◐ System</option>`,
 			`<option value="light">☀ Light</option>`,
 			`<option value="sepia">📖 Sepia</option>`,
@@ -484,6 +485,11 @@ func TestSidebarAndTopbarParity_AcrossAllStudioPages(t *testing.T) {
 		} {
 			if !strings.Contains(htmlStr, requiredShared) {
 				t.Fatalf("%s is missing required shared control/modal %q", pageName, requiredShared)
+			}
+		}
+		for _, forbiddenInline := range []string{`onclick="`, `onchange="`, `<script>`} {
+			if strings.Contains(htmlStr, forbiddenInline) {
+				t.Fatalf("%s must not contain inline handler/script %q under strict CSP", pageName, forbiddenInline)
 			}
 		}
 

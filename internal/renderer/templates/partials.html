@@ -15,18 +15,7 @@
   <meta name="googlebot" content="noindex, nofollow, noarchive, noimageindex">
   <meta name="referrer" content="no-referrer">
   {{template "agent_discovery_links" .}}
-  <script>
-    (function() {
-      var pref = 'system';
-      try {
-        pref = localStorage.getItem('ghostbook_theme') || 'system';
-      } catch (_) {}
-      var resolved = pref === 'system'
-        ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-        : pref;
-      document.documentElement.setAttribute('data-theme', resolved);
-    })();
-  </script>
+  <script src="{{themeInitJSURL}}"></script>
 {{end}}
 
 {{define "skip_link"}}
@@ -34,7 +23,7 @@
 {{end}}
 
 {{define "theme_select"}}
-  <select id="themeSelect" class="theme-select" aria-label="Color Theme" title="Color Theme" onchange="setReaderTheme(this.value)">
+  <select id="themeSelect" class="theme-select" aria-label="Color Theme" title="Color Theme">
     <option value="system">◐ System</option>
     <option value="light">☀ Light</option>
     <option value="sepia">📖 Sepia</option>
@@ -43,12 +32,12 @@
 {{end}}
 
 {{define "sidebar"}}
-  <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="closeMobileSidebar()"></div>
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
   <aside class="book-sidebar" id="bookSidebar">
     <div class="sidebar-brand">
       <div class="sidebar-brand-top">
         <div class="sidebar-kicker">{{.Book.DisplayKicker}}</div>
-        <button class="sidebar-close-btn" id="sidebarCloseBtn" onclick="closeMobileSidebar()" aria-label="Close Table of Contents">✕</button>
+        <button class="sidebar-close-btn" id="sidebarCloseBtn" aria-label="Close Table of Contents">✕</button>
       </div>
       <a href="/" class="sidebar-title">{{.Book.DisplayTitle}}</a>
       <div class="sidebar-meta">
@@ -70,7 +59,7 @@
       <div class="toc-section-label">Table of Contents</div>
       {{range .Book.Chapters}}
       {{if .StartsNewPart}}
-      <button type="button" class="toc-part-header" data-part-header="{{.PartTitle}}" aria-expanded="true" onclick="toggleTocPart(this)">{{sidebarPartTitle .PartTitle}}</button>
+      <button type="button" class="toc-part-header" data-part-header="{{.PartTitle}}" aria-expanded="true">{{sidebarPartTitle .PartTitle}}</button>
       {{end}}
       <a href="/chapters/{{.Slug}}" class="toc-item {{if .PartTitle}}in-part{{end}} {{if gt .Depth 0}}depth-{{.Depth}}{{end}} {{if eq .Slug $.ActiveChapterSlug}}active{{end}}" data-slug="{{.Slug}}" data-part="{{.PartTitle}}" data-parent="{{.ParentSlug}}" data-depth="{{.Depth}}">
         <span>{{sidebarChapterTitle .Title}}</span>

@@ -84,6 +84,12 @@ function copyTextFrom(elId, btn) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('[data-copy-target]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetId = btn.getAttribute('data-copy-target');
+      if (targetId) copyTextFrom(targetId, btn);
+    });
+  });
   const rawSeg = captureAndScrubUrlAuthSegment();
   const authName = (document.body.getAttribute('data-auth-name') || '').trim();
   if (rawSeg) {

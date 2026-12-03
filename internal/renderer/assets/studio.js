@@ -679,7 +679,37 @@ function formatTimelineTimestamps() {
   });
 }
 
+function initStudioEventBindings() {
+  const themeSel = document.getElementById('themeSelect');
+  if (themeSel) {
+    themeSel.addEventListener('change', () => setReaderTheme(themeSel.value));
+  }
+  const backdrop = document.getElementById('sidebarBackdrop');
+  if (backdrop) {
+    backdrop.addEventListener('click', closeMobileSidebar);
+  }
+  const closeBtn = document.getElementById('sidebarCloseBtn');
+  if (closeBtn) {
+    closeBtn.addEventListener('click', closeMobileSidebar);
+  }
+  const toggleBtn = document.getElementById('sidebarToggleBtn');
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', toggleSidebar);
+  }
+  document.querySelectorAll('.toc-part-header').forEach((headerEl) => {
+    headerEl.addEventListener('click', () => toggleTocPart(headerEl));
+  });
+  const copyPermalinkBtn = document.getElementById('btnCopyPermalink');
+  if (copyPermalinkBtn) {
+    copyPermalinkBtn.addEventListener('click', copyChapterPermalink);
+  }
+  document.querySelectorAll('[data-stop-propagation="true"]').forEach((el) => {
+    el.addEventListener('click', (ev) => ev.stopPropagation());
+  });
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
+  initStudioEventBindings();
   initTocFolding();
   initHeadingAnchors();
   initCodeCopyButtons();

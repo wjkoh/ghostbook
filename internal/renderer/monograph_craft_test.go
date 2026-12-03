@@ -421,7 +421,7 @@ func TestMonographCraft_CSSLayersFontsAndPrintRules_UT_CSS_01(t *testing.T) {
 		}
 	}
 
-	// Verify diagram.html includes embedded Inter @font-face and Mermaid subgraph options
+	// Verify diagram.html includes embedded Source Sans 3 @font-face and external diagram-init.js
 	diagHTML, err := renderer.RenderDiagramPage(renderer.DiagramPageData{
 		Book:          &renderer.RenderedBook{BookTitle: "Test"},
 		ActiveChapter: &renderer.ChapterView{Slug: "01-a", Title: "A", LastCommitSHA: "1234567"},
@@ -433,11 +433,110 @@ func TestMonographCraft_CSSLayersFontsAndPrintRules_UT_CSS_01(t *testing.T) {
 	}
 	for _, want := range []string{
 		`/static/vendor/fonts/source-sans-3-normal.woff2`,
-		`subGraphTitleMargin`,
-		`wrappingWidth: 280`,
+		`/static/diagram-init.js?v=`,
 	} {
 		if !strings.Contains(string(diagHTML), want) {
 			t.Errorf("diagram.html missing %q", want)
 		}
+	}
+	diagJSBytes, err := fs.ReadFile(renderer.EmbeddedAssetsFS(), "diagram-init.js")
+	if err != nil {
+		t.Fatalf("read embedded diagram-init.js: %v", err)
+	}
+	for _, want := range []string{
+		`subGraphTitleMargin`,
+		`wrappingWidth: 280`,
+	} {
+		if !strings.Contains(string(diagJSBytes), want) {
+			t.Errorf("diagram-init.js missing %q", want)
+		}
+	}
+}
+
+func TestConditionalAssets_MathMermaidGatingAndImmutableHashedStatic(t *testing.T) {
+	plainHTML, _, _, _, err := renderer.RenderMarkdownToHTML("# Plain Prose\n\nJust regular text and $100 currency.\n")
+	if err != nil {
+		t.Fatalf("plain render: %v", err)
+	}
+	mathHTML, _, _, _, err := renderer.RenderMarkdownToHTML("# Math Chapter\n\nInline \\(x^2 + y^2 = z^2\\).\n")
+	if err != nil {
+		t.Fatalf("math render: %v", err)
+	}
+	mermaidHTML, _, _, _, err := renderer.RenderMarkdownToHTML("# Diagram Chapter\n\n```mermaid\nflowchart LR\n  A --> B\n```\n")
+	if err != nil {
+		t.Fatalf("mermaid render: %v", err)
+	}
+
+	plainCh := &renderer.ChapterView{Slug: "01-plain", Title: "Plain Prose", RenderedHTML: plainHTML, LastCommitSHA: "1111111"}
+	mathCh := &renderer.ChapterView{Slug: "02-math", Title: "Math Chapter", RenderedHTML: mathHTML, LastCommitSHA: "2222222"}
+	mermaidCh := &renderer.ChapterView{Slug: "03-mermaid", Title: "Diagram Chapter", RenderedHTML: mermaidHTML, LastCommitSHA: "3333333"}
+
+	if plainCh.HasMath() || plainCh.HasMermaid() {
+		t.Fatalf("plain chapter should have HasMath=false, HasMermaid=false; got %v, %v", plainCh.HasMath(), plainCh.HasMermaid())
+	}
+	if !mathCh.HasMath() || mathCh.HasMermaid() {
+		t.Fatalf("math chapter should have HasMath=true, HasMermaid=false; got %v, %v", mathCh.HasMath(), mathCh.HasMermaid())
+	}
+	if mermaidCh.HasMath() || !mermaidCh.HasMermaid() {
+		t.Fatalf("mermaid chapter should have HasMath=false, HasMermaid=true; got %v, %v", mermaidCh.HasMath(), mermaidCh.HasMermaid())
+	}
+
+	bookPlainOnly := &renderer.RenderedBook{BookTitle: "Plain Book", Chapters: []*renderer.ChapterView{plainCh}}
+	plainPage, err := renderer.RenderChapterPage(renderer.ChapterPageData{Book: bookPlainOnly, ActiveChapter: plainCh})
+	if err != nil {
+		t.Fatalf("RenderChapterPage plain: %v", err)
+	}
+	plainStr := string(plainPage)
+	for _, absent := range []string{"katex.min.css", "katex.min.js", "auto-render.min.js", "mermaid.min.js"} {
+		if strings.Contains(plainStr, absent) {
+			t.Errorf("plain chapter HTML should omit %q", absent)
+		}
+	}
+	for _, present := range []string{renderer.StudioCSSURL(), renderer.StudioJSURL(), "/static/theme-init.js?v="} {
+		if !strings.Contains(plainStr, present) {
+			t.Errorf("plain chapter HTML missing %q", present)
+		}
+	}
+
+	mathPage, err := renderer.RenderChapterPage(renderer.ChapterPageData{Book: bookPlainOnly, ActiveChapter: mathCh})
+	if err != nil {
+		t.Fatalf("RenderChapterPage math: %v", err)
+	}
+	if !strings.Contains(string(mathPage), "katex.min.js") || !strings.Contains(string(mathPage), "katex.min.css") {
+		t.Errorf("math chapter HTML must load KaTeX CSS/JS")
+	}
+	if strings.Contains(string(mathPage), "mermaid.min.js") {
+		t.Errorf("math-only chapter HTML should omit mermaid.min.js")
+	}
+
+	mermaidPage, err := renderer.RenderChapterPage(renderer.ChapterPageData{Book: bookPlainOnly, ActiveChapter: mermaidCh})
+	if err != nil {
+		t.Fatalf("RenderChapterPage mermaid: %v", err)
+	}
+	if !strings.Contains(string(mermaidPage), "mermaid.min.js") {
+		t.Errorf("mermaid chapter HTML must load mermaid.min.js")
+	}
+	if strings.Contains(string(mermaidPage), "katex.min.js") {
+		t.Errorf("mermaid-only chapter HTML should omit katex.min.js")
+	}
+
+	plainPrint, err := renderer.RenderPrintPage(renderer.PrintPageData{Book: bookPlainOnly})
+	if err != nil {
+		t.Fatalf("RenderPrintPage plain: %v", err)
+	}
+	if strings.Contains(string(plainPrint), "katex.min.js") || strings.Contains(string(plainPrint), "mermaid.min.js") {
+		t.Errorf("plain-only print page should omit KaTeX and Mermaid")
+	}
+	if !strings.Contains(string(plainPrint), "/static/print-init.js?v=") {
+		t.Errorf("print page missing external print-init.js")
+	}
+
+	bookMixed := &renderer.RenderedBook{BookTitle: "Mixed Book", Chapters: []*renderer.ChapterView{plainCh, mathCh, mermaidCh}}
+	mixedPrint, err := renderer.RenderPrintPage(renderer.PrintPageData{Book: bookMixed})
+	if err != nil {
+		t.Fatalf("RenderPrintPage mixed: %v", err)
+	}
+	if !strings.Contains(string(mixedPrint), "katex.min.js") || !strings.Contains(string(mixedPrint), "mermaid.min.js") {
+		t.Errorf("mixed print page must load both KaTeX and Mermaid")
 	}
 }

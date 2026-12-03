@@ -2,7 +2,9 @@ package renderer
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -31,6 +33,29 @@ var rawStudioJS string
 
 //go:embed assets/guide.js
 var rawGuideJS string
+
+//go:embed assets/theme-init.js
+var rawThemeInitJS string
+
+//go:embed assets/diagram-init.js
+var rawDiagramInitJS string
+
+//go:embed assets/print-init.js
+var rawPrintInitJS string
+
+func assetVersionedURL(staticName, content string) string {
+	sum := sha256.Sum256([]byte(content))
+	return "/static/" + staticName + "?v=" + hex.EncodeToString(sum[:])[:12]
+}
+
+var (
+	studioCSSURLValue     = assetVersionedURL("studio.css", rawStudioCSS)
+	studioJSURLValue      = assetVersionedURL("studio.js", rawStudioJS)
+	guideJSURLValue       = assetVersionedURL("guide.js", rawGuideJS)
+	themeInitJSURLValue   = assetVersionedURL("theme-init.js", rawThemeInitJS)
+	diagramInitJSURLValue = assetVersionedURL("diagram-init.js", rawDiagramInitJS)
+	printInitJSURLValue   = assetVersionedURL("print-init.js", rawPrintInitJS)
+)
 
 func cleanDiscoveryBaseURL(raw string) string {
 	b := strings.TrimRight(strings.TrimSpace(raw), "/")
@@ -829,6 +854,24 @@ var templateFuncs = template.FuncMap{
 	"guideJS": func() template.JS {
 		return template.JS(rawGuideJS)
 	},
+	"studioCSSURL": func() string {
+		return studioCSSURLValue
+	},
+	"studioJSURL": func() string {
+		return studioJSURLValue
+	},
+	"guideJSURL": func() string {
+		return guideJSURLValue
+	},
+	"themeInitJSURL": func() string {
+		return themeInitJSURLValue
+	},
+	"diagramInitJSURL": func() string {
+		return diagramInitJSURLValue
+	},
+	"printInitJSURL": func() string {
+		return printInitJSURLValue
+	},
 	"formatTimestamp": func(raw string) string {
 		s := strings.TrimSpace(raw)
 		if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
@@ -936,6 +979,18 @@ func GuideJS() string {
 	return rawGuideJS
 }
 
+func StudioCSSURL() string {
+	return studioCSSURLValue
+}
+
+func StudioJSURL() string {
+	return studioJSURLValue
+}
+
+func GuideJSURL() string {
+	return guideJSURLValue
+}
+
 func EmbeddedAssetsFS() fs.FS {
 	sub, err := fs.Sub(assetsFS, "assets")
 	if err != nil {
@@ -960,7 +1015,7 @@ func StaticAssetsHandler() http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		if strings.HasPrefix(rel, "vendor/") {
+		if strings.HasPrefix(rel, "vendor/") || strings.TrimSpace(r.URL.Query().Get("v")) != "" {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else {
 			w.Header().Set("Cache-Control", "public, max-age=3600")

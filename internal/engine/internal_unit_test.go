@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
@@ -9,9 +10,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing/transport"
+	"github.com/wjkoh/ghostbook/internal/store"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -139,5 +142,137 @@ func TestInternalHelpers_CoverageAndEdgeCases(t *testing.T) {
 	}
 	if out := rewriteSummaryForRename("# Summary", "unlisted-old", "unlisted-new", ""); !strings.Contains(out, "[unlisted-new](unlisted-new.md)") {
 		t.Fatalf("expected fallback title=newSlug when newTitle is empty, got %q", out)
+	}
+}
+
+func TestResetWorktreeLocked_CleansDirtyAndUntrackedFiles(t *testing.T) {
+	tmp := t.TempDir()
+	st, err := store.Open(filepath.Join(tmp, "studio.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	eng, err := NewBookEngine(filepath.Join(tmp, "repo"), st, "http://127.0.0.1:8090")
+	if err != nil {
+		t.Fatalf("NewBookEngine: %v", err)
+	}
+
+	summaryPath := filepath.Join(eng.repoDir, "src", "SUMMARY.md")
+	origSummary, err := os.ReadFile(summaryPath)
+	if err != nil {
+		t.Fatalf("read original SUMMARY.md: %v", err)
+	}
+	untrackedPath := filepath.Join(eng.repoDir, "src", "99-temp-rollback.md")
+	if err := os.WriteFile(summaryPath, []byte("# Corrupted Summary\n"), 0o644); err != nil {
+		t.Fatalf("dirty SUMMARY.md: %v", err)
+	}
+	if err := os.WriteFile(untrackedPath, []byte("# Temp\n"), 0o644); err != nil {
+		t.Fatalf("write untracked file: %v", err)
+	}
+
+	eng.mu.Lock()
+	eng.resetWorktreeLocked(untrackedPath, "")
+	eng.mu.Unlock()
+
+	if _, err := os.Stat(untrackedPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected untracked file to be removed, stat err=%v", err)
+	}
+	afterSummary, err := os.ReadFile(summaryPath)
+	if err != nil {
+		t.Fatalf("read restored SUMMARY.md: %v", err)
+	}
+	if string(afterSummary) != string(origSummary) {
+		t.Fatalf("expected SUMMARY.md restored to HEAD, got %q", string(afterSummary))
+	}
+}
+
+func TestStartupOrRemainingDebounceDelayAndStartBriefingSynthesizer(t *testing.T) {
+	tmp := t.TempDir()
+	st, err := store.Open(filepath.Join(tmp, "studio.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	eng, err := NewBookEngine(filepath.Join(tmp, "repo"), st, "http://127.0.0.1:8090")
+	if err != nil {
+		t.Fatalf("NewBookEngine: %v", err)
+	}
+
+	ctx := context.Background()
+	// 1. Cold start (no timeline state yet) -> immediate bootstrap
+	shouldRun, delay := eng.startupOrRemainingDebounceDelay(ctx, 10*time.Minute)
+	if !shouldRun || delay != 0 {
+		t.Fatalf("cold start expected (true, 0), got (%v, %v)", shouldRun, delay)
+	}
+
+	// 2. Record timeline state caught up at HEAD r1 -> no run needed
+	snap := eng.CurrentSnapshot()
+	if _, err := st.AppendEditorialTimelineEntries(ctx, []store.TimelineEntryRecord{{
+		StartRevision:     1,
+		EndRevision:       snap.HeadRevisionNumber,
+		StartCommitSHA:    snap.HeadCommitSHA,
+		EndCommitSHA:      snap.HeadCommitSHA,
+		TimestampISO:      time.Now().UTC().Format(time.RFC3339),
+		StartTimestampISO: time.Now().UTC().Format(time.RFC3339),
+		CommitCount:       1,
+		Title:             "Initial Seed",
+		Summary:           "Seeded.",
+	}}, store.TimelineStateRecord{
+		LastHeadSHA:      snap.HeadCommitSHA,
+		LastHeadRevision: snap.HeadRevisionNumber,
+		ModelName:        "test-model",
+	}); err != nil {
+		t.Fatalf("AppendEditorialTimelineEntries: %v", err)
+	}
+	if shouldRun, delay = eng.startupOrRemainingDebounceDelay(ctx, 10*time.Minute); shouldRun || delay != 0 {
+		t.Fatalf("caught up at HEAD expected (false, 0), got (%v, %v)", shouldRun, delay)
+	}
+
+	// 3. New commit within debounce window -> remaining delay > 0
+	alice, err := st.UpsertAuthor(ctx, store.AuthorConfig{
+		ID:          "alice",
+		DisplayName: "Alice",
+		Email:       "alice@example.com",
+	})
+	if err != nil {
+		t.Fatalf("UpsertAuthor: %v", err)
+	}
+	authCtx := WithAuthor(ctx, alice)
+	if _, err := eng.CreateChapter(authCtx, &CreateChapterInput{
+		Slug:            "88-debounce-check",
+		Title:           "Chapter 88: Debounce Check",
+		InitialMarkdown: "# Chapter 88: Debounce Check\n\nBody.\n",
+		CommitMessage:   "Add debounce check chapter",
+	}); err != nil {
+		t.Fatalf("CreateChapter: %v", err)
+	}
+	shouldRun, delay = eng.startupOrRemainingDebounceDelay(ctx, 10*time.Minute)
+	if !shouldRun || delay <= 0 || delay > 10*time.Minute {
+		t.Fatalf("recent commit expected (true, 0 < delay <= 10m), got (%v, %v)", shouldRun, delay)
+	}
+
+	// 4. Same commit with tiny debounce window -> already aged past debounce -> delay == 0
+	shouldRun, delay = eng.startupOrRemainingDebounceDelay(ctx, time.Nanosecond)
+	if !shouldRun || delay != 0 {
+		t.Fatalf("aged commit expected (true, 0), got (%v, %v)", shouldRun, delay)
+	}
+
+	// 5. StartBriefingSynthesizer exits immediately when synthesizer is disabled and cleanly on ctx cancel when enabled
+	eng.StartBriefingSynthesizer(ctx, 50*time.Millisecond)
+	eng.SetBriefSynthesizer(NewBriefSynthesizer("dummy_key", "gemini-2.5-flash", "http://127.0.0.1:1"))
+	runCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		eng.StartBriefingSynthesizer(runCtx, 10*time.Minute)
+	}()
+	time.Sleep(25 * time.Millisecond)
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("StartBriefingSynthesizer did not exit cleanly on context cancellation")
 	}
 }

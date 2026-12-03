@@ -36,6 +36,12 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      - name: Staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+
+      - name: Shellcheck deploy scripts
+        run: shellcheck deploy/ghostbook-apply-staged.sh
+
       - name: Upgrade & schema compatibility check
         run: go test -race -v -run 'TestUpgradeCompatibility|TestSchemaSQL' ./internal/store ./internal/engine
 

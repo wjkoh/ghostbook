@@ -8,7 +8,7 @@
   <link rel="alternate" type="text/markdown" href="{{.MarkdownPath}}" title="Chapter History &amp; Blame (Raw Markdown)">
   <meta name="markdown-url" content="{{.MarkdownPath}}">
   {{.JSONLDDiscovery}}
-  <style>{{studioCSS}}</style>
+  <link rel="stylesheet" href="{{studioCSSURL}}">
 </head>
 <body data-active-slug="{{.ActiveChapter.Slug}}" data-active-rev="{{.ActiveChapter.LastCommitSHA}}" data-markdown-url="{{.MarkdownPath}}">
 {{template "skip_link" .}}
@@ -17,7 +17,7 @@
   <div class="main-column">
     <header class="studio-topbar">
       <div class="topbar-left">
-        <button class="icon-btn" id="sidebarToggleBtn" onclick="toggleSidebar()" title="Toggle Table of Contents">☰ Contents</button>
+        <button class="icon-btn" id="sidebarToggleBtn" title="Toggle Table of Contents">☰ Contents</button>
         <a href="/chapters/{{.ActiveChapter.Slug}}" class="studio-btn">← Back to Chapter</a>
       </div>
       <div class="topbar-right">
@@ -64,7 +64,7 @@
             <details class="ssr-diff-details" {{if eq $idx 0}}open{{end}}>
               <summary class="ssr-diff-summary">
                 <span>Unified Diff</span>
-                <a href="/chapters/{{$.ActiveChapter.Slug}}/rev/{{$c.CommitSHA}}" class="provenance-chip" onclick="event.stopPropagation();">Open Snapshot →</a>
+                <a href="/chapters/{{$.ActiveChapter.Slug}}/rev/{{$c.CommitSHA}}" class="provenance-chip" data-stop-propagation="true">Open Snapshot →</a>
               </summary>
               <div class="diff-box" style="margin-top:8px;">{{formatUnifiedDiffHTML $c.UnifiedDiff}}</div>
             </details>
@@ -75,6 +75,6 @@
     </main>
   </div>
 </div>
-<script>{{studioJS}}</script>
+<script src="{{studioJSURL}}"></script>
 </body>
 </html>

@@ -9,7 +9,7 @@
   <meta name="markdown-url" content="{{.MarkdownPath}}">
   <link rel="canonical" href="{{.CanonicalURLPath}}">
   {{.JSONLDDiscovery}}
-  <style>{{studioCSS}}</style>
+  <link rel="stylesheet" href="{{studioCSSURL}}">
 </head>
 <body data-markdown-url="{{.MarkdownPath}}">
 {{template "skip_link" .}}
@@ -19,7 +19,7 @@
   <div class="main-column">
     <header class="studio-topbar">
       <div class="topbar-left">
-        <button class="icon-btn" id="sidebarToggleBtn" onclick="toggleSidebar()" title="Toggle Table of Contents">☰ Contents</button>
+        <button class="icon-btn" id="sidebarToggleBtn" title="Toggle Table of Contents">☰ Contents</button>
       </div>
       <div class="topbar-right">
         <a href="/changelog" class="studio-btn">Git Commit Log</a>
@@ -102,6 +102,6 @@
     </main>
   </div>
 </div>
-<script>{{studioJS}}</script>
+<script src="{{studioJSURL}}"></script>
 </body>
 </html>

@@ -73,6 +73,23 @@ type ChapterView struct {
 	DiffToLatest          string
 }
 
+// HasMath reports whether the chapter's rendered HTML contains KaTeX math delimiters.
+func (c *ChapterView) HasMath() bool {
+	if c == nil || c.RenderedHTML == "" {
+		return false
+	}
+	s := string(c.RenderedHTML)
+	return strings.Contains(s, `\(`) || strings.Contains(s, `\[`) || strings.Contains(s, `$$`)
+}
+
+// HasMermaid reports whether the chapter's rendered HTML contains a Mermaid diagram block.
+func (c *ChapterView) HasMermaid() bool {
+	if c == nil || c.RenderedHTML == "" {
+		return false
+	}
+	return strings.Contains(string(c.RenderedHTML), `<pre class="mermaid">`)
+}
+
 type CommitSummaryView struct {
 	ShortSHA       string
 	FullSHA        string
@@ -179,6 +196,32 @@ func (b *RenderedBook) DisplayMCPName() string {
 		return strings.TrimSpace(b.MCPName)
 	}
 	return "ghostbook"
+}
+
+// HasMath reports whether any chapter in the rendered book contains KaTeX math delimiters.
+func (b *RenderedBook) HasMath() bool {
+	if b == nil {
+		return false
+	}
+	for _, ch := range b.Chapters {
+		if ch.HasMath() {
+			return true
+		}
+	}
+	return false
+}
+
+// HasMermaid reports whether any chapter in the rendered book contains a Mermaid diagram block.
+func (b *RenderedBook) HasMermaid() bool {
+	if b == nil {
+		return false
+	}
+	for _, ch := range b.Chapters {
+		if ch.HasMermaid() {
+			return true
+		}
+	}
+	return false
 }
 
 var (

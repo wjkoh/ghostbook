@@ -173,20 +173,32 @@ func writeMarkdownExportResult(w http.ResponseWriter, r *http.Request, res *engi
 }
 
 func AuthMiddleware(eng *engine.BookEngine, next http.Handler) http.Handler {
+	return authMiddlewareWithLimiter(eng, nil, next)
+}
+
+func authMiddlewareWithLimiter(eng *engine.BookEngine, limiter *authFailureLimiter, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := withUserAgent(r.Context(), r.Header.Get("User-Agent"))
 		if existing := engine.AuthorFromContext(ctx); existing != nil {
 			next.ServeHTTP(w, r.WithContext(ctx))
 			return
 		}
+		clientKey := clientRateLimitKey(r)
+		if limited, retryAfter := limiter.isLimited(clientKey); limited {
+			slog.Warn("auth_rate_limited", "path", redactSecretInPath(r.URL.Path), "client_ip", clientKey, "retry_after", retryAfter)
+			writeTooManyRequests(w, retryAfter)
+			return
+		}
 		rawToken := extractTokenFromRequest(r)
 		if rawToken == "" {
+			limiter.recordFailure(clientKey)
 			slog.Warn("auth_rejected", "path", redactSecretInPath(r.URL.Path), "reason", "missing_token", "remote_addr", r.RemoteAddr)
 			writeUnauthorized(w, "missing co-author email or bearer token")
 			return
 		}
 		author, err := eng.Store().Authenticate(ctx, rawToken)
 		if err != nil {
+			limiter.recordFailure(clientKey)
 			slog.Warn("auth_rejected", "path", redactSecretInPath(r.URL.Path), "reason", "invalid_token", "remote_addr", r.RemoteAddr)
 			writeUnauthorized(w, "invalid or revoked co-author email/token")
 			return
@@ -247,6 +259,10 @@ func (w *noStoreResponseWriter) Unwrap() http.ResponseWriter {
 }
 
 func EmailURLRouterMiddleware(eng *engine.BookEngine, mcpHandler http.Handler, connectHandler http.Handler, next http.Handler) http.Handler {
+	return emailURLRouterMiddlewareWithLimiter(eng, nil, mcpHandler, connectHandler, next)
+}
+
+func emailURLRouterMiddlewareWithLimiter(eng *engine.BookEngine, limiter *authFailureLimiter, mcpHandler http.Handler, connectHandler http.Handler, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/u/") {
 			next.ServeHTTP(w, r)
@@ -256,8 +272,16 @@ func EmailURLRouterMiddleware(eng *engine.BookEngine, mcpHandler http.Handler, c
 		nw := &noStoreResponseWriter{ResponseWriter: w}
 		nw.enforceNoStore()
 
+		clientKey := clientRateLimitKey(r)
+		if limited, retryAfter := limiter.isLimited(clientKey); limited {
+			slog.Warn("email_route_rate_limited", "path", redactSecretInPath(r.URL.Path), "client_ip", clientKey, "retry_after", retryAfter)
+			writeTooManyRequests(nw, retryAfter)
+			return
+		}
+
 		rawEmailPart, suffix, ok := splitEmailRoutePath(r.URL.Path)
 		if !ok {
+			limiter.recordFailure(clientKey)
 			slog.Warn("email_route_rejected", "path", redactSecretInPath(r.URL.Path), "reason", "malformed_path", "remote_addr", r.RemoteAddr)
 			writeUnauthorized(nw, "malformed /u/{email}/... URL path")
 			return
@@ -270,6 +294,7 @@ func EmailURLRouterMiddleware(eng *engine.BookEngine, mcpHandler http.Handler, c
 		ctx := withUserAgent(r.Context(), r.Header.Get("User-Agent"))
 		author, err := eng.Store().Authenticate(ctx, decodedEmail)
 		if err != nil {
+			limiter.recordFailure(clientKey)
 			slog.Warn("email_route_rejected", "path", redactSecretInPath(r.URL.Path), "reason", "unrecognized_author", "remote_addr", r.RemoteAddr)
 			writeUnauthorized(nw, "unrecognized or revoked co-author email in URL path")
 			return
@@ -649,11 +674,13 @@ func NewHTTPHandler(eng *engine.BookEngine, opts ...HTTPHandlerOptions) http.Han
 	if tel == nil {
 		tel = NewRequestTelemetry()
 	}
+	authLimiter := newAuthFailureLimiter(defaultAuthFailureLimit, defaultAuthFailureWindow, defaultAuthFailureMaxTracked)
+	renderCache := newStudioRenderCache()
 
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", AuthMiddleware(eng, mcpHTTPHandler))
-	mux.Handle("/mcp/", AuthMiddleware(eng, mcpHTTPHandler))
-	mux.Handle(connectPath, AuthMiddleware(eng, connectHandler))
+	mux.Handle("/mcp", authMiddlewareWithLimiter(eng, authLimiter, mcpHTTPHandler))
+	mux.Handle("/mcp/", authMiddlewareWithLimiter(eng, authLimiter, mcpHTTPHandler))
+	mux.Handle(connectPath, authMiddlewareWithLimiter(eng, authLimiter, connectHandler))
 	mux.HandleFunc("/openapi.json", ServeOpenAPISpecWithTitleFn(eng.BaseURL(), eng.BookTitle, cfg.AllowedHosts...))
 	mux.HandleFunc("/api-docs", ServeOpenAPIDocs(eng))
 	mux.HandleFunc("/docs", ServeOpenAPIDocs(eng))
@@ -671,11 +698,11 @@ func NewHTTPHandler(eng *engine.BookEngine, opts ...HTTPHandlerOptions) http.Han
 	mux.HandleFunc("/healthz", handleHealthz(eng, cfg.Version))
 	mux.HandleFunc("/api/github-webhook", handleGitHubWebhook(eng))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		serveWebStudio(eng, cfg.URLPrefixStrip, w, r)
+		serveWebStudio(eng, renderCache, cfg.URLPrefixStrip, w, r)
 	})
 
 	return allowedHostsMiddleware(eng.BaseURL(), cfg.AllowedHosts,
-		requestLoggerMiddleware(eng, tel, EmailURLRouterMiddleware(eng, mcpHTTPHandler, connectHandler, mux)))
+		requestLoggerMiddleware(eng, tel, emailURLRouterMiddlewareWithLimiter(eng, authLimiter, mcpHTTPHandler, connectHandler, mux)))
 }
 
 type statusRecorder struct {
@@ -747,6 +774,8 @@ func redactSecretInPath(p string) string {
 
 // ClientIPForLog resolves the real client IP behind trusted loopback reverse proxies (e.g. Caddy/Cloudflare)
 // while ignoring spoofable forwarding headers when requests arrive directly from non-loopback sockets.
+// For X-Forwarded-For chains behind a loopback proxy, it scans right-to-left skipping loopback,
+// RFC 1918/ULA private, and link-local proxy hops so attacker-injected leftmost entries cannot spoof the IP.
 func ClientIPForLog(r *http.Request) string {
 	if r == nil {
 		return ""
@@ -758,15 +787,29 @@ func ClientIPForLog(r *http.Request) string {
 	ip := net.ParseIP(strings.Trim(remoteHost, "[]"))
 	if ip != nil && ip.IsLoopback() {
 		if cfIP := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cfIP != "" {
-			return cfIP
+			if parsed := net.ParseIP(strings.Trim(cfIP, "[]")); parsed != nil {
+				return parsed.String()
+			}
 		}
 		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-			if first, _, ok := strings.Cut(xff, ","); ok {
-				if clean := strings.TrimSpace(first); clean != "" {
-					return clean
+			parts := strings.Split(xff, ",")
+			var fallbackPrivate string
+			for i := len(parts) - 1; i >= 0; i-- {
+				cand := strings.Trim(strings.TrimSpace(parts[i]), "[]")
+				parsed := net.ParseIP(cand)
+				if parsed == nil {
+					continue
 				}
-			} else {
-				return xff
+				if parsed.IsLoopback() || parsed.IsPrivate() || parsed.IsLinkLocalUnicast() || parsed.IsLinkLocalMulticast() {
+					if fallbackPrivate == "" {
+						fallbackPrivate = parsed.String()
+					}
+					continue
+				}
+				return parsed.String()
+			}
+			if fallbackPrivate != "" {
+				return fallbackPrivate
 			}
 		}
 	}
@@ -780,8 +823,8 @@ const RobotsTagHeaderValue = "noindex, nofollow, noarchive, nosnippet, noimagein
 // without setting nosnippet/max-snippet:0 (which can cause strict web-fetch tools to suppress quoting user-requested pages).
 const InteractiveFetcherRobotsTagHeaderValue = "noindex, nofollow, noarchive, noimageindex, notranslate"
 
-// DefaultContentSecurityPolicy enforces strict self-hosted origin boundaries and blocks all browser XHR/Fetch/WebSocket calls (connect-src 'none') on book reader pages.
-const DefaultContentSecurityPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+// DefaultContentSecurityPolicy enforces strict self-hosted origin boundaries, prohibits inline script execution (script-src 'self'), and blocks all browser XHR/Fetch/WebSocket calls (connect-src 'none') on book reader pages.
+const DefaultContentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
 
 const StandaloneSVGContentSecurityPolicy = "default-src 'none'; sandbox"
 
@@ -1209,27 +1252,6 @@ func splitChapterAndRevision(rawSegment, queryRev string) (slug, rev string, isP
 	return s, q, q != ""
 }
 
-var (
-	chapterHistoryCacheMu sync.RWMutex
-	chapterHistoryCache   = make(map[string][]byte, 32)
-)
-
-func getCachedChapterHistoryHTML(key string) ([]byte, bool) {
-	chapterHistoryCacheMu.RLock()
-	b, ok := chapterHistoryCache[key]
-	chapterHistoryCacheMu.RUnlock()
-	return b, ok
-}
-
-func putCachedChapterHistoryHTML(key string, pageBytes []byte) {
-	chapterHistoryCacheMu.Lock()
-	if len(chapterHistoryCache) >= 128 {
-		clear(chapterHistoryCache)
-	}
-	chapterHistoryCache[key] = pageBytes
-	chapterHistoryCacheMu.Unlock()
-}
-
 func splitHistorySuffix(rawSegment string) (chapterPart string, isHistory bool) {
 	cleaned := strings.Trim(rawSegment, "/")
 	for _, suffix := range []string{"/history.md", "/history.html", "/history"} {
@@ -1243,7 +1265,7 @@ func splitHistorySuffix(rawSegment string) (chapterPart string, isHistory bool) 
 	return rawSegment, false
 }
 
-func serveChapterHistory(eng *engine.BookEngine, snap *renderer.RenderedBook, rawSlug string, wantsMarkdown bool, w http.ResponseWriter, r *http.Request) {
+func serveChapterHistory(eng *engine.BookEngine, cache *studioRenderCache, snap *renderer.RenderedBook, rawSlug string, wantsMarkdown bool, w http.ResponseWriter, r *http.Request) {
 	normSlug, _, slugErr := engine.NormalizeChapterOrMetaSlug(rawSlug)
 	if slugErr != nil {
 		writeEngineHTTPError(w, r, slugErr)
@@ -1263,63 +1285,191 @@ func serveChapterHistory(eng *engine.BookEngine, snap *renderer.RenderedBook, ra
 		http.NotFound(w, r)
 		return
 	}
-	cacheKey := eng.BaseURL() + "|" + snap.HeadCommitSHA + "|" + normSlug
+	cacheKey := ""
+	if snap.HeadCommitSHA != "" {
+		cacheKey = eng.BaseURL() + "|" + snap.HeadCommitSHA + "|" + normSlug
+	}
 	mdPath := "/chapters/" + normSlug + "/history.md"
-	if cachedBytes, hit := getCachedChapterHistoryHTML(cacheKey); hit {
-		writeHTMLResponse(w, r, cachedBytes, nil, mdPath)
-		return
-	}
-	blameOut, err := eng.GetChapterBlame(r.Context(), &engine.GetChapterBlameInput{Slug: normSlug})
-	if err != nil {
-		slog.Error("chapter_history_blame_failed", "slug", normSlug, "error", err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
-		return
-	}
-	commitsOut, err := eng.ListRecentChanges(r.Context(), &engine.ListRecentChangesInput{Slug: normSlug, Limit: 15})
-	if err != nil {
-		slog.Error("chapter_history_commits_failed", "slug", normSlug, "error", err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
-		return
-	}
-	var blameViews []renderer.HistoryBlameSectionView
-	for _, s := range blameOut.Sections {
-		blameViews = append(blameViews, renderer.HistoryBlameSectionView{
-			Heading:        s.Heading,
-			LastCommitSHA:  s.LastCommitSHA,
-			LastAuthor:     s.LastAuthor,
-			LastUpdatedISO: s.LastUpdatedISO,
-			StartLine:      s.StartLine,
-			EndLine:        s.EndLine,
-		})
-	}
-	var commitViews []renderer.HistoryCommitDiffView
-	for _, c := range commitsOut.Commits {
-		var diffText string
-		if dOut, dErr := eng.GetCommitDiff(r.Context(), &engine.GetCommitDiffInput{CommitSHA: c.CommitSHA, Slug: normSlug}); dErr == nil {
-			diffText = dOut.UnifiedDiff
+	if cache != nil && cacheKey != "" {
+		if cachedBytes, hit := cache.historyHTMLCache.Get(cacheKey); hit {
+			writeHTMLResponse(w, r, cachedBytes, nil, mdPath)
+			return
 		}
-		commitViews = append(commitViews, renderer.HistoryCommitDiffView{
-			CommitSHA:      c.CommitSHA,
-			RevisionNumber: c.RevisionNumber,
-			AuthorName:     c.AuthorName,
-			AuthorEmail:    c.AuthorEmail,
-			TimestampISO:   c.TimestampISO,
-			CommitMessage:  c.CommitMessage,
-			UnifiedDiff:    diffText,
-		})
 	}
-	histData := renderer.ChapterHistoryPageData{
-		Book:          snap,
-		ActiveChapter: ch,
-		BaseURL:       eng.BaseURL(),
-		BlameSections: blameViews,
-		Commits:       commitViews,
+	buildHistory := func() ([]byte, error) {
+		ctx := context.WithoutCancel(r.Context())
+		blameOut, err := eng.GetChapterBlame(ctx, &engine.GetChapterBlameInput{Slug: normSlug})
+		if err != nil {
+			slog.Error("chapter_history_blame_failed", "slug", normSlug, "error", err)
+			return nil, err
+		}
+		commitsOut, err := eng.ListRecentChanges(ctx, &engine.ListRecentChangesInput{Slug: normSlug, Limit: 15})
+		if err != nil {
+			slog.Error("chapter_history_commits_failed", "slug", normSlug, "error", err)
+			return nil, err
+		}
+		var blameViews []renderer.HistoryBlameSectionView
+		for _, s := range blameOut.Sections {
+			blameViews = append(blameViews, renderer.HistoryBlameSectionView{
+				Heading:        s.Heading,
+				LastCommitSHA:  s.LastCommitSHA,
+				LastAuthor:     s.LastAuthor,
+				LastUpdatedISO: s.LastUpdatedISO,
+				StartLine:      s.StartLine,
+				EndLine:        s.EndLine,
+			})
+		}
+		var commitViews []renderer.HistoryCommitDiffView
+		for _, c := range commitsOut.Commits {
+			var diffText string
+			if dOut, dErr := eng.GetCommitDiff(ctx, &engine.GetCommitDiffInput{CommitSHA: c.CommitSHA, Slug: normSlug}); dErr == nil {
+				diffText = dOut.UnifiedDiff
+			}
+			commitViews = append(commitViews, renderer.HistoryCommitDiffView{
+				CommitSHA:      c.CommitSHA,
+				RevisionNumber: c.RevisionNumber,
+				AuthorName:     c.AuthorName,
+				AuthorEmail:    c.AuthorEmail,
+				TimestampISO:   c.TimestampISO,
+				CommitMessage:  c.CommitMessage,
+				UnifiedDiff:    diffText,
+			})
+		}
+		histData := renderer.ChapterHistoryPageData{
+			Book:          snap,
+			ActiveChapter: ch,
+			BaseURL:       eng.BaseURL(),
+			BlameSections: blameViews,
+			Commits:       commitViews,
+		}
+		pageBytes, err := renderer.RenderChapterHistoryPage(histData)
+		if err == nil && cache != nil && cacheKey != "" {
+			cache.historyHTMLCache.Put(cacheKey, pageBytes)
+		}
+		return pageBytes, err
 	}
-	pageBytes, err := renderer.RenderChapterHistoryPage(histData)
-	if err == nil && snap.HeadCommitSHA != "" {
-		putCachedChapterHistoryHTML(cacheKey, pageBytes)
+	var (
+		pageBytes []byte
+		err       error
+	)
+	if cache != nil && cacheKey != "" {
+		pageBytes, err = cache.historyHTMLGroup.Do(cacheKey, buildHistory)
+	} else {
+		pageBytes, err = buildHistory()
 	}
-	writeHTMLResponse(w, r, pageBytes, err, histData.MarkdownPath())
+	writeHTMLResponse(w, r, pageBytes, err, mdPath)
+}
+
+func fullBookCacheKey(baseURL, headSHA, rev string) string {
+	rev = strings.TrimSpace(rev)
+	if rev == "" {
+		if headSHA == "" {
+			return ""
+		}
+		return baseURL + "|head|" + headSHA
+	}
+	if isImmutableRevisionSpec(rev) {
+		return baseURL + "|rev|" + strings.ToLower(rev)
+	}
+	if headSHA == "" {
+		return ""
+	}
+	return baseURL + "|ref|" + headSHA + "|" + rev
+}
+
+func serveFullBookMarkdownCached(eng *engine.BookEngine, cache *studioRenderCache, snap *renderer.RenderedBook, rev string, rawExact bool, altHTMLPath string, w http.ResponseWriter, r *http.Request) {
+	cacheKey := fullBookCacheKey(eng.BaseURL(), snap.HeadCommitSHA, rev)
+	var (
+		res *engine.MarkdownExportResult
+		err error
+	)
+	if cache != nil && cacheKey != "" {
+		if cached, hit := cache.fullMDCache.Get(cacheKey); hit {
+			res = cached
+		} else {
+			res, err = cache.fullMDGroup.Do(cacheKey, func() (*engine.MarkdownExportResult, error) {
+				out, genErr := eng.AssembleFullBookMarkdown(context.WithoutCancel(r.Context()), rev)
+				if genErr == nil && out != nil {
+					cache.fullMDCache.Put(cacheKey, out)
+				}
+				return out, genErr
+			})
+		}
+	} else {
+		res, err = eng.AssembleFullBookMarkdown(r.Context(), rev)
+	}
+	if err != nil {
+		writeEngineHTTPError(w, r, err)
+		return
+	}
+	alt := altHTMLPath
+	if alt == "" {
+		if rev != "" && res.RevisionSHA != "" {
+			alt = "/print?rev=" + url.QueryEscape(res.RevisionSHA)
+		} else {
+			alt = "/print"
+		}
+	}
+	writeMarkdownExportResult(w, r, res, rawExact && isImmutableRevisionSpec(rev), alt, "/llms-full.txt")
+}
+
+func servePrintPageCached(eng *engine.BookEngine, cache *studioRenderCache, snap *renderer.RenderedBook, rev string, w http.ResponseWriter, r *http.Request) {
+	rev = strings.TrimSpace(rev)
+	cacheKey := fullBookCacheKey(eng.BaseURL(), snap.HeadCommitSHA, rev)
+	mdPath := "/llms-full.txt"
+	if rev != "" {
+		mdPath = "/rev/" + url.PathEscape(rev) + "/book.md"
+	}
+	if cache != nil && cacheKey != "" {
+		if cachedBytes, hit := cache.printHTMLCache.Get(cacheKey); hit {
+			if rev != "" && isImmutableRevisionSpec(rev) {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			}
+			writeHTMLResponse(w, r, cachedBytes, nil, mdPath)
+			return
+		}
+	}
+	buildPrint := func() ([]byte, error) {
+		printSnap := snap
+		if rev != "" {
+			revBook, revErr := eng.RenderBookAtRevision(rev)
+			if revErr != nil {
+				return nil, revErr
+			}
+			printSnap = revBook
+		}
+		prData := renderer.PrintPageData{
+			Book:           printSnap,
+			BaseURL:        eng.BaseURL(),
+			PinnedRevision: rev,
+		}
+		pageBytes, err := renderer.RenderPrintPage(prData)
+		if err == nil && cache != nil && cacheKey != "" {
+			cache.printHTMLCache.Put(cacheKey, pageBytes)
+		}
+		return pageBytes, err
+	}
+	var (
+		pageBytes []byte
+		err       error
+	)
+	if cache != nil && cacheKey != "" {
+		pageBytes, err = cache.printHTMLGroup.Do(cacheKey, buildPrint)
+	} else {
+		pageBytes, err = buildPrint()
+	}
+	if err != nil {
+		if rev != "" && (errors.Is(err, engine.ErrNotFound) || errors.Is(err, engine.ErrInvalidSlug) || errors.Is(err, engine.ErrInvalidArgument)) {
+			writeEngineHTTPError(w, r, err)
+			return
+		}
+		writeHTMLResponse(w, r, nil, err, mdPath)
+		return
+	}
+	if rev != "" && isImmutableRevisionSpec(rev) {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	}
+	writeHTMLResponse(w, r, pageBytes, nil, mdPath)
 }
 
 func detectPathFormatExtension(cleanPath string) (basePath, explicitFormat string) {
@@ -1809,7 +1959,7 @@ func isBookConfigAliasPath(cleanPath string) bool {
 		strings.EqualFold(trimmed, "book-config")
 }
 
-func serveWebStudio(eng *engine.BookEngine, urlPrefixStrip string, w http.ResponseWriter, r *http.Request) {
+func serveWebStudio(eng *engine.BookEngine, cache *studioRenderCache, urlPrefixStrip string, w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -1856,12 +2006,7 @@ func serveWebStudio(eng *engine.BookEngine, urlPrefixStrip string, w http.Respon
 		writeMarkdownExportResult(w, r, res, rawExact && isImmutableRevisionSpec(queryRev), "/", "/llms.txt")
 
 	case cleanPath == "/llms-full.txt" || (basePath == "/book" && explicitFormat != "html") || (basePath == "/print" && wantsMarkdown):
-		res, err := eng.AssembleFullBookMarkdown(r.Context(), queryRev)
-		if err != nil {
-			writeEngineHTTPError(w, r, err)
-			return
-		}
-		writeMarkdownExportResult(w, r, res, rawExact && isImmutableRevisionSpec(queryRev), "/print", "/llms-full.txt")
+		serveFullBookMarkdownCached(eng, cache, snap, queryRev, rawExact, "/print", w, r)
 
 	case basePath == "/index" && explicitFormat == "html":
 		http.Redirect(w, r, "/", http.StatusTemporaryRedirect)
@@ -2029,22 +2174,7 @@ func serveWebStudio(eng *engine.BookEngine, urlPrefixStrip string, w http.Respon
 		writeHTMLResponse(w, r, pageBytes, err, clData.MarkdownPath())
 
 	case basePath == "/print":
-		printSnap := snap
-		if queryRev != "" {
-			revBook, revErr := eng.RenderBookAtRevision(queryRev)
-			if revErr != nil {
-				writeEngineHTTPError(w, r, revErr)
-				return
-			}
-			printSnap = revBook
-		}
-		prData := renderer.PrintPageData{
-			Book:           printSnap,
-			BaseURL:        eng.BaseURL(),
-			PinnedRevision: queryRev,
-		}
-		pageBytes, err := renderer.RenderPrintPage(prData)
-		writeHTMLResponse(w, r, pageBytes, err, prData.MarkdownPath())
+		servePrintPageCached(eng, cache, snap, queryRev, w, r)
 
 	case strings.HasPrefix(basePath, "/rev/"):
 		// Support /rev/{rev}/llms.txt, /rev/{rev}/book.md, /rev/{rev}/chapters/{slug}[.md], /rev/{rev}/{slug}[.md], or /rev/{rev}
@@ -2079,26 +2209,10 @@ func serveWebStudio(eng *engine.BookEngine, urlPrefixStrip string, w http.Respon
 			writeMarkdownExportResult(w, r, res, rawExact && isImmutableRevisionSpec(rev), "/rev/"+url.PathEscape(res.RevisionSHA), "/llms.txt")
 			return
 		case sub == "llms-full.txt" || (sub == "book" && explicitFormat != "html") || (sub == "print" && wantsMarkdown):
-			res, err := eng.AssembleFullBookMarkdown(r.Context(), rev)
-			if err != nil {
-				writeEngineHTTPError(w, r, err)
-				return
-			}
-			writeMarkdownExportResult(w, r, res, rawExact && isImmutableRevisionSpec(rev), "/print?rev="+url.QueryEscape(res.RevisionSHA), "/llms-full.txt")
+			serveFullBookMarkdownCached(eng, cache, snap, rev, rawExact, "", w, r)
 			return
 		case sub == "print" || (sub == "book" && explicitFormat == "html"):
-			revBook, revErr := eng.RenderBookAtRevision(rev)
-			if revErr != nil {
-				writeEngineHTTPError(w, r, revErr)
-				return
-			}
-			prData := renderer.PrintPageData{
-				Book:           revBook,
-				BaseURL:        eng.BaseURL(),
-				PinnedRevision: rev,
-			}
-			pageBytes, err := renderer.RenderPrintPage(prData)
-			writeHTMLResponse(w, r, pageBytes, err, prData.MarkdownPath())
+			servePrintPageCached(eng, cache, snap, rev, w, r)
 			return
 		}
 		rem := strings.TrimPrefix(sub, "chapters/")
@@ -2122,7 +2236,7 @@ func serveWebStudio(eng *engine.BookEngine, urlPrefixStrip string, w http.Respon
 	case strings.HasPrefix(basePath, "/chapters/"):
 		raw := strings.TrimPrefix(basePath, "/chapters/")
 		if chPart, isHist := splitHistorySuffix(raw); isHist {
-			serveChapterHistory(eng, snap, trimChapterSlugSuffix(chPart), wantsMarkdown, w, r)
+			serveChapterHistory(eng, cache, snap, trimChapterSlugSuffix(chPart), wantsMarkdown, w, r)
 			return
 		}
 		if chPart, figIdx, hasFig := splitSVGFigureSuffix(raw); hasFig {
@@ -2145,7 +2259,7 @@ func serveWebStudio(eng *engine.BookEngine, urlPrefixStrip string, w http.Respon
 	default:
 		raw := strings.TrimPrefix(basePath, "/")
 		if chPart, isHist := splitHistorySuffix(raw); isHist {
-			serveChapterHistory(eng, snap, trimChapterSlugSuffix(chPart), wantsMarkdown, w, r)
+			serveChapterHistory(eng, cache, snap, trimChapterSlugSuffix(chPart), wantsMarkdown, w, r)
 			return
 		}
 		if chPart, figIdx, hasFig := splitSVGFigureSuffix(raw); hasFig {

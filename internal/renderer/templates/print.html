@@ -11,8 +11,8 @@
   <meta name="markdown-url" content="{{.MarkdownPath}}">
   {{.JSONLDDiscovery}}
   <title>{{.Book.DisplayTitle}} (US-Letter Print Deliverable)</title>
-  <link rel="stylesheet" href="/static/vendor/katex/katex.min.css">
-  <style>{{studioCSS}}</style>
+  {{if .Book.HasMath}}<link rel="stylesheet" href="/static/vendor/katex/katex.min.css">{{end}}
+  <link rel="stylesheet" href="{{studioCSSURL}}">
   <style>
     @layer layout {
       body {
@@ -166,7 +166,7 @@
       <span class="print-toolbar-meta">US-Letter Grayscale-Laser-Printer Edition · Revision <strong>r{{.Book.HeadRevisionNumber}} ({{.Book.HeadCommitSHA}})</strong> · {{len .Book.Chapters}} {{if eq (len .Book.Chapters) 1}}Chapter{{else}}Chapters{{end}} · {{formatNumber .TotalWords}} Words</span>
     </div>
     <div>
-      <button class="studio-btn primary" id="btnPrintBook" onclick="window.print()">⎙ Print / Save as US-Letter PDF</button>
+      <button class="studio-btn primary" id="btnPrintBook">⎙ Print / Save as US-Letter PDF</button>
     </div>
   </div>
   <main class="print-container">
@@ -201,40 +201,13 @@
     </section>
     {{end}}
   </main>
+  {{if .Book.HasMath}}
   <script src="/static/vendor/katex/katex.min.js"></script>
   <script src="/static/vendor/katex/auto-render.min.js"></script>
+  {{end}}
+  {{if .Book.HasMermaid}}
   <script src="/static/vendor/mermaid/mermaid.min.js"></script>
-  <script>
-    document.addEventListener('DOMContentLoaded', async () => {
-      if (window.renderMathInElement) {
-        renderMathInElement(document.body, {
-          delimiters: [
-            {left: '$$', right: '$$', display: true},
-            {left: '\\(', right: '\\)', display: false},
-            {left: '\\[', right: '\\]', display: true}
-          ],
-          throwOnError: false
-        });
-      }
-      if (window.mermaid) {
-        window.mermaid.initialize({
-          startOnLoad: false,
-          theme: 'neutral',
-          fontFamily: '"Source Sans 3", -apple-system, BlinkMacSystemFont, sans-serif',
-          securityLevel: 'strict',
-          flowchart: {
-            useMaxWidth: true,
-            htmlLabels: true,
-            wrappingWidth: 280,
-            subGraphTitleMargin: { top: 8, bottom: 16 }
-          }
-        });
-        const nodes = Array.from(document.querySelectorAll('.mermaid-container .mermaid'));
-        if (nodes.length > 0 && typeof window.mermaid.run === 'function') {
-          try { await window.mermaid.run({ nodes }); } catch (_) {}
-        }
-      }
-    });
-  </script>
+  {{end}}
+  <script src="{{printInitJSURL}}"></script>
 </body>
 </html>
