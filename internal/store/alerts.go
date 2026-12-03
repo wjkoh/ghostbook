@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -38,17 +40,43 @@ type AlertNotifier struct {
 	wg       sync.WaitGroup
 }
 
+// isBlockedTestResendEndpoint returns true during `go test` when the endpoint is empty,
+// targets api.resend.com (case-insensitively or with query/path variants), or points to a non-loopback host.
+func isBlockedTestResendEndpoint(rawEndpoint string) bool {
+	if !testing.Testing() {
+		return false
+	}
+	trimmed := strings.TrimSpace(rawEndpoint)
+	if trimmed == "" {
+		return true
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil || u.Host == "" {
+		return true
+	}
+	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	if host == "localhost" {
+		return false
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return false
+	}
+	return true
+}
+
+func rejectHTTPRedirects(*http.Request, []*http.Request) error {
+	return http.ErrUseLastResponse
+}
+
 func NewAlertNotifier(apiKey, endpoint, baseURL string, cooldown time.Duration, mailCfg ...MailConfig) *AlertNotifier {
 	ep := strings.TrimRight(strings.TrimSpace(endpoint), "/")
 	key := strings.TrimSpace(apiKey)
-	if ep == "" || ep == strings.TrimRight(DefaultResendEndpoint, "/") {
-		if testing.Testing() {
-			// Never dispatch real production Resend emails during `go test` when no mock endpoint is provided.
-			key = ""
-		}
-		if ep == "" {
-			ep = DefaultResendEndpoint
-		}
+	if isBlockedTestResendEndpoint(ep) {
+		// Never dispatch real external Resend emails during `go test` without a loopback mock endpoint.
+		key = ""
+	}
+	if ep == "" {
+		ep = DefaultResendEndpoint
 	}
 	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if base == "" {
@@ -80,7 +108,7 @@ func NewAlertNotifier(apiKey, endpoint, baseURL string, cooldown time.Duration, 
 		replyTo:    strings.TrimSpace(cfg.ReplyTo),
 		recipients: recipients,
 		cooldown:   cooldown,
-		httpClient: &http.Client{Timeout: 10 * time.Second},
+		httpClient: &http.Client{Timeout: 10 * time.Second, CheckRedirect: rejectHTTPRedirects},
 		lastSent:   make(map[string]time.Time),
 		inFlight:   make(map[string]bool),
 	}
@@ -111,6 +139,9 @@ func (n *AlertNotifier) IsInCooldown(category string, customCooldown time.Durati
 	now := time.Now().UTC()
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	if n.inFlight[key] {
+		return true
+	}
 	if prev, ok := n.lastSent[key]; ok && now.Sub(prev) < cd {
 		return true
 	}
@@ -152,13 +183,22 @@ func (n *AlertNotifier) NotifyWithCooldown(ctx context.Context, category string,
 	}
 	n.inFlight[key] = true
 	n.mu.Unlock()
+	sentOK := false
+	defer func() {
+		n.mu.Lock()
+		delete(n.inFlight, key)
+		if sentOK {
+			n.lastSent[key] = time.Now().UTC()
+		}
+		n.mu.Unlock()
+	}()
 
 	hostname, _ := os.Hostname()
 	if hostname == "" {
 		hostname = "ghostbook-host"
 	}
 
-	subject := fmt.Sprintf("[%s Alert] %s: %s", n.bookTitle, key, truncateAlertSubject(summary, 72))
+	subject := fmt.Sprintf("[%s Alert] %s: %s", sanitizeHeaderText(n.bookTitle), sanitizeHeaderText(key), truncateAlertSubject(summary, 72))
 	body := fmt.Sprintf(`%s Daemon Alert
 
 Timestamp (UTC): %s
@@ -171,21 +211,14 @@ Details:
 %s
 `, n.bookTitle, now.Format(time.RFC3339), hostname, n.baseURL, key, sanitizeHeaderText(summary), strings.TrimSpace(details))
 
-	_, ok := n.postEmail(ctx, InviteEmail{
+	_, sentOK = n.postEmail(ctx, InviteEmail{
 		From:    n.fromAddr,
 		To:      n.recipients,
 		ReplyTo: n.replyTo,
 		Subject: subject,
 		Text:    body,
 	}, key)
-
-	n.mu.Lock()
-	delete(n.inFlight, key)
-	if ok {
-		n.lastSent[key] = time.Now().UTC()
-	}
-	n.mu.Unlock()
-	return ok
+	return sentOK
 }
 
 // DispatchAsyncAlert checks cooldown synchronously and, if eligible, dispatches NotifyWithCooldown

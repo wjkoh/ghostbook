@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/wjkoh/ghostbook/internal/renderer"
@@ -85,9 +86,10 @@ func SeedDemoBook(ctx context.Context, eng *BookEngine) (*DemoSeedResult, error)
 	ctxCarol := WithAuthor(ctx, carol)
 
 	now := time.Now().UTC().Truncate(time.Second)
-	commitTime := now.Add(-96 * time.Hour)
+	var commitTimeUnix atomic.Int64
+	commitTimeUnix.Store(now.Add(-96 * time.Hour).UnixNano())
 	eng.mu.Lock()
-	eng.commitClock = func() time.Time { return commitTime }
+	eng.commitClock = func() time.Time { return time.Unix(0, commitTimeUnix.Load()).UTC() }
 	eng.mu.Unlock()
 	defer func() {
 		eng.mu.Lock()
@@ -95,7 +97,7 @@ func SeedDemoBook(ctx context.Context, eng *BookEngine) (*DemoSeedResult, error)
 		eng.mu.Unlock()
 	}()
 	setCommitOffset := func(offset time.Duration) {
-		commitTime = now.Add(offset)
+		commitTimeUnix.Store(now.Add(offset).UnixNano())
 	}
 
 	headRev := func() int32 {

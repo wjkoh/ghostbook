@@ -449,3 +449,37 @@ func TestRun_DemoSubcommand(t *testing.T) {
 		t.Fatalf("expected demo startup banner with alice MCP URL, got:\n%s", banner)
 	}
 }
+
+func TestCLI_RejectsUnexpectedPositionalArgsAndProtectsMissingDB(t *testing.T) {
+	ctx := context.Background()
+	var buf bytes.Buffer
+
+	// Unknown subcommand typo must error rather than booting production server
+	if err := run(ctx, []string{"authros", "list"}, &buf); err == nil || !strings.Contains(err.Error(), "unexpected argument") {
+		t.Fatalf("expected unexpected argument error for typo subcommand, got err=%v", err)
+	}
+	if err := run(ctx, []string{"demo", "extra-arg"}, &buf); err == nil || !strings.Contains(err.Error(), "unexpected argument") {
+		t.Fatalf("expected unexpected argument error for demo positional arg, got err=%v", err)
+	}
+
+	// authors revoke and rotate-key must NOT create an empty DB when --data-dir has no DB
+	emptyDir := t.TempDir()
+	if err := run(ctx, []string{"authors", "revoke", "--data-dir", emptyDir, "--id", "alice"}, &buf); err == nil {
+		t.Fatalf("expected error revoking against missing DB")
+	}
+	if _, err := os.Stat(filepath.Join(emptyDir, "book_studio.db")); !os.IsNotExist(err) {
+		t.Fatalf("authors revoke must not create book_studio.db when missing")
+	}
+	if err := run(ctx, []string{"authors", "rotate-key", "--data-dir", emptyDir, "--id", "alice"}, &buf); err == nil {
+		t.Fatalf("expected error rotating key against missing DB")
+	}
+	if _, err := os.Stat(filepath.Join(emptyDir, "book_studio.db")); !os.IsNotExist(err) {
+		t.Fatalf("authors rotate-key must not create book_studio.db when missing")
+	}
+
+	// redactRemoteURL must fail closed on malformed URLs containing embedded secrets
+	got := redactRemoteURL("https://user:ghp_supersecret123@github.com:org/repo.git")
+	if strings.Contains(got, "ghp_supersecret123") {
+		t.Fatalf("redactRemoteURL leaked secret from malformed URL: %q", got)
+	}
+}

@@ -4,6 +4,8 @@ After=network-online.target ghostbook.service
 
 [Service]
 Type=oneshot
+TimeoutStartSec=120s
+UMask=0077
 ExecStart=/usr/local/bin/ghostbook-apply-staged
 StandardOutput=journal
 StandardError=journal

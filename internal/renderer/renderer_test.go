@@ -461,7 +461,8 @@ func TestSidebarAndTopbarParity_AcrossAllStudioPages(t *testing.T) {
 			`r3 · 1234567`,
 			`id="sidebarSearchForm"`,
 			`id="sidebarSearchInput"`,
-			`>I — Market Teardown &amp; Portfolio Architecture</div>`,
+			`aria-expanded="true"`,
+			`>I — Market Teardown &amp; Portfolio Architecture</button>`,
 		} {
 			if !strings.Contains(sidebarHTML, requiredFragment) {
 				t.Fatalf("%s sidebar is missing required fragment %q", pageName, requiredFragment)

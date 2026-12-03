@@ -11,7 +11,11 @@ import (
 )
 
 // MaxSVGBytes caps raw fenced SVG payloads to keep Git commits, snapshots, and HTML small.
-const MaxSVGBytes = 128 * 1024
+const (
+	MaxSVGBytes        = 128 * 1024
+	maxSVGNestingDepth = 32
+	maxSVGUseElements  = 128
+)
 
 // SVGFigure holds a sanitized fenced SVG figure along with extracted accessibility metadata
 // and any non-fatal sanitization diagnostics.
@@ -188,8 +192,22 @@ var allowedSVGStyleProps = map[string]bool{
 	"vector-effect":     true,
 }
 
+func hasUnsafeCSSSyntax(val string) bool {
+	// Reject CSS backslash escapes (e.g. u\72 l(...)), CSS comments (url/**/(...)), and control bytes.
+	if strings.Contains(val, `\`) || strings.Contains(val, "/*") || strings.Contains(val, "*/") {
+		return true
+	}
+	for i := 0; i < len(val); i++ {
+		c := val[i]
+		if c < 0x20 && c != '\t' && c != '\n' && c != '\r' {
+			return true
+		}
+	}
+	return false
+}
+
 func isSafeSVGURLReferences(val string) bool {
-	if svgDangerousValueRe.MatchString(val) {
+	if hasUnsafeCSSSyntax(val) || svgDangerousValueRe.MatchString(val) {
 		return false
 	}
 	matches := svgURLFuncRe.FindAllStringSubmatch(val, -1)
@@ -211,6 +229,9 @@ func sanitizeSVGStyleAttr(raw string) (string, bool) {
 	if strings.TrimSpace(raw) == "" {
 		return "", false
 	}
+	if hasUnsafeCSSSyntax(raw) {
+		return "", true
+	}
 	var kept []string
 	strippedAny := false
 	for _, decl := range strings.Split(raw, ";") {
@@ -229,7 +250,7 @@ func sanitizeSVGStyleAttr(raw string) (string, bool) {
 			strippedAny = true
 			continue
 		}
-		if svgDangerousValueRe.MatchString(val) || !isSafeSVGURLReferences(val) {
+		if hasUnsafeCSSSyntax(val) || svgDangerousValueRe.MatchString(val) || !isSafeSVGURLReferences(val) {
 			strippedAny = true
 			continue
 		}
@@ -324,18 +345,22 @@ func SanitizeSVG(raw string) (*SVGFigure, error) {
 	enc := xml.NewEncoder(&out)
 
 	var (
-		seenRoot    bool
-		rootClosed  bool
-		skipDepth   int
-		openDepth   int
-		inTitle     bool
-		inDesc      bool
-		titleBuf    strings.Builder
-		descBuf     strings.Builder
-		rootAria    string
-		hasViewBox  bool
-		stripped    []string
-		openTagName []string
+		seenRoot         bool
+		rootClosed       bool
+		skipDepth        int
+		openDepth        int
+		useCount         int
+		inTitle          bool
+		inDesc           bool
+		titleBuf         strings.Builder
+		descBuf          strings.Builder
+		rootAria         string
+		hasViewBox       bool
+		stripped         []string
+		openTagName      []string
+		openTagIDs       []string
+		idsContainingUse = make(map[string]bool)
+		useTargets       []string
 	)
 
 	for {
@@ -382,10 +407,25 @@ func SanitizeSVG(raw string) (*SVGFigure, error) {
 				skipDepth = 1
 				continue
 			}
+			if openDepth >= maxSVGNestingDepth {
+				return nil, fmt.Errorf("SVG element nesting exceeds maximum depth of %d", maxSVGNestingDepth)
+			}
+			if localLower == "use" {
+				useCount++
+				if useCount > maxSVGUseElements {
+					return nil, fmt.Errorf("SVG contains too many <use> elements (max %d)", maxSVGUseElements)
+				}
+				for _, ancestorID := range openTagIDs {
+					if ancestorID != "" {
+						idsContainingUse[ancestorID] = true
+					}
+				}
+			}
 
 			canonName := canonicalSVGElementName(localLower)
 			cleanAttrs := make([]xml.Attr, 0, len(t.Attr)+1)
 			seenAttrs := make(map[string]bool, len(t.Attr)+1)
+			var currentElemID string
 
 			if openDepth == 0 {
 				cleanAttrs = append(cleanAttrs, xml.Attr{
@@ -425,6 +465,9 @@ func SanitizeSVG(raw string) (*SVGFigure, error) {
 					if !seenAttrs["href"] {
 						cleanAttrs = append(cleanAttrs, xml.Attr{Name: xml.Name{Local: "href"}, Value: val})
 						seenAttrs["href"] = true
+						if localLower == "use" {
+							useTargets = append(useTargets, strings.TrimPrefix(val, "#"))
+						}
 					}
 					continue
 				}
@@ -459,6 +502,12 @@ func SanitizeSVG(raw string) (*SVGFigure, error) {
 				}
 				seenAttrs[strings.ToLower(outName)] = true
 
+				if attrLocal == "id" {
+					currentElemID = strings.TrimSpace(attr.Value)
+					if localLower == "use" && currentElemID != "" {
+						idsContainingUse[currentElemID] = true
+					}
+				}
 				if openDepth == 0 {
 					if attrLocal == "viewbox" && strings.TrimSpace(attr.Value) != "" {
 						hasViewBox = true
@@ -482,6 +531,7 @@ func SanitizeSVG(raw string) (*SVGFigure, error) {
 
 			openDepth++
 			openTagName = append(openTagName, canonName)
+			openTagIDs = append(openTagIDs, currentElemID)
 			if openDepth == 2 && localLower == "title" && titleBuf.Len() == 0 {
 				inTitle = true
 			}
@@ -499,6 +549,7 @@ func SanitizeSVG(raw string) (*SVGFigure, error) {
 			}
 			canonName := openTagName[len(openTagName)-1]
 			openTagName = openTagName[:len(openTagName)-1]
+			openTagIDs = openTagIDs[:len(openTagIDs)-1]
 			if err := enc.EncodeToken(xml.EndElement{Name: xml.Name{Local: canonName}}); err != nil {
 				return nil, fmt.Errorf("encode SVG end element: %w", err)
 			}
@@ -537,6 +588,11 @@ func SanitizeSVG(raw string) (*SVGFigure, error) {
 
 	if !seenRoot || !rootClosed {
 		return nil, errors.New("incomplete <svg> document")
+	}
+	for _, targetID := range useTargets {
+		if idsContainingUse[targetID] {
+			return nil, fmt.Errorf("nested or cyclic <use> reference to #%s is forbidden in SVG", targetID)
+		}
 	}
 	if err := enc.Flush(); err != nil {
 		return nil, fmt.Errorf("flush sanitized SVG: %w", err)

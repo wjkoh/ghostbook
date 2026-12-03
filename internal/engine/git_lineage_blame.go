@@ -165,7 +165,8 @@ func extractReplacedByHint(msg string) string {
 	if idx < 0 {
 		return ""
 	}
-	rest := msg[idx+len(marker):]
+	// Slice lower (not msg) so multi-byte Unicode case-folding (e.g. 'İ') can never shift byte offsets past len(msg).
+	rest := lower[idx+len(marker):]
 	endIdx := strings.IndexByte(rest, ']')
 	if endIdx < 0 {
 		return ""
@@ -228,14 +229,14 @@ func (e *BookEngine) followSlugLineageToHeadLocked(chronological []*object.Commi
 	finalTitle string,
 	eventCommit *object.Commit,
 ) {
-	if len(chronological) == 0 {
+	if len(chronological) == 0 || startIdx < 0 {
 		return "", "", "", nil
 	}
 	curSlug := initialSlug
 	curExistsAtPrev := true
 	for i := startIdx + 1; i < len(chronological); i++ {
 		c := chronological[i]
-		rel := "src/" + curSlug + ".md"
+		rel := srcRelPathForSlug(curSlug)
 		if curExistsAtPrev {
 			if files, fErr := e.commitModifiedFilesCached(c); fErr == nil && !containsString(files, rel) {
 				continue
@@ -250,7 +251,7 @@ func (e *BookEngine) followSlugLineageToHeadLocked(chronological []*object.Commi
 			curSlug = hint
 			finalSlug = hint
 			eventCommit = c
-			_, curExistsAtPrev = readFileAtCommit(c, "src/"+curSlug+".md")
+			_, curExistsAtPrev = readFileAtCommit(c, srcRelPathForSlug(curSlug))
 			continue
 		}
 		if addedSlug := detectAddedChapterSlugInCommit(c, curSlug); addedSlug != "" {
@@ -269,7 +270,7 @@ func (e *BookEngine) followSlugLineageToHeadLocked(chronological []*object.Commi
 	}
 	head := chronological[len(chronological)-1]
 	if status == "moved" || (status == "deleted" && finalSlug != "") {
-		if _, existsAtHead := readFileAtCommit(head, "src/"+curSlug+".md"); existsAtHead {
+		if _, existsAtHead := readFileAtCommit(head, srcRelPathForSlug(curSlug)); existsAtHead {
 			finalSlug = curSlug
 		} else {
 			status = "deleted"
@@ -277,7 +278,7 @@ func (e *BookEngine) followSlugLineageToHeadLocked(chronological []*object.Commi
 		}
 	}
 	if finalSlug != "" {
-		if md, ok := readFileAtCommit(head, "src/"+finalSlug+".md"); ok {
+		if md, ok := readFileAtCommit(head, srcRelPathForSlug(finalSlug)); ok {
 			finalTitle = extractMarkdownH1(md)
 		}
 	}
@@ -341,6 +342,9 @@ func (e *BookEngine) populateHeadExistingLineageLocked(
 	var titleChangeCommit *object.Commit
 	prevTitle := titleAtTarget
 
+	if targetIdx < 0 {
+		return
+	}
 	for i := targetIdx + 1; i < len(chronological); i++ {
 		c := chronological[i]
 		files, _ := e.commitModifiedFilesCached(c)

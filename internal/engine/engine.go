@@ -275,7 +275,9 @@ func (e *BookEngine) writeSrcFileSafe(name string, data []byte) error {
 
 func (e *BookEngine) EffectiveConfig() EffectiveBookConfig {
 	if p := e.effectiveCfg.Load(); p != nil {
-		return *p
+		cfg := *p
+		cfg.Lint.BannedWords = slices.Clone(cfg.Lint.BannedWords)
+		return cfg
 	}
 	return defaultEffectiveBookConfig(e.cfg)
 }

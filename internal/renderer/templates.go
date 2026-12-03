@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
+	"path"
 	"regexp"
 	"strings"
 	"time"
@@ -947,20 +948,31 @@ func StaticAssetsHandler() http.Handler {
 	sub := EmbeddedAssetsFS()
 	fileServer := http.FileServer(http.FS(sub))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p := r.URL.Path
-		if strings.HasPrefix(p, "/vendor/") || strings.HasPrefix(p, "vendor/") {
+		cleanPath := path.Clean("/" + r.URL.Path)
+		rel := strings.TrimPrefix(cleanPath, "/")
+		if rel == "" || strings.Contains(rel, "..") {
+			http.NotFound(w, r)
+			return
+		}
+		fi, err := fs.Stat(sub, rel)
+		if err != nil || fi.IsDir() {
+			w.Header().Set("Cache-Control", "no-store")
+			http.NotFound(w, r)
+			return
+		}
+		if strings.HasPrefix(rel, "vendor/") {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else {
 			w.Header().Set("Cache-Control", "public, max-age=3600")
 		}
 		switch {
-		case strings.HasSuffix(p, ".woff2"):
+		case strings.HasSuffix(rel, ".woff2"):
 			w.Header().Set("Content-Type", "font/woff2")
-		case strings.HasSuffix(p, ".css"):
+		case strings.HasSuffix(rel, ".css"):
 			w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		case strings.HasSuffix(p, ".js"):
+		case strings.HasSuffix(rel, ".js"):
 			w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
-		case strings.HasSuffix(p, ".svg"):
+		case strings.HasSuffix(rel, ".svg"):
 			w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
 		}
 		fileServer.ServeHTTP(w, r)

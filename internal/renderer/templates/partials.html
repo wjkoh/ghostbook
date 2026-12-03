@@ -70,7 +70,7 @@
       <div class="toc-section-label">Table of Contents</div>
       {{range .Book.Chapters}}
       {{if .StartsNewPart}}
-      <div class="toc-part-header" data-part-header="{{.PartTitle}}" onclick="toggleTocPart(this)">{{sidebarPartTitle .PartTitle}}</div>
+      <button type="button" class="toc-part-header" data-part-header="{{.PartTitle}}" aria-expanded="true" onclick="toggleTocPart(this)">{{sidebarPartTitle .PartTitle}}</button>
       {{end}}
       <a href="/chapters/{{.Slug}}" class="toc-item {{if .PartTitle}}in-part{{end}} {{if gt .Depth 0}}depth-{{.Depth}}{{end}} {{if eq .Slug $.ActiveChapterSlug}}active{{end}}" data-slug="{{.Slug}}" data-part="{{.PartTitle}}" data-parent="{{.ParentSlug}}" data-depth="{{.Depth}}">
         <span>{{sidebarChapterTitle .Title}}</span>

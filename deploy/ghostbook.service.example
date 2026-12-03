@@ -2,6 +2,8 @@
 Description=Ghostbook Collaborative Book Authoring Studio
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=60s
+StartLimitBurst=5
 
 [Service]
 Type=simple
@@ -23,6 +25,7 @@ ExecStart=/usr/local/bin/ghostbook \
   --sync-interval=60s
 Restart=always
 RestartSec=3
+TimeoutStopSec=25s
 LimitNOFILE=65536
 NoNewPrivileges=true
 PrivateTmp=true

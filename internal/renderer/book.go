@@ -348,8 +348,8 @@ func (p *mathBlockParser) Open(parent ast.Node, reader text.Reader, pc parser.Co
 	trimmedRight := bytes.TrimRight(trimmed, " \t\r\n")
 
 	if bytes.HasPrefix(trimmed, []byte("$$")) {
-		// Single-line $$...$$ is handled by mathInlineParser inside a standard paragraph so Goldmark never keeps the block open across subsequent lines.
-		if len(trimmedRight) > 4 && bytes.HasSuffix(trimmedRight, []byte("$$")) {
+		// Single-line $$...$$ (including empty $$$$) is handled inline so Goldmark never keeps the block open across subsequent lines.
+		if len(trimmedRight) >= 4 && bytes.HasSuffix(trimmedRight, []byte("$$")) {
 			return nil, parser.NoChildren
 		}
 		rest := bytes.TrimSpace(trimmedRight[2:])
@@ -363,8 +363,8 @@ func (p *mathBlockParser) Open(parent ast.Node, reader text.Reader, pc parser.Co
 	}
 
 	if bytes.HasPrefix(trimmed, []byte(`\[`)) {
-		// Single-line \[...\] is handled by mathInlineParser inside a standard paragraph.
-		if len(trimmedRight) > 4 && bytes.HasSuffix(trimmedRight, []byte(`\]`)) {
+		// Single-line \[...\] (including empty \[\]) is handled inline.
+		if len(trimmedRight) >= 4 && bytes.HasSuffix(trimmedRight, []byte(`\]`)) {
 			return nil, parser.NoChildren
 		}
 		rest := bytes.TrimSpace(trimmedRight[2:])
@@ -940,13 +940,42 @@ func extractHeadingsFromAST(doc ast.Node, source []byte) (string, []string) {
 		if !ok || h.Level > 3 {
 			return ast.WalkContinue, nil
 		}
-		var raw bytes.Buffer
-		lines := h.Lines()
-		for i := 0; i < lines.Len(); i++ {
-			seg := lines.At(i)
-			raw.Write(seg.Value(source))
+		var b strings.Builder
+		_ = ast.Walk(h, func(cur ast.Node, childEntering bool) (ast.WalkStatus, error) {
+			if !childEntering {
+				return ast.WalkContinue, nil
+			}
+			switch v := cur.(type) {
+			case *ast.Text:
+				b.Write(v.Segment.Value(source))
+				if v.SoftLineBreak() || v.HardLineBreak() {
+					b.WriteByte(' ')
+				}
+			case *ast.String:
+				b.Write(v.Value)
+			case *ast.CodeSpan:
+				for c := v.FirstChild(); c != nil; c = c.NextSibling() {
+					if t, ok := c.(*ast.Text); ok {
+						b.Write(t.Segment.Value(source))
+					}
+				}
+				return ast.WalkSkipChildren, nil
+			case *mathInlineNode:
+				b.WriteString(v.Formula)
+				return ast.WalkSkipChildren, nil
+			}
+			return ast.WalkContinue, nil
+		})
+		hText := strings.Join(strings.Fields(strings.TrimSpace(b.String())), " ")
+		if hText == "" {
+			var raw bytes.Buffer
+			lines := h.Lines()
+			for i := 0; i < lines.Len(); i++ {
+				seg := lines.At(i)
+				raw.Write(seg.Value(source))
+			}
+			hText = strings.TrimSpace(raw.String())
 		}
-		hText := strings.TrimSpace(raw.String())
 		hText = strings.ReplaceAll(hText, `\$`, `$`)
 		hText = strings.ReplaceAll(hText, `\~`, `~`)
 		if title == "" && h.Level == 1 {
@@ -1036,6 +1065,7 @@ func ParseSummaryMarkdown(summaryText string) []SummaryEntry {
 	pendingNewPart := false
 	var counters [4]int
 	var parentByDepth [4]string
+	var indentStack []int
 
 	for _, rawLine := range lines {
 		line := strings.TrimRight(rawLine, "\r")
@@ -1050,13 +1080,23 @@ func ParseSummaryMarkdown(summaryText string) []SummaryEntry {
 			if lower != "summary" && lower != "table of contents" {
 				currentPart = heading
 				pendingNewPart = true
+				indentStack = indentStack[:0]
 			}
 			continue
 		}
 
 		if m := summaryBulletLinkRe.FindStringSubmatch(line); len(m) == 4 {
 			indentRaw := strings.ReplaceAll(m[1], "\t", "  ")
-			depth := int32(len(indentRaw) / 2)
+			indentCols := len(indentRaw)
+			// Resolve nesting depth from actual indentation levels so both 2-space and 4-space
+			// nested Markdown lists produce contiguous depths (0 -> 1 -> 2 -> 3) with valid ParentSlug.
+			for len(indentStack) > 0 && indentCols < indentStack[len(indentStack)-1] {
+				indentStack = indentStack[:len(indentStack)-1]
+			}
+			if len(indentStack) == 0 || indentCols > indentStack[len(indentStack)-1] {
+				indentStack = append(indentStack, indentCols)
+			}
+			depth := int32(len(indentStack) - 1)
 			if depth > 3 {
 				depth = 3
 			}

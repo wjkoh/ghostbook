@@ -4,8 +4,15 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"time"
 )
+
+var embeddedURLCredsRe = regexp.MustCompile(`(https?://)[^@\s/]+@`)
+
+func redactURLCredentialsInString(s string) string {
+	return embeddedURLCredsRe.ReplaceAllString(s, "${1}xxxxx@")
+}
 
 // gitSyncAlertThreshold requires consecutive remote sync failures before dispatching
 // an alert email so isolated single-packet GitHub SSH EOF hiccups do not page operators,
@@ -31,14 +38,13 @@ func (e *BookEngine) syncWithRemoteReason(ctx context.Context, reason string) er
 	e.syncMu.Lock()
 	defer e.syncMu.Unlock()
 
-	pulledNewCommits, syncErr := e.pullAndPushOrigin(ctx)
+	pulledNewCommits, rebuildErr, syncErr := e.pullAndPushOrigin(ctx)
 	if pulledNewCommits {
-		e.mu.Lock()
 		slog.Info("git_remote_sync_pulled_commits", "reason", reason, "duration_ms", time.Since(start).Milliseconds())
-		rebuildErr := e.rebuildSnapshotAndFTSLocked(context.WithoutCancel(ctx))
-		e.mu.Unlock()
 		if rebuildErr != nil {
 			slog.Warn("git_remote_sync_rebuild_failed", "reason", reason, "error", rebuildErr.Error())
+			e.NotifyAlert(ctx, "git_remote_sync_rebuild", "Failed to rebuild snapshot after Git pull",
+				fmt.Sprintf("Reason: %s\nError: %s", reason, rebuildErr.Error()))
 			if syncErr == nil {
 				return rebuildErr
 			}
@@ -47,15 +53,16 @@ func (e *BookEngine) syncWithRemoteReason(ctx context.Context, reason string) er
 		}
 	}
 	if syncErr != nil {
+		safeErr := redactURLCredentialsInString(syncErr.Error())
 		failures := e.syncConsecutiveFailures.Add(1)
 		slog.Warn("git_remote_sync_failed",
 			"reason", reason,
 			"consecutive_failures", failures,
-			"error", syncErr.Error(),
+			"error", safeErr,
 			"duration_ms", time.Since(start).Milliseconds(),
 		)
 		if ctx.Err() == nil && failures >= gitSyncAlertThreshold {
-			detail := fmt.Sprintf("Consecutive failures: %d\nReason: %s\nError: %s", failures, reason, syncErr.Error())
+			detail := fmt.Sprintf("Consecutive failures: %d\nReason: %s\nError: %s", failures, reason, safeErr)
 			e.NotifyAlert(ctx, "git_remote_sync", "Git remote sync failed", detail)
 		}
 		return syncErr
@@ -140,6 +147,12 @@ func (e *BookEngine) StartPeriodicGitHubSync(ctx context.Context, interval time.
 	for {
 		select {
 		case <-ctx.Done():
+			if debounceTimer != nil {
+				stopTimers()
+				flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				_ = e.syncWithRemoteReason(flushCtx, "shutdown_flush")
+				cancel()
+			}
 			return
 		case <-e.syncCh:
 			if debounceTimer == nil {

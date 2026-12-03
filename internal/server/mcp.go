@@ -165,6 +165,9 @@ func registerMCPTool[In, Out any](
 			slug, sha = metaFn(in, out)
 		}
 		auditToolCall(ctx, eng, "mcp", name, slug, sha, start, err)
+		if err != nil && classifyErrorStatus(err) == "error" {
+			return nil, out, errors.New("internal server error")
+		}
 		return nil, out, err
 	})
 }

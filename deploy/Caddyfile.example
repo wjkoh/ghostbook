@@ -3,23 +3,23 @@
 }
 
 book.example.com {
-	encode zstd gzip
-
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
 		Referrer-Policy "no-referrer"
 	}
 
 	@debug {
-		path /debug/*
+		path /debug /debug/*
 	}
 	handle @debug {
 		respond "Not Found" 404
 	}
 
+	# Disable response buffering and compression on MCP Streamable HTTP / SSE routes.
 	@mcp {
-		path /mcp* /u/*/mcp*
+		path /mcp /mcp/* /u/*/mcp /u/*/mcp/*
 	}
 	handle @mcp {
 		reverse_proxy 127.0.0.1:8090 {
@@ -28,6 +28,7 @@ book.example.com {
 	}
 
 	handle {
+		encode zstd gzip
 		reverse_proxy 127.0.0.1:8090
 	}
 }

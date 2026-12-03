@@ -213,20 +213,26 @@ func splitEmailRoutePath(p string) (rawEmailPart, suffix string, ok bool) {
 
 type noStoreResponseWriter struct {
 	http.ResponseWriter
+	wroteHeader bool
 }
 
 func (w *noStoreResponseWriter) enforceNoStore() {
+	if w.wroteHeader {
+		return
+	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Del("Expires")
 }
 
 func (w *noStoreResponseWriter) WriteHeader(code int) {
 	w.enforceNoStore()
+	w.wroteHeader = true
 	w.ResponseWriter.WriteHeader(code)
 }
 
 func (w *noStoreResponseWriter) Write(b []byte) (int, error) {
 	w.enforceNoStore()
+	w.wroteHeader = true
 	return w.ResponseWriter.Write(b)
 }
 
@@ -388,14 +394,14 @@ func NewPprofHandler() http.Handler {
 
 func newDynamicMCPProvider(eng *engine.BookEngine) func(*http.Request) *mcp.Server {
 	var (
-		mu     sync.RWMutex
-		lastSG = eng.StyleGuide()
-		cached = NewMCPServer(eng)
+		mu      sync.RWMutex
+		lastKey = eng.MCPName() + "\x00" + eng.StyleGuide()
+		cached  = NewMCPServer(eng)
 	)
 	return func(_ *http.Request) *mcp.Server {
-		currentSG := eng.StyleGuide()
+		currentKey := eng.MCPName() + "\x00" + eng.StyleGuide()
 		mu.RLock()
-		if currentSG == lastSG {
+		if currentKey == lastKey {
 			srv := cached
 			mu.RUnlock()
 			return srv
@@ -404,10 +410,10 @@ func newDynamicMCPProvider(eng *engine.BookEngine) func(*http.Request) *mcp.Serv
 
 		mu.Lock()
 		defer mu.Unlock()
-		currentSG = eng.StyleGuide()
-		if currentSG != lastSG {
+		currentKey = eng.MCPName() + "\x00" + eng.StyleGuide()
+		if currentKey != lastKey {
 			cached = NewMCPServer(eng)
-			lastSG = currentSG
+			lastKey = currentKey
 		}
 		return cached
 	}
@@ -534,7 +540,7 @@ func allowedHostsMiddleware(baseURL string, allowedHosts []string, next http.Han
 			return
 		}
 		reqHost := strings.ToLower(strings.TrimSpace(r.Host))
-		if reqHost != "" && !allowSet[reqHost] && !allowSet[stripHostPortLower(reqHost)] {
+		if reqHost == "" || (!allowSet[reqHost] && !allowSet[stripHostPortLower(reqHost)]) {
 			http.Error(w, "misdirected request: host not allowed", http.StatusMisdirectedRequest)
 			return
 		}

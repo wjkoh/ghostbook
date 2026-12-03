@@ -253,7 +253,7 @@ func (e *BookEngine) rebuildSnapshotAndFTSLocked(ctx context.Context) error {
 	if cfgWarning != "" {
 		slog.Warn("book_config_parse_failed", "warning", cfgWarning)
 		if alerter := e.AlertNotifier(); alerter != nil {
-			alerter.NotifyError(ctx, "book_config_parse_failed", "Invalid src/book.json; falling back to server defaults", cfgWarning)
+			alerter.DispatchAsyncAlert(ctx, "book_config_parse_failed", 0, "Invalid src/book.json; falling back to server defaults", cfgWarning)
 		}
 	}
 

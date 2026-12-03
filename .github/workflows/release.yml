@@ -34,8 +34,15 @@ jobs:
           fi
           echo "flake.nix version matches $TAG ($actual)"
 
-      - name: Vet and test
+      - name: Format, checksum, vet, and test
         run: |
+          unformatted=$(gofmt -s -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Files need gofmt -s:"
+            echo "$unformatted"
+            exit 1
+          fi
+          sha256sum -c VENDOR_CHECKSUMS.sha256
           go vet ./...
           go test -race -v -run 'TestUpgradeCompatibility|TestSchemaSQL' ./internal/store ./internal/engine
           go test -race -skip TestBrowserEndToEnd ./...

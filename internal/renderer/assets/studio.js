@@ -53,6 +53,7 @@ function toggleTocPart(headerEl) {
   if (!headerEl) return;
   const partTitle = headerEl.getAttribute('data-part-header') || '';
   const isCollapsed = headerEl.classList.toggle('collapsed');
+  headerEl.setAttribute('aria-expanded', String(!isCollapsed));
   document.querySelectorAll('.toc-item').forEach(item => {
     if (item.getAttribute('data-part') === partTitle) {
       item.classList.toggle('part-collapsed', isCollapsed);
@@ -273,7 +274,8 @@ function initHeadingAnchors() {
     anchor.addEventListener('click', (ev) => {
       ev.preventDefault();
       const targetHash = '#' + hEl.id;
-      const fullURL = window.location.origin + window.location.pathname + targetHash;
+      const cleanPath = (window.location.pathname || '').replace(/^\/u\/[^/]+/, '') || '/';
+      const fullURL = window.location.origin + cleanPath + targetHash;
       if (window.history && typeof window.history.replaceState === 'function') {
         window.history.replaceState(null, '', targetHash);
       } else {
@@ -648,6 +650,7 @@ async function renderMermaidDiagramsOnce() {
 
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    if (ghostbookLightboxDialog && ghostbookLightboxDialog.open) return;
     e.preventDefault();
     focusSidebarOrPageSearch();
   } else if (e.key === 'Escape') {

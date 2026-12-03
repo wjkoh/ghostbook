@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/wjkoh/ghostbook/internal/renderer"
 	"github.com/wjkoh/ghostbook/internal/store"
 )
@@ -238,36 +239,57 @@ func summarizeCommitPatchForPrompt(fullPatch string, activeBySlug map[string]*re
 	return slugs, truncateUTF8(joined, maxPerCommitDiffRunes)
 }
 
-func (e *BookEngine) collectUnsummarizedTimelineBatchLocked(
+type timelineBatchSelection struct {
+	commits       []*object.Commit
+	revNums       []int32
+	batchEndSHA   string
+	batchEndRev   int32
+	validChapters []BriefingChapterRef
+	activeBySlug  map[string]*renderer.ChapterView
+	guidance      string
+}
+
+func (e *BookEngine) selectUnsummarizedTimelineBatchLocked(
 	state *store.TimelineStateRecord,
-	priorEntries []store.TimelineEntryRecord,
-) (*TimelineClusterInput, string, int32, map[int32]revisionCommitMeta, error) {
+	targetHeadRev int32,
+) (*timelineBatchSelection, error) {
 	chronological, revMap, err := e.orderedCommitsLocked()
 	if err != nil {
-		return nil, "", 0, nil, err
+		return nil, err
 	}
 	if len(chronological) < 2 {
-		return nil, "", 0, nil, nil
+		return nil, nil
 	}
 
-	headCommit := chronological[len(chronological)-1]
+	// Clamp chronological slice to targetHeadRev so commits landing mid-synthesis wait cleanly
+	// for the next debounced session pass instead of bypassing the debounce window.
+	endIdx := len(chronological)
+	if targetHeadRev > 0 {
+		for endIdx > 1 && revMap[chronological[endIdx-1].Hash.String()] > targetHeadRev {
+			endIdx--
+		}
+	}
+	if endIdx < 2 {
+		return nil, nil
+	}
+
+	headCommit := chronological[endIdx-1]
 	headFull := headCommit.Hash.String()
 	headSHA := shortSHA(headFull)
 	headRev := revMap[headFull]
 
 	if state != nil && (state.LastHeadSHA == headSHA || headRev <= state.LastHeadRevision) {
-		return nil, headSHA, headRev, nil, nil
+		return nil, nil
 	}
 
 	startIdx := 1
-	endIdx := len(chronological)
 	if state == nil {
-		if len(chronological)-maxBootstrapTimelineCommits > startIdx {
-			startIdx = len(chronological) - maxBootstrapTimelineCommits
+		if endIdx-maxBootstrapTimelineCommits > startIdx {
+			startIdx = endIdx - maxBootstrapTimelineCommits
 		}
 	} else {
 		found := -1
-		for i := 1; i < len(chronological); i++ {
+		for i := 1; i < endIdx; i++ {
 			r := revMap[chronological[i].Hash.String()]
 			if r > state.LastHeadRevision {
 				found = i
@@ -275,7 +297,7 @@ func (e *BookEngine) collectUnsummarizedTimelineBatchLocked(
 			}
 		}
 		if found < 1 {
-			return nil, headSHA, headRev, nil, nil
+			return nil, nil
 		}
 		startIdx = found
 		if endIdx-startIdx > maxBootstrapTimelineCommits {
@@ -301,18 +323,48 @@ func (e *BookEngine) collectUnsummarizedTimelineBatchLocked(
 		}
 	}
 
-	var commits []TimelineBatchCommit
-	revLookup := make(map[int32]revisionCommitMeta, endIdx-startIdx)
-
+	selected := make([]*object.Commit, 0, endIdx-startIdx)
+	revNums := make([]int32, 0, endIdx-startIdx)
 	for i := startIdx; i < endIdx; i++ {
 		c := chronological[i]
+		selected = append(selected, c)
+		revNums = append(revNums, revMap[c.Hash.String()])
+	}
+	if len(selected) == 0 {
+		return nil, nil
+	}
+	return &timelineBatchSelection{
+		commits:       selected,
+		revNums:       revNums,
+		batchEndSHA:   batchEndSHA,
+		batchEndRev:   batchEndRev,
+		validChapters: validChapters,
+		activeBySlug:  activeBySlug,
+		guidance:      e.TimelinePromptGuidance(),
+	}, nil
+}
+
+func buildTimelineBatchInput(
+	sel *timelineBatchSelection,
+	priorEntries []store.TimelineEntryRecord,
+) (*TimelineClusterInput, map[int32]revisionCommitMeta, error) {
+	if sel == nil || len(sel.commits) == 0 {
+		return nil, nil, nil
+	}
+	commits := make([]TimelineBatchCommit, 0, len(sel.commits))
+	revLookup := make(map[int32]revisionCommitMeta, len(sel.commits))
+
+	for i, c := range sel.commits {
 		cFull := c.Hash.String()
-		rNum := revMap[cFull]
+		rNum := sel.revNums[i]
 		sSHA := shortSHA(cFull)
 		tsISO := c.Author.When.UTC().Format(time.RFC3339)
 
-		patchStr, _ := computeCommitTreePatch(c)
-		touchedSlugs, compactDiff := summarizeCommitPatchForPrompt(patchStr, activeBySlug)
+		patchStr, err := computeCommitTreePatch(c)
+		if err != nil {
+			return nil, nil, fmt.Errorf("compute tree patch for r%d (%s): %w", rNum, sSHA, err)
+		}
+		touchedSlugs, compactDiff := summarizeCommitPatchForPrompt(patchStr, sel.activeBySlug)
 		msg := truncateUTF8(strings.Join(strings.Fields(c.Message), " "), 180)
 
 		commits = append(commits, TimelineBatchCommit{
@@ -331,9 +383,6 @@ func (e *BookEngine) collectUnsummarizedTimelineBatchLocked(
 			AuthorName:     c.Author.Name,
 		}
 	}
-	if len(commits) == 0 {
-		return nil, headSHA, headRev, nil, nil
-	}
 
 	var priorTitles []string
 	for _, p := range priorEntries {
@@ -343,11 +392,11 @@ func (e *BookEngine) collectUnsummarizedTimelineBatchLocked(
 	return &TimelineClusterInput{
 		MinRevision:          commits[0].RevisionNumber,
 		MaxRevision:          commits[len(commits)-1].RevisionNumber,
-		ValidChapters:        validChapters,
+		ValidChapters:        sel.validChapters,
 		PriorPublishedTitles: priorTitles,
-		EditorialGuidance:    e.TimelinePromptGuidance(),
+		EditorialGuidance:    sel.guidance,
 		Commits:              commits,
-	}, batchEndSHA, batchEndRev, revLookup, nil
+	}, revLookup, nil
 }
 
 func (e *BookEngine) SetBriefSynthesizer(s *BriefSynthesizer) {
@@ -423,12 +472,12 @@ func (e *BookEngine) SynthesizeBriefingIfNeeded(ctx context.Context) ([]store.Ti
 		priorTop, _ := e.store.ListEditorialTimelineEntries(ctx, 2)
 
 		e.mu.RLock()
-		batchIn, batchEndSHA, batchEndRev, revLookup, err := e.collectUnsummarizedTimelineBatchLocked(state, priorTop)
+		sel, err := e.selectUnsummarizedTimelineBatchLocked(state, targetHeadRev)
 		e.mu.RUnlock()
 		if err != nil {
 			return latestEntries, err
 		}
-		if batchIn == nil {
+		if sel == nil {
 			if state != nil {
 				allExisting, lErr := e.store.ListEditorialTimelineEntries(ctx, 0)
 				if lErr != nil {
@@ -437,6 +486,15 @@ func (e *BookEngine) SynthesizeBriefingIfNeeded(ctx context.Context) ([]store.Ti
 				e.attachTimelineToCurrentSnapshot(allExisting, state)
 				return allExisting, nil
 			}
+			return latestEntries, nil
+		}
+		batchEndSHA := sel.batchEndSHA
+		batchEndRev := sel.batchEndRev
+		batchIn, revLookup, err := buildTimelineBatchInput(sel, priorTop)
+		if err != nil {
+			return latestEntries, err
+		}
+		if batchIn == nil {
 			return latestEntries, nil
 		}
 

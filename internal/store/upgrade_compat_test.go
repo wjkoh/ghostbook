@@ -343,3 +343,77 @@ func TestUpgradeCompatibility_DowngradeGuardFailsClosed(t *testing.T) {
 		t.Fatalf("expected sentinel row untouched, got %d (err=%v)", val, err)
 	}
 }
+
+func TestStoreHardening_StaleAliasRevocationRotationBackupModeAndTestResendGuard(t *testing.T) {
+	ctx := context.Background()
+	tmp := t.TempDir()
+	dbPath := filepath.Join(tmp, "hardening.db")
+
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	// Seed alice with alias "old-alias"
+	a1, err := st.UpsertAuthor(ctx, store.AuthorConfig{
+		ID: "alice", DisplayName: "Alice Chen", Email: "alice@example.com", Aliases: []string{"old-alias"},
+	})
+	if err != nil {
+		t.Fatalf("UpsertAuthor initial: %v", err)
+	}
+	if _, err := st.Authenticate(ctx, "old-alias:"+a1.SecretKey); err != nil {
+		t.Fatalf("expected old-alias to authenticate initially: %v", err)
+	}
+
+	// Update alice removing "old-alias" -> old-alias token must be revoked immediately
+	if _, err := st.UpsertAuthor(ctx, store.AuthorConfig{
+		ID: "alice", DisplayName: "Alice Chen", Email: "alice@example.com", Aliases: []string{"new-alias"},
+	}); err != nil {
+		t.Fatalf("UpsertAuthor updated: %v", err)
+	}
+	if _, err := st.Authenticate(ctx, "old-alias:"+a1.SecretKey); !errors.Is(err, store.ErrTokenRevoked) {
+		t.Fatalf("expected removed alias to be revoked immediately, got err=%v", err)
+	}
+	if _, err := st.Authenticate(ctx, "new-alias:"+a1.SecretKey); err != nil {
+		t.Fatalf("expected new-alias to authenticate: %v", err)
+	}
+
+	// Rotate secret key -> must preserve active "new-alias" and NEVER resurrect revoked "old-alias"
+	aRot, err := st.RotateAuthorSecretKey(ctx, "alice")
+	if err != nil {
+		t.Fatalf("RotateAuthorSecretKey: %v", err)
+	}
+	if _, err := st.Authenticate(ctx, "new-alias:"+aRot.SecretKey); err != nil {
+		t.Fatalf("expected active new-alias to work after rotation: %v", err)
+	}
+	if _, err := st.Authenticate(ctx, "old-alias:"+aRot.SecretKey); err == nil {
+		t.Fatalf("RotateAuthorSecretKey resurrected revoked old-alias!")
+	}
+
+	// BackupToFile must enforce 0600 permissions
+	bakPath := filepath.Join(tmp, "manual.bak")
+	if err := st.BackupToFile(ctx, bakPath); err != nil {
+		t.Fatalf("BackupToFile: %v", err)
+	}
+	fi, err := os.Stat(bakPath)
+	if err != nil {
+		t.Fatalf("stat backup: %v", err)
+	}
+	if fi.Mode().Perm() != 0o600 {
+		t.Fatalf("expected BackupToFile mode 0600, got %o", fi.Mode().Perm())
+	}
+
+	// Test Resend guard must block uppercase / query-param / non-loopback external endpoints during go test
+	for _, blockedEP := range []string{
+		"",
+		"HTTPS://API.RESEND.COM/emails",
+		"https://api.resend.com/emails?foo=bar",
+		"https://evil.example/emails",
+	} {
+		n := store.NewAlertNotifier("re_test_key", blockedEP, "http://127.0.0.1:8090", 0, testMailConfig)
+		if n.Enabled() {
+			t.Fatalf("expected AlertNotifier to disable non-loopback endpoint %q during go test", blockedEP)
+		}
+	}
+}

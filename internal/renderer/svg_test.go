@@ -2,6 +2,8 @@ package renderer_test
 
 import (
 	"encoding/base64"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -175,5 +177,80 @@ func TestRenderMarkdownToHTML_FencedSVGBlocksAndRawEscapeHatch(t *testing.T) {
 	figs := renderer.ExtractSVGFigures(md)
 	if len(figs) != 2 {
 		t.Fatalf("expected 2 extracted SVG figures (excluding svg raw), got %d", len(figs))
+	}
+}
+
+func TestRendererHardening_SVGBillionLaughsCSSEscapesMarkdownASTAndStaticHandler(t *testing.T) {
+	// 1. Nested <use> billion-laughs expansion must be rejected
+	billionLaughs := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <g id="g0"><rect width="10" height="10"/></g>
+    <g id="g1"><use href="#g0"/><use href="#g0"/></g>
+  </defs>
+  <use href="#g1"/>
+</svg>`
+	if _, err := renderer.SanitizeSVG(billionLaughs); err == nil || !strings.Contains(err.Error(), "nested or cyclic <use>") {
+		t.Fatalf("expected nested <use> billion-laughs SVG to be rejected, got err=%v", err)
+	}
+
+	// 2. Excessive nesting depth (> 32) must be rejected
+	deep := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">` + strings.Repeat("<g>", 40) + `<rect width="1" height="1"/>` + strings.Repeat("</g>", 40) + `</svg>`
+	if _, err := renderer.SanitizeSVG(deep); err == nil || !strings.Contains(err.Error(), "nesting exceeds maximum depth") {
+		t.Fatalf("expected deep SVG nesting to be rejected, got err=%v", err)
+	}
+
+	// 3. CSS backslash escapes and CSS comments in style/fill must be stripped
+	cssBypass := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <title>Escape Check</title>
+  <rect x="0" y="0" width="50" height="50" fill="url/**/(https://evil.example/#x)" style="fill: u\72 l(https://evil.example/y)"/>
+</svg>`
+	fig, err := renderer.SanitizeSVG(cssBypass)
+	if err != nil {
+		t.Fatalf("unexpected error sanitizing CSS escape SVG: %v", err)
+	}
+	if strings.Contains(fig.SanitizedSVG, "evil.example") || len(fig.Stripped) == 0 {
+		t.Fatalf("expected CSS escape/comment bypass to be stripped, got stripped=%v svg:\n%s", fig.Stripped, fig.SanitizedSVG)
+	}
+
+	// 4. ParseSummaryMarkdown handles standard 4-space nested lists without skipping depth 1
+	summary4Space := "# Summary\n\n# Part I\n- [Chapter 1](01-ch.md)\n    - [Section 1A](01a-sub.md)\n        - [Topic 1A.1](01a-deep.md)\n"
+	entries := renderer.ParseSummaryMarkdown(summary4Space)
+	if len(entries) != 3 {
+		t.Fatalf("expected 3 entries, got %d", len(entries))
+	}
+	if entries[1].Depth != 1 || entries[1].ParentSlug != "01-ch" || entries[2].Depth != 2 || entries[2].ParentSlug != "01a-sub" {
+		t.Fatalf("expected contiguous 4-space depths & ParentSlugs, got %+v", entries)
+	}
+
+	// 5. extractHeadingsFromAST strips inline Markdown formatting from Title and Headings
+	_, title, headings, _, err := renderer.RenderMarkdownToHTML("# **Bold** `Code` [Linked](https://example.com) Title\n\n$$$$ \n\nParagraph stays intact.\n")
+	if err != nil {
+		t.Fatalf("RenderMarkdownToHTML: %v", err)
+	}
+	if title != "Bold Code Linked Title" || len(headings) != 1 || headings[0] != "Bold Code Linked Title" {
+		t.Fatalf("expected clean plain-text heading without Markdown syntax, got title=%q headings=%v", title, headings)
+	}
+
+	// 6. Empty $$$$ must not swallow subsequent paragraphs
+	htmlOut, _, _, _, err := renderer.RenderMarkdownToHTML("# Math\n\n$$$$\n\nAfter empty math.\n")
+	if err != nil {
+		t.Fatalf("RenderMarkdownToHTML empty math: %v", err)
+	}
+	if !strings.Contains(string(htmlOut), "<p>After empty math.</p>") {
+		t.Fatalf("empty $$$$ swallowed following paragraph:\n%s", string(htmlOut))
+	}
+
+	// 7. StaticAssetsHandler blocks directory listings and never sets immutable Cache-Control on 404s
+	h := renderer.StaticAssetsHandler()
+	for _, p := range []string{"/vendor/", "/vendor/does-not-exist.js"} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, p, nil)
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("expected 404 for %s, got %d", p, rec.Code)
+		}
+		if strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
+			t.Fatalf("404 response for %s must not carry immutable Cache-Control: %q", p, rec.Header().Get("Cache-Control"))
+		}
 	}
 }

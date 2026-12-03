@@ -711,11 +711,10 @@ func (e *BookEngine) DeleteChapter(ctx context.Context, in *DeleteChapterInput) 
 	removePaths := []string{relPath}
 	var addPaths []string
 
-	summaryFull := filepath.Join(e.repoDir, "src", "SUMMARY.md")
-	if rawSummary, sumErr := os.ReadFile(summaryFull); sumErr == nil {
+	if rawSummary, sumErr := e.readSrcFileSafe("SUMMARY.md"); sumErr == nil {
 		updatedSummary := removeSummaryEntry(string(rawSummary), slug)
 		if updatedSummary != string(rawSummary) {
-			if err := os.WriteFile(summaryFull, []byte(updatedSummary), 0o644); err != nil {
+			if err := e.writeSrcFileSafe("SUMMARY.md", []byte(updatedSummary)); err != nil {
 				e.resetWorktreeLocked()
 				return nil, err
 			}

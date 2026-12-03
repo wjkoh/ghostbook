@@ -182,13 +182,27 @@ func LoadAuthorsFile(path string) ([]AuthorConfig, error) {
 	return authors, nil
 }
 
+func buildSQLiteDSN(cleanPath string) string {
+	const pragmas = "_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(ON)"
+	if cleanPath == ":memory:" {
+		return "file::memory:?mode=memory&cache=shared&" + pragmas
+	}
+	if strings.HasPrefix(cleanPath, "file:") {
+		if strings.Contains(cleanPath, "?") {
+			return cleanPath + "&" + pragmas
+		}
+		return cleanPath + "?" + pragmas
+	}
+	escapedPath := (&url.URL{Path: cleanPath}).EscapedPath()
+	return fmt.Sprintf("file:%s?%s", escapedPath, pragmas)
+}
+
 func Open(dbPath string) (*Store, error) {
 	cleanPath := strings.TrimSpace(dbPath)
 	if cleanPath == "" {
 		return nil, fmt.Errorf("open sqlite: empty dbPath")
 	}
-	escapedPath := (&url.URL{Path: cleanPath}).EscapedPath()
-	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=busy_timeout(10000)&_pragma=foreign_keys(ON)", escapedPath)
+	dsn := buildSQLiteDSN(cleanPath)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
@@ -391,9 +405,14 @@ func (s *Store) upsertAuthorTxLocked(ctx context.Context, tx *sql.Tx, a AuthorCo
 		addAlias(alias)
 	}
 
+	activeHashes := make([]any, 0, len(seenAliases)+1)
+	activeHashes = append(activeHashes, a.ID)
+	placeholders := make([]string, 0, len(seenAliases))
 	for alias := range seenAliases {
 		fullCred := alias + ":" + strings.ToLower(secretKey)
 		h := HashToken(fullCred)
+		activeHashes = append(activeHashes, h)
+		placeholders = append(placeholders, "?")
 		redactedLabel := alias + ":redacted"
 		_, err := tx.ExecContext(ctx, `
 			INSERT INTO auth_tokens (token_hash, raw_identifier, author_id, client_label, revoked)
@@ -404,6 +423,13 @@ func (s *Store) upsertAuthorTxLocked(ctx context.Context, tx *sql.Tx, a AuthorCo
 		`, h, redactedLabel, a.ID, a.DisplayName+" ("+a.ID+")", authorRevoked)
 		if err != nil {
 			return nil, fmt.Errorf("seed token %s: %w", redactedLabel, err)
+		}
+	}
+	// Revoke stale aliases/old emails removed from AuthorConfig so they stop authenticating immediately.
+	if len(placeholders) > 0 {
+		query := fmt.Sprintf(`UPDATE auth_tokens SET revoked = 1 WHERE author_id = ? AND revoked = 0 AND token_hash NOT IN (%s)`, strings.Join(placeholders, ","))
+		if _, err := tx.ExecContext(ctx, query, activeHashes...); err != nil {
+			return nil, fmt.Errorf("revoke stale tokens for %s: %w", a.ID, err)
 		}
 	}
 
@@ -434,16 +460,21 @@ func (s *Store) queryAuthorByIDLocked(ctx context.Context, authorID string) (*Au
 	return &author, nil
 }
 
-func (s *Store) isAuthorCredentialRevokedLocked(ctx context.Context, author *Author) bool {
+func (s *Store) isAuthorCredentialRevokedLocked(ctx context.Context, author *Author) (bool, error) {
 	if author == nil || strings.TrimSpace(author.SecretKey) == "" || author.Revoked {
-		return true
+		return true, nil
 	}
 	primaryHash := HashToken(strings.ToLower(author.GitEmail) + ":" + strings.ToLower(author.SecretKey))
 	var revoked int
-	if err := s.db.QueryRowContext(ctx, `SELECT revoked FROM auth_tokens WHERE token_hash = ?`, primaryHash).Scan(&revoked); err == nil && revoked != 0 {
-		return true
+	err := s.db.QueryRowContext(ctx, `SELECT revoked FROM auth_tokens WHERE token_hash = ?`, primaryHash).Scan(&revoked)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		// Fail closed on any DB/context error rather than treating an unreadable revocation row as valid.
+		return true, err
 	}
-	return false
+	return revoked != 0, nil
 }
 
 func (s *Store) Authenticate(ctx context.Context, rawTokenOrEmail string) (*Author, error) {
@@ -460,15 +491,21 @@ func (s *Store) Authenticate(ctx context.Context, rawTokenOrEmail string) (*Auth
 	var revoked int
 	var author *Author
 
-	if err := s.db.QueryRowContext(ctx, `SELECT author_id, revoked FROM auth_tokens WHERE token_hash = ?`, h).Scan(&tokenAuthorID, &revoked); err == nil {
+	err := s.db.QueryRowContext(ctx, `SELECT author_id, revoked FROM auth_tokens WHERE token_hash = ?`, h).Scan(&tokenAuthorID, &revoked)
+	if err == nil {
 		if revoked != 0 {
 			return nil, ErrTokenRevoked
 		}
 		a, qErr := s.queryAuthorByIDLocked(ctx, tokenAuthorID)
 		if qErr != nil {
-			return nil, ErrUnauthorized
+			if errors.Is(qErr, sql.ErrNoRows) {
+				return nil, ErrUnauthorized
+			}
+			return nil, qErr
 		}
 		author = a
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
 	} else {
 		var resolved Author
 		var revokedInt int
@@ -477,7 +514,13 @@ func (s *Store) Authenticate(ctx context.Context, rawTokenOrEmail string) (*Auth
 			FROM authors
 			WHERE LOWER(git_email) = ? OR LOWER(id) = ?
 		`, emailPart, emailPart).Scan(&resolved.ID, &resolved.DisplayName, &resolved.GitEmail, &resolved.RoleBadge, &resolved.SecretKey, &revokedInt, &resolved.InviteSentAt, &resolved.InviteMessageID)
-		if qErr != nil || resolved.SecretKey == "" {
+		if qErr != nil {
+			if errors.Is(qErr, sql.ErrNoRows) {
+				return nil, ErrUnauthorized
+			}
+			return nil, qErr
+		}
+		if resolved.SecretKey == "" {
 			return nil, ErrUnauthorized
 		}
 		resolved.Revoked = revokedInt != 0
@@ -493,7 +536,11 @@ func (s *Store) Authenticate(ctx context.Context, rawTokenOrEmail string) (*Auth
 	if subtle.ConstantTimeCompare(secretSum[:], expectedSum[:]) != 1 {
 		return nil, ErrUnauthorized
 	}
-	if s.isAuthorCredentialRevokedLocked(ctx, author) {
+	isRevoked, revErr := s.isAuthorCredentialRevokedLocked(ctx, author)
+	if revErr != nil {
+		return nil, revErr
+	}
+	if isRevoked {
 		return nil, ErrTokenRevoked
 	}
 
@@ -708,27 +755,35 @@ func (s *Store) RotateAuthorSecretKey(ctx context.Context, authorIDOrEmail strin
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	// Collect existing aliases from auth_tokens before revoking
+	// Collect only currently active (non-revoked) aliases before revoking so removed aliases are never resurrected.
 	aliasSet := map[string]bool{
 		strings.ToLower(strings.TrimSpace(gitEmail)): true,
 		strings.ToLower(strings.TrimSpace(authorID)): true,
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT raw_identifier FROM auth_tokens WHERE author_id = ?`, authorID)
+	rows, err := tx.QueryContext(ctx, `SELECT raw_identifier FROM auth_tokens WHERE author_id = ? AND revoked = 0`, authorID)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var rawID string
-		if scanErr := rows.Scan(&rawID); scanErr == nil {
-			if idx := strings.IndexByte(rawID, ':'); idx > 0 {
-				alias := strings.ToLower(strings.TrimSpace(rawID[:idx]))
-				if alias != "" {
-					aliasSet[alias] = true
-				}
+		if scanErr := rows.Scan(&rawID); scanErr != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("scan active alias for %s: %w", authorID, scanErr)
+		}
+		if idx := strings.IndexByte(rawID, ':'); idx > 0 {
+			alias := strings.ToLower(strings.TrimSpace(rawID[:idx]))
+			if alias != "" {
+				aliasSet[alias] = true
 			}
 		}
 	}
-	_ = rows.Close()
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, fmt.Errorf("iterate active aliases for %s: %w", authorID, err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("close active alias rows for %s: %w", authorID, err)
+	}
 
 	if _, err := tx.ExecContext(ctx, `UPDATE auth_tokens SET revoked = 1 WHERE author_id = ?`, authorID); err != nil {
 		return nil, err
@@ -793,8 +848,13 @@ func (s *Store) BackupToFile(ctx context.Context, destPath string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	_, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, destPath)
-	return err
+	if _, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, destPath); err != nil {
+		return err
+	}
+	if err := os.Chmod(destPath, 0o600); err != nil {
+		return fmt.Errorf("chmod backup %s: %w", destPath, err)
+	}
+	return nil
 }
 
 func (s *Store) DeleteChapterFTS(ctx context.Context, slug string) error {

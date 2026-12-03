@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/mail"
 	"strings"
-	"testing"
 	"time"
 )
 
@@ -122,13 +121,11 @@ func (s *Store) SendPendingAuthorInvites(ctx context.Context, baseURL, resendAPI
 		return 0, fmt.Errorf("mail_from is required to send author invites")
 	}
 	endpoint := strings.TrimRight(strings.TrimSpace(resendEndpoint), "/")
-	if endpoint == "" || endpoint == strings.TrimRight(DefaultResendEndpoint, "/") {
-		if testing.Testing() {
-			return 0, fmt.Errorf("refusing to call production Resend API during go test without mock endpoint")
-		}
-		if endpoint == "" {
-			endpoint = DefaultResendEndpoint
-		}
+	if isBlockedTestResendEndpoint(endpoint) {
+		return 0, fmt.Errorf("refusing to call non-loopback Resend API during go test without mock endpoint")
+	}
+	if endpoint == "" {
+		endpoint = DefaultResendEndpoint
 	}
 
 	pending, err := s.ListAuthorsPendingInvite(ctx)
@@ -139,11 +136,15 @@ func (s *Store) SendPendingAuthorInvites(ctx context.Context, baseURL, resendAPI
 		return 0, nil
 	}
 
-	httpClient := &http.Client{Timeout: 15 * time.Second}
+	httpClient := &http.Client{Timeout: 15 * time.Second, CheckRedirect: rejectHTTPRedirects}
 	sentCount := 0
 	var errs []error
 
 	for _, author := range pending {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			errs = append(errs, ctxErr)
+			break
+		}
 		msg := BuildAuthorInviteEmail(baseURL, author, cfg)
 		payload, err := json.Marshal(msg)
 		if err != nil {

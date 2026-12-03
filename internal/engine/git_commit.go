@@ -151,8 +151,16 @@ All 13 authoring and audit operations are mirrored 1-for-1 across Streamable HTT
 }
 
 func initOrOpenGitRepo(repoDir, explicitRemoteURL string, initialCommitTimeOpt ...time.Time) (*git.Repository, error) {
-	if repo, err := git.PlainOpen(repoDir); err == nil {
+	repo, openErr := git.PlainOpen(repoDir)
+	if openErr == nil {
 		return repo, nil
+	}
+	if !errors.Is(openErr, git.ErrRepositoryNotExists) {
+		return nil, fmt.Errorf("open existing git repository %s: %w", repoDir, openErr)
+	}
+	// Refuse to overwrite or initialize over a pre-existing non-empty non-git directory.
+	if entries, readErr := os.ReadDir(repoDir); readErr == nil && len(entries) > 0 {
+		return nil, fmt.Errorf("cannot initialize git repository in non-empty non-git directory %s", repoDir)
 	}
 
 	remoteURL := strings.TrimSpace(explicitRemoteURL)
@@ -163,10 +171,6 @@ func initOrOpenGitRepo(repoDir, explicitRemoteURL string, initialCommitTimeOpt .
 		remoteURL = strings.TrimSpace(os.Getenv("GITHUB_REMOTE_URL"))
 	}
 	if remoteURL != "" {
-		// Refuse to overwrite or wipe a pre-existing non-empty directory on clone
-		if entries, readErr := os.ReadDir(repoDir); readErr == nil && len(entries) > 0 {
-			return nil, fmt.Errorf("cannot clone git remote into non-empty non-git directory %s", repoDir)
-		}
 		if err := os.MkdirAll(filepath.Dir(repoDir), 0o755); err != nil {
 			return nil, fmt.Errorf("mkdir repo parent: %w", err)
 		}
@@ -244,10 +248,12 @@ func initOrOpenGitRepo(repoDir, explicitRemoteURL string, initialCommitTimeOpt .
 	}
 
 	if remoteURL != "" {
-		_, _ = repo.CreateRemote(&config.RemoteConfig{
+		if _, err := repo.CreateRemote(&config.RemoteConfig{
 			Name: "origin",
 			URLs: []string{remoteURL},
-		})
+		}); err != nil {
+			return nil, fmt.Errorf("create origin remote: %w", err)
+		}
 	}
 
 	return repo, nil
@@ -629,9 +635,13 @@ func isSSHRemoteURL(remoteURL string) bool {
 	return strings.HasPrefix(u, "ssh://") || strings.HasPrefix(u, "git@")
 }
 
-func isHTTPRemoteURL(remoteURL string) bool {
+func isHTTPSOrLoopbackHTTPRemoteURL(remoteURL string) bool {
 	u := strings.TrimSpace(strings.ToLower(remoteURL))
-	return strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://")
+	if strings.HasPrefix(u, "https://") {
+		return true
+	}
+	// Never transmit GITHUB_PAT in cleartext over non-loopback http:// remotes.
+	return strings.HasPrefix(u, "http://127.0.0.1") || strings.HasPrefix(u, "http://localhost") || strings.HasPrefix(u, "http://[::1]")
 }
 
 func resolveGitAuth(remoteURL string) (transport.AuthMethod, error) {
@@ -648,9 +658,22 @@ func resolveGitAuth(remoteURL string) (transport.AuthMethod, error) {
 			pk.HostKeyCallback = cb
 			return pk, nil
 		}
+		// Enforce pinned GITHUB_KNOWN_HOSTS_PATH even when using SSH agent auth (no key file).
+		if strings.TrimSpace(os.Getenv("GITHUB_KNOWN_HOSTS_PATH")) != "" {
+			cb, err := resolveSSHHostKeyCallback()
+			if err != nil {
+				return nil, err
+			}
+			agentAuth, err := gitssh.NewSSHAgentAuth("git")
+			if err != nil {
+				return nil, fmt.Errorf("init ssh agent auth with pinned known_hosts: %w", err)
+			}
+			agentAuth.HostKeyCallback = cb
+			return agentAuth, nil
+		}
 		return nil, nil
 	}
-	if isHTTPRemoteURL(remoteURL) {
+	if isHTTPSOrLoopbackHTTPRemoteURL(remoteURL) {
 		if pat := strings.TrimSpace(os.Getenv("GITHUB_PAT")); pat != "" {
 			return &githttp.BasicAuth{
 				Username: "x-access-token",
@@ -683,17 +706,18 @@ func (e *BookEngine) originRemoteURL() (string, bool) {
 }
 
 // pullAndPushOrigin synchronizes e.repo with the configured "origin" remote using bounded
-// 15-second context timeouts derived from ctx, holding exclusive write lock only during pull
-// and downgrading to a read lock during push so readers are not blocked by slow remotes.
-func (e *BookEngine) pullAndPushOrigin(ctx context.Context) (bool, error) {
+// 15-second context timeouts derived from ctx. When pull brings in new commits, the snapshot
+// and FTS5 index are rebuilt immediately under e.mu.Lock() before unlocking for push so readers
+// never observe a stale snapshot during a slow remote push.
+func (e *BookEngine) pullAndPushOrigin(ctx context.Context) (bool, error, error) {
 	remoteURL, ok := e.originRemoteURL()
 	if ctx.Err() != nil || !ok {
-		return false, ctx.Err()
+		return false, nil, ctx.Err()
 	}
 
 	auth, authErr := resolveGitAuth(remoteURL)
 	if authErr != nil {
-		return false, fmt.Errorf("git auth: %w", authErr)
+		return false, nil, fmt.Errorf("git auth: %w", authErr)
 	}
 
 	e.mu.Lock()
@@ -701,7 +725,7 @@ func (e *BookEngine) pullAndPushOrigin(ctx context.Context) (bool, error) {
 	wt, wtErr := e.repo.Worktree()
 	if wtErr != nil {
 		e.mu.Unlock()
-		return false, fmt.Errorf("git worktree: %w", wtErr)
+		return false, nil, fmt.Errorf("git worktree: %w", wtErr)
 	}
 
 	pullCtx, cancelPull := context.WithTimeout(ctx, 15*time.Second)
@@ -712,18 +736,20 @@ func (e *BookEngine) pullAndPushOrigin(ctx context.Context) (bool, error) {
 	cancelPull()
 	if !isIgnorablePullError(pullErr) {
 		e.mu.Unlock()
-		return false, fmt.Errorf("git pull origin: %w", pullErr)
+		return false, nil, fmt.Errorf("git pull origin: %w", pullErr)
 	}
 
 	pulledNewCommits := false
+	var rebuildErr error
 	headAfter, _ := e.headCommitLocked()
 	if headBefore != nil && headAfter != nil && headBefore.Hash != headAfter.Hash {
 		pulledNewCommits = true
+		rebuildErr = e.rebuildSnapshotAndFTSLocked(context.WithoutCancel(ctx))
 	}
 	e.mu.Unlock()
 
 	if ctx.Err() != nil {
-		return pulledNewCommits, ctx.Err()
+		return pulledNewCommits, rebuildErr, ctx.Err()
 	}
 	e.mu.RLock()
 	pushCtx, cancelPush := context.WithTimeout(ctx, 15*time.Second)
@@ -734,7 +760,7 @@ func (e *BookEngine) pullAndPushOrigin(ctx context.Context) (bool, error) {
 	cancelPush()
 	e.mu.RUnlock()
 	if pushErr != nil && !errors.Is(pushErr, git.NoErrAlreadyUpToDate) {
-		return pulledNewCommits, fmt.Errorf("git push origin: %w", pushErr)
+		return pulledNewCommits, rebuildErr, fmt.Errorf("git push origin: %w", pushErr)
 	}
-	return pulledNewCommits, nil
+	return pulledNewCommits, rebuildErr, nil
 }

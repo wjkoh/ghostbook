@@ -63,6 +63,15 @@ func redactRemoteURL(raw string) string {
 	if u, err := url.Parse(trimmed); err == nil && u.Scheme != "" {
 		return u.Redacted()
 	}
+	// Fail closed on malformed URLs or SCP-style strings containing embedded credentials.
+	if atIdx := strings.LastIndexByte(trimmed, '@'); atIdx >= 0 {
+		if schemeIdx := strings.Index(trimmed, "://"); schemeIdx >= 0 && schemeIdx+3 <= atIdx {
+			return trimmed[:schemeIdx+3] + "xxxxx@" + trimmed[atIdx+1:]
+		}
+		if colonIdx := strings.IndexByte(trimmed[:atIdx], ':'); colonIdx >= 0 {
+			return trimmed[:colonIdx+1] + "xxxxx@" + trimmed[atIdx+1:]
+		}
+	}
 	return trimmed
 }
 
@@ -129,6 +138,9 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			return nil
 		}
 		return fmt.Errorf("parse flags: %w", err)
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("unexpected argument %q (available subcommands: demo, authors, version)", fs.Arg(0))
 	}
 
 	effectivePprofAddr := firstNonEmpty(*pprofAddr, os.Getenv("GHOSTBOOK_PPROF_ADDR"))
@@ -294,6 +306,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		}
 		pprofSrv = &http.Server{
 			Handler:           server.NewPprofHandler(),
+			BaseContext:       func(net.Listener) context.Context { return runCtx },
 			ReadHeaderTimeout: 10 * time.Second,
 			IdleTimeout:       60 * time.Second,
 		}
@@ -322,6 +335,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	})
 	httpSrv := &http.Server{
 		Handler:           handler,
+		BaseContext:       func(net.Listener) context.Context { return runCtx },
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		MaxHeaderBytes:    1 << 20,
@@ -338,13 +352,17 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			shutWG.Add(1)
 			go func() {
 				defer shutWG.Done()
-				_ = pprofSrv.Shutdown(shutCtx)
+				if err := pprofSrv.Shutdown(shutCtx); err != nil {
+					_ = pprofSrv.Close()
+				}
 			}()
 		}
 		shutWG.Add(1)
 		go func() {
 			defer shutWG.Done()
-			_ = httpSrv.Shutdown(shutCtx)
+			if err := httpSrv.Shutdown(shutCtx); err != nil {
+				_ = httpSrv.Close()
+			}
 		}()
 		shutWG.Wait()
 	}()
@@ -385,6 +403,9 @@ func runAuthorsCommand(ctx context.Context, args []string, out io.Writer) error 
 				return nil
 			}
 			return fmt.Errorf("parse flags: %w", err)
+		}
+		if fs.NArg() > 0 {
+			return fmt.Errorf("unexpected argument %q for authors list", fs.Arg(0))
 		}
 		dbPath := filepath.Join(*dataDir, "book_studio.db")
 		if _, err := os.Stat(dbPath); errors.Is(err, os.ErrNotExist) {
@@ -428,6 +449,9 @@ func runAuthorsCommand(ctx context.Context, args []string, out io.Writer) error 
 			}
 			return fmt.Errorf("parse flags: %w", err)
 		}
+		if fs.NArg() > 0 {
+			return fmt.Errorf("unexpected argument %q for authors add", fs.Arg(0))
+		}
 		if strings.TrimSpace(*id) == "" || strings.TrimSpace(*name) == "" || strings.TrimSpace(*email) == "" {
 			return fmt.Errorf("--id, --name, and --email are required")
 		}
@@ -468,10 +492,16 @@ func runAuthorsCommand(ctx context.Context, args []string, out io.Writer) error 
 			}
 			return fmt.Errorf("parse flags: %w", err)
 		}
+		if fs.NArg() > 0 {
+			return fmt.Errorf("unexpected argument %q for authors revoke", fs.Arg(0))
+		}
 		if strings.TrimSpace(*id) == "" {
 			return fmt.Errorf("--id is required")
 		}
 		dbPath := filepath.Join(*dataDir, "book_studio.db")
+		if _, err := os.Stat(dbPath); errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("database not found at %s (check --data-dir)", dbPath)
+		}
 		st, err := store.Open(dbPath)
 		if err != nil {
 			return fmt.Errorf("open sqlite store: %w", err)
@@ -495,10 +525,16 @@ func runAuthorsCommand(ctx context.Context, args []string, out io.Writer) error 
 			}
 			return fmt.Errorf("parse flags: %w", err)
 		}
+		if fs.NArg() > 0 {
+			return fmt.Errorf("unexpected argument %q for authors rotate-key", fs.Arg(0))
+		}
 		if strings.TrimSpace(*id) == "" {
 			return fmt.Errorf("--id is required")
 		}
 		dbPath := filepath.Join(*dataDir, "book_studio.db")
+		if _, err := os.Stat(dbPath); errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("database not found at %s (check --data-dir)", dbPath)
+		}
 		st, err := store.Open(dbPath)
 		if err != nil {
 			return fmt.Errorf("open sqlite store: %w", err)
@@ -532,6 +568,9 @@ func runDemoCommand(ctx context.Context, args []string, out io.Writer) error {
 			return nil
 		}
 		return fmt.Errorf("parse flags: %w", err)
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("unexpected argument %q for demo", fs.Arg(0))
 	}
 
 	effectiveDataDir := strings.TrimSpace(*dataDir)
@@ -598,22 +637,25 @@ func runDemoCommand(ctx context.Context, args []string, out io.Writer) error {
 		return fmt.Errorf("seed demo book: %w", err)
 	}
 
-	handler := server.NewHTTPHandler(eng, server.HTTPHandlerOptions{})
+	runCtx, cancelRun := context.WithCancel(ctx)
+	handler := server.NewHTTPHandler(eng, server.HTTPHandlerOptions{Version: version})
 	httpSrv := &http.Server{
 		Handler:           handler,
+		BaseContext:       func(net.Listener) context.Context { return runCtx },
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}
 
-	runCtx, cancelRun := context.WithCancel(ctx)
 	shutdownDone := make(chan struct{})
 	go func() {
 		defer close(shutdownDone)
 		<-runCtx.Done()
 		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_ = httpSrv.Shutdown(shutCtx)
+		if err := httpSrv.Shutdown(shutCtx); err != nil {
+			_ = httpSrv.Close()
+		}
 	}()
 
 	storageMode := effectiveDataDir

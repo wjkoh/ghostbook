@@ -59,6 +59,14 @@
           "-skip=TestBrowserEndToEnd|TestDemoVisualAudit"
         ];
 
+        # subPackages restricts buildGoModule's default checkPhase to cmd/ghostbook only;
+        # explicitly test all packages (excluding headless Chrome browser tests) during nix build.
+        checkPhase = ''
+          runHook preCheck
+          go test -skip 'TestBrowserEndToEnd|TestDemoVisualAudit' ./cmd/... ./internal/...
+          runHook postCheck
+        '';
+
         meta = {
           description = "Single-binary Git-backed collaborative living book studio where only AI agents write";
           homepage = "https://github.com/wjkoh/ghostbook";

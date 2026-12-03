@@ -24,7 +24,7 @@ var ErrSchemaTooNew = errors.New("database schema version is newer than this gho
 type schemaMigration struct {
 	Version     int
 	Description string
-	Apply       func(tx *sql.Tx) error
+	Apply       func(db *sql.DB) error
 }
 
 var schemaMigrations = []schemaMigration{
@@ -70,10 +70,6 @@ func isMemoryDBPath(dbPath string) bool {
 	return lower == ":memory:" || strings.Contains(lower, "mode=memory")
 }
 
-func escapeSQLiteStringLiteral(s string) string {
-	return strings.ReplaceAll(s, "'", "''")
-}
-
 // createPreMigrationBackup writes a consistent online SQLite snapshot via VACUUM INTO
 // before mutating an existing database to a newer schema version.
 func createPreMigrationBackup(db *sql.DB, dbPath string, fromVersion, toVersion int) (string, error) {
@@ -83,13 +79,14 @@ func createPreMigrationBackup(db *sql.DB, dbPath string, fromVersion, toVersion 
 	basePath := fmt.Sprintf("%s.pre-v%d.bak", dbPath, toVersion)
 	backupPath := basePath
 	if _, err := os.Stat(backupPath); err == nil {
-		backupPath = fmt.Sprintf("%s.pre-v%d.%s.bak", dbPath, toVersion, time.Now().UTC().Format("20060102T150405Z"))
+		backupPath = fmt.Sprintf("%s.pre-v%d.%s.bak", dbPath, toVersion, time.Now().UTC().Format("20060102T150405.000000000Z"))
 	}
-	stmt := fmt.Sprintf("VACUUM INTO '%s'", escapeSQLiteStringLiteral(backupPath))
-	if _, err := db.Exec(stmt); err != nil {
+	if _, err := db.Exec(`VACUUM INTO ?`, backupPath); err != nil {
 		return "", fmt.Errorf("create pre-migration SQLite backup at %s: %w", backupPath, err)
 	}
-	_ = os.Chmod(backupPath, 0o600)
+	if err := os.Chmod(backupPath, 0o600); err != nil {
+		return "", fmt.Errorf("chmod pre-migration SQLite backup at %s: %w", backupPath, err)
+	}
 	slog.Info("sqlite_pre_migration_backup_created",
 		"backup_path", backupPath,
 		"from_schema_version", fromVersion,
@@ -98,8 +95,8 @@ func createPreMigrationBackup(db *sql.DB, dbPath string, fromVersion, toVersion 
 	return backupPath, nil
 }
 
-func applyMigrationV1(tx *sql.Tx) error {
-	if _, err := tx.Exec(schemaSQL); err != nil {
+func applyMigrationV1(db *sql.DB) error {
+	if _, err := db.Exec(schemaSQL); err != nil {
 		return fmt.Errorf("exec schema.sql: %w", err)
 	}
 
@@ -110,17 +107,17 @@ func applyMigrationV1(tx *sql.Tx) error {
 		`ALTER TABLE authors ADD COLUMN invite_sent_at TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE authors ADD COLUMN invite_message_id TEXT NOT NULL DEFAULT ''`,
 	} {
-		if _, err := tx.Exec(stmt); err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate column name") {
+		if _, err := db.Exec(stmt); err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate column name") {
 			return fmt.Errorf("migrate schema (%s): %w", stmt, err)
 		}
 	}
 
 	// Revoke any legacy secretless bare-email or bare-ID tokens from earlier schema versions.
-	if _, err := tx.Exec(`UPDATE auth_tokens SET revoked = 1 WHERE instr(raw_identifier, ':') = 0`); err != nil {
+	if _, err := db.Exec(`UPDATE auth_tokens SET revoked = 1 WHERE instr(raw_identifier, ':') = 0`); err != nil {
 		return fmt.Errorf("revoke legacy secretless tokens: %w", err)
 	}
 	// Scrub any legacy plaintext :<secret_key> values previously stored in auth_tokens.raw_identifier.
-	if _, err := tx.Exec(`
+	if _, err := db.Exec(`
 		UPDATE auth_tokens
 		SET raw_identifier = substr(raw_identifier, 1, instr(raw_identifier, ':') - 1) || ':redacted'
 		WHERE instr(raw_identifier, ':') > 0 AND raw_identifier NOT LIKE '%:redacted'
@@ -160,19 +157,35 @@ func (s *Store) initSchema(dbPath string) error {
 		if m.Version <= curVer {
 			continue
 		}
-		tx, err := s.db.Begin()
-		if err != nil {
-			return fmt.Errorf("begin migration v%d: %w", m.Version, err)
+		// Acquire an IMMEDIATE write transaction and re-verify user_version to prevent cross-process races.
+		if _, err := s.db.Exec(`BEGIN IMMEDIATE`); err != nil {
+			return fmt.Errorf("begin immediate migration v%d: %w", m.Version, err)
 		}
-		if err := m.Apply(tx); err != nil {
-			_ = tx.Rollback()
+		var liveVer int
+		if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&liveVer); err != nil {
+			_, _ = s.db.Exec(`ROLLBACK`)
+			return fmt.Errorf("re-read PRAGMA user_version before v%d: %w", m.Version, err)
+		}
+		if liveVer > CurrentSchemaVersion {
+			_, _ = s.db.Exec(`ROLLBACK`)
+			return fmt.Errorf("%w: database is at v%d, binary supports up to v%d (upgrade ghostbook or restore a pre-migration backup before downgrading)",
+				ErrSchemaTooNew, liveVer, CurrentSchemaVersion)
+		}
+		if liveVer >= m.Version {
+			_, _ = s.db.Exec(`COMMIT`)
+			curVer = liveVer
+			continue
+		}
+		if err := m.Apply(s.db); err != nil {
+			_, _ = s.db.Exec(`ROLLBACK`)
 			return fmt.Errorf("apply migration v%d (%s): %w", m.Version, m.Description, err)
 		}
-		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", m.Version)); err != nil {
-			_ = tx.Rollback()
+		if _, err := s.db.Exec(fmt.Sprintf("PRAGMA user_version = %d", m.Version)); err != nil {
+			_, _ = s.db.Exec(`ROLLBACK`)
 			return fmt.Errorf("stamp PRAGMA user_version = %d: %w", m.Version, err)
 		}
-		if err := tx.Commit(); err != nil {
+		if _, err := s.db.Exec(`COMMIT`); err != nil {
+			_, _ = s.db.Exec(`ROLLBACK`)
 			return fmt.Errorf("commit migration v%d: %w", m.Version, err)
 		}
 		curVer = m.Version
