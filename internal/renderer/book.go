@@ -2,10 +2,12 @@ package renderer
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"html"
 	"html/template"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/alecthomas/chroma/v2"
@@ -259,6 +261,7 @@ var (
 	KindMathBlock    = ast.NewNodeKind("MathBlock")
 	KindMathInline   = ast.NewNodeKind("MathInline")
 	KindMermaidBlock = ast.NewNodeKind("MermaidBlock")
+	KindSVGBlock     = ast.NewNodeKind("SVGBlock")
 	KindAlertCallout = ast.NewNodeKind("AlertCallout")
 
 	githubAlertMarkerRe = regexp.MustCompile(`(?i)^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*$`)
@@ -310,6 +313,17 @@ type mermaidBlockNode struct {
 func (n *mermaidBlockNode) Kind() ast.NodeKind { return KindMermaidBlock }
 func (n *mermaidBlockNode) Dump(source []byte, level int) {
 	ast.DumpHelper(n, source, level, map[string]string{"Source": n.Source}, nil)
+}
+
+type svgBlockNode struct {
+	ast.BaseBlock
+	Index  int
+	Source string
+}
+
+func (n *svgBlockNode) Kind() ast.NodeKind { return KindSVGBlock }
+func (n *svgBlockNode) Dump(source []byte, level int) {
+	ast.DumpHelper(n, source, level, map[string]string{"Index": strconv.Itoa(n.Index), "Source": n.Source}, nil)
 }
 
 type mathBlockParser struct{}
@@ -489,6 +503,61 @@ func (t *mermaidASTTransformer) Transform(doc *ast.Document, reader text.Reader,
 		mNode := &mermaidBlockNode{Source: buf.String()}
 		if parent := cb.Parent(); parent != nil {
 			parent.ReplaceChild(parent, cb, mNode)
+		}
+	}
+}
+
+func isRenderableSVGFenceInfo(info string) bool {
+	fields := strings.Fields(strings.TrimSpace(info))
+	if len(fields) == 0 || !strings.EqualFold(fields[0], "svg") {
+		return false
+	}
+	for _, tok := range fields[1:] {
+		switch strings.ToLower(tok) {
+		case "raw", "code", "source":
+			return false
+		}
+	}
+	return true
+}
+
+type svgASTTransformer struct{}
+
+func (t *svgASTTransformer) Transform(doc *ast.Document, reader text.Reader, pc parser.Context) {
+	source := reader.Source()
+	var toReplace []*ast.FencedCodeBlock
+
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		if cb, ok := n.(*ast.FencedCodeBlock); ok {
+			info := ""
+			if cb.Info != nil {
+				info = string(cb.Info.Segment.Value(source))
+			} else {
+				info = string(cb.Language(source))
+			}
+			if isRenderableSVGFenceInfo(info) {
+				toReplace = append(toReplace, cb)
+			}
+		}
+		return ast.WalkContinue, nil
+	})
+
+	for idx, cb := range toReplace {
+		var buf bytes.Buffer
+		lines := cb.Lines()
+		for i := 0; i < lines.Len(); i++ {
+			seg := lines.At(i)
+			buf.Write(seg.Value(source))
+		}
+		sNode := &svgBlockNode{
+			Index:  idx + 1,
+			Source: buf.String(),
+		}
+		if parent := cb.Parent(); parent != nil {
+			parent.ReplaceChild(parent, cb, sNode)
 		}
 	}
 }
@@ -685,6 +754,7 @@ func (r *ghostbookASTHTMLRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRe
 	reg.Register(KindMathBlock, r.renderMathBlock)
 	reg.Register(KindMathInline, r.renderMathInline)
 	reg.Register(KindMermaidBlock, r.renderMermaidBlock)
+	reg.Register(KindSVGBlock, r.renderSVGBlock)
 	reg.Register(KindAlertCallout, r.renderAlertCallout)
 	reg.Register(extast.KindTable, r.renderTableWrapper)
 	reg.Register(ast.KindFencedCodeBlock, r.renderFencedCodeBlock)
@@ -817,6 +887,23 @@ func (r *ghostbookASTHTMLRenderer) renderMermaidBlock(w util.BufWriter, source [
 	return ast.WalkContinue, nil
 }
 
+func (r *ghostbookASTHTMLRenderer) renderSVGBlock(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+	if !entering {
+		return ast.WalkContinue, nil
+	}
+	n := node.(*svgBlockNode)
+	fig, err := SanitizeSVG(n.Source)
+	if err != nil {
+		_, _ = w.WriteString(`<div class="callout callout-caution svg-figure-error" role="note"><p class="callout-title">Invalid SVG Figure</p><p>` + html.EscapeString(err.Error()) + `</p></div>` + "\n")
+		return ast.WalkContinue, nil
+	}
+	encoded := base64.StdEncoding.EncodeToString([]byte(fig.SanitizedSVG))
+	altAttr := html.EscapeString(fig.AltText)
+	idxAttr := strconv.Itoa(n.Index)
+	_, _ = w.WriteString(`<figure class="svg-figure" data-svg-index="` + idxAttr + `"><img class="svg-figure-img" src="data:image/svg+xml;base64,` + encoded + `" alt="` + altAttr + `" decoding="async"></figure>` + "\n")
+	return ast.WalkContinue, nil
+}
+
 type ghostbookASTExtension struct{}
 
 func (e *ghostbookASTExtension) Extend(m goldmark.Markdown) {
@@ -829,6 +916,7 @@ func (e *ghostbookASTExtension) Extend(m goldmark.Markdown) {
 		),
 		parser.WithASTTransformers(
 			util.Prioritized(&mermaidASTTransformer{}, 50),
+			util.Prioritized(&svgASTTransformer{}, 55),
 			util.Prioritized(&githubAlertASTTransformer{}, 60),
 			util.Prioritized(&editorialCalloutBlockquoteTransformer{}, 70),
 		),
@@ -889,6 +977,25 @@ func ExtractMermaidDiagrams(md string) []string {
 		return ast.WalkContinue, nil
 	})
 	return diagrams
+}
+
+// ExtractSVGFigures extracts all renderable fenced ```svg blocks from a chapter's Markdown
+// in document order. Raw source strings are returned so callers can sanitize or lint them.
+func ExtractSVGFigures(md string) []string {
+	source := []byte(md)
+	reader := text.NewReader(source)
+	doc := mdEngine.Parser().Parse(reader)
+	var figures []string
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		if s, ok := n.(*svgBlockNode); ok {
+			figures = append(figures, strings.TrimSpace(s.Source))
+		}
+		return ast.WalkContinue, nil
+	})
+	return figures
 }
 
 func RenderMarkdownToHTML(md string) (template.HTML, string, []string, int32, error) {

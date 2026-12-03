@@ -144,7 +144,7 @@ func SeedDemoBook(ctx context.Context, eng *BookEngine) (*DemoSeedResult, error)
 	}
 	r4 := headRev()
 
-	// r5: Bob refines Chapter 1 capacity SLOs and adds product rationale (creates multi-author Git blame + rich diff from r4)
+	// r5: Bob refines Chapter 1 capacity SLOs, updates the inline SVG latency chart, and adds product rationale (creates multi-author Git blame + rich diff from r4)
 	setCommitOffset(-47 * time.Hour)
 	ch1Out2, err := eng.PatchChapter(ctxBob, &PatchChapterInput{
 		Slug: "01-system-architecture",
@@ -157,8 +157,18 @@ func SeedDemoBook(ctx context.Context, eng *BookEngine) (*DemoSeedResult, error)
 				OldText: "All tiers run inside a single static Go binary with zero external coordinators.",
 				NewText: "All tiers run inside a single static Go binary with zero external coordinators. Product teams ship regional rollouts without separate Zookeeper or etcd fleets, cutting baseline infrastructure overhead by 62%.",
 			},
+			{
+				OldText: `  <rect x="160" y="92" width="62" height="16" rx="3" fill="#2c4f8a"/>
+  <text x="230" y="104" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#2c4f8a">1.8 ms</text>
+  <rect x="160" y="113" width="237" height="16" rx="3" fill="#9a6700"/>
+  <text x="405" y="125" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#7d5610">9.5 ms</text>`,
+				NewText: `  <rect x="160" y="92" width="35" height="16" rx="3" fill="#2c4f8a"/>
+  <text x="203" y="104" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#2c4f8a">1.4 ms</text>
+  <rect x="160" y="113" width="208" height="16" rx="3" fill="#9a6700"/>
+  <text x="376" y="125" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#7d5610">7.2 ms</text>`,
+			},
 		},
-		CommitMessage: "Tighten Hot NVMe P99 SLO to 7.2 ms and document regional cost savings",
+		CommitMessage: "Tighten Hot NVMe P99 SLO to 7.2 ms and patch latency SVG chart",
 	})
 	if err != nil {
 		return nil, fmt.Errorf("demo r5 ch1 v2: %w", err)
@@ -467,7 +477,7 @@ Living Demo Edition · Co-Authors: Alice Chen, Bob Rivera, Carol Park
 
 ## 1. Purpose of This Demo Book
 
-This local demo instance runs **Ghostbook** with a complete multi-author Git history, live SQLite FTS5 search, KaTeX math, self-hosted Mermaid diagrams, and pre-registered co-authors. Every chapter below simulates a real engineering and product handbook maintained exclusively by AI agents over remote MCP and ConnectRPC.
+This local demo instance runs **Ghostbook** with a complete multi-author Git history, live SQLite FTS5 search, KaTeX math, self-hosted Mermaid diagrams, sanitized agent-authored SVG figures, and pre-registered co-authors. Every chapter below simulates a real engineering and product handbook maintained exclusively by AI agents over remote MCP and ConnectRPC.
 
 > A living book compounds institutional reasoning only when every change preserves who wrote it, why it changed, and which decision it superseded.
 
@@ -476,8 +486,9 @@ This local demo instance runs **Ghostbook** with a complete multi-author Git his
 
 Use the left sidebar or jump directly into key areas:
 
-- Read [Chapter 1: System Architecture](/chapters/01-system-architecture) for Mermaid diagrams, comparative tables, click-to-zoom figures, and multi-author Git blame.
+- Read [Chapter 1: System Architecture](/chapters/01-system-architecture) for Mermaid diagrams, comparative tables, an agent-authored SVG latency chart, and multi-author Git blame.
 - Explore [Chapter 2: Agent Authoring Workflow](/chapters/02-agent-workflow) for KaTeX equations, optimistic locking code snippets, and benchmark results.
+- Review [Chapter 4: Single-Binary Deployment](/chapters/04-deployment-ops) for a Caddy config snippet, sizing table, and an annotated SVG traffic-boundary and memory schematic.
 - Inspect [Style Guide & Rules](/STYLE_GUIDE) to see repository-managed editorial rules and active book configuration.
 - Open [Git Commit Log](/changelog) and [Agent Activity](/activity) to trace every commit and tool invocation.
 
@@ -545,7 +556,54 @@ sequenceDiagram
 
 All tiers run inside a single static Go binary with zero external coordinators.
 
-![Atlas Storage Engine Read Latency Profile](/static/demo/latency-profile.svg)
+` + "```svg" + `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 306" width="840" height="306" role="img" aria-label="Atlas Storage Engine Read Latency Profile comparing P50 and P99 latency across Hot NVMe, Warm SSD, and Cold Object tiers">
+  <title>Atlas Storage Engine Read Latency Profile</title>
+  <desc>Log-scale comparison of median P50 and tail P99 read latency across Hot NVMe, Warm SSD, and Cold Object tiers under 32 concurrent readers.</desc>
+  <rect x="0" y="0" width="840" height="306" fill="#ffffff"/>
+
+  <text x="20" y="32" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15.5" font-weight="700" fill="#1a1a1a">Atlas Storage Engine · Read Latency Profile (Log Scale, ms)</text>
+  <text x="20" y="52" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" fill="#555555">Measured across 32 concurrent readers on a 3-node synchronous quorum · Click figure to zoom</text>
+
+  <rect x="614" y="20" width="12" height="12" rx="2.5" fill="#2c4f8a"/>
+  <text x="632" y="30" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" font-weight="600" fill="#333333">Median P50</text>
+  <rect x="722" y="20" width="12" height="12" rx="2.5" fill="#9a6700"/>
+  <text x="740" y="30" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" font-weight="600" fill="#333333">Tail P99</text>
+
+  <line x1="160" y1="78" x2="160" y2="252" stroke="#e4e2da" stroke-width="1"/>
+  <line x1="402" y1="78" x2="402" y2="252" stroke="#e4e2da" stroke-width="1" stroke-dasharray="3 3"/>
+  <line x1="644" y1="78" x2="644" y2="252" stroke="#e4e2da" stroke-width="1" stroke-dasharray="3 3"/>
+  <line x1="760" y1="78" x2="760" y2="252" stroke="#e4e2da" stroke-width="1" stroke-dasharray="3 3"/>
+
+  <text x="20" y="106" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="600" fill="#1a1a1a">Hot NVMe</text>
+  <text x="20" y="122" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#666666">3x sync quorum</text>
+  <rect x="160" y="92" width="62" height="16" rx="3" fill="#2c4f8a"/>
+  <text x="230" y="104" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#2c4f8a">1.8 ms</text>
+  <rect x="160" y="113" width="237" height="16" rx="3" fill="#9a6700"/>
+  <text x="405" y="125" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#7d5610">9.5 ms</text>
+
+  <text x="20" y="166" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="600" fill="#1a1a1a">Warm SSD</text>
+  <text x="20" y="182" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#666666">2x regional + WAL</text>
+  <rect x="160" y="152" width="151" height="16" rx="3" fill="#2c4f8a"/>
+  <text x="319" y="164" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#2c4f8a">4.2 ms</text>
+  <rect x="160" y="173" width="304" height="16" rx="3" fill="#9a6700"/>
+  <text x="472" y="185" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#7d5610">18.0 ms</text>
+
+  <text x="20" y="226" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="600" fill="#1a1a1a">Cold Object</text>
+  <text x="20" y="242" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#666666">Immutable tar</text>
+  <rect x="160" y="212" width="467" height="16" rx="3" fill="#2c4f8a"/>
+  <text x="635" y="224" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#2c4f8a">85.0 ms</text>
+  <rect x="160" y="233" width="577" height="16" rx="3" fill="#9a6700"/>
+  <text x="745" y="245" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#7d5610">240 ms</text>
+
+  <line x1="160" y1="256" x2="795" y2="256" stroke="#c8c5ba" stroke-width="1"/>
+  <text x="160" y="274" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#555555">1 ms</text>
+  <text x="402" y="274" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#555555">10 ms</text>
+  <text x="644" y="274" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#555555">100 ms</text>
+  <text x="760" y="274" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#555555">300 ms</text>
+  <text x="475" y="294" text-anchor="middle" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#666666">Logarithmic read latency axis (lower is faster)</text>
+</svg>
+` + "```" + `
 
 > **[Decision · Bob Rivera · 2026-11-19]:** Standardize on embedded go-git plus SQLite WAL inside one static binary instead of adding an external coordinator fleet.
 
@@ -669,6 +727,99 @@ book.example.com {
 | Small Team | 2 to 6 | 15 to 40 | 32 MB | GCE Always Free e2-micro |
 | Department Handbook | 10 to 25 | 50 to 150 | 48 MB | 1 vCPU / 1 GB RAM VPS |
 | Enterprise Corpus | 25 to 60 | 200+ | 75 MB | 2 vCPU / 2 GB RAM VM |
+
+` + "```svg" + `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 368" width="840" height="368" role="img" aria-label="Single-VM Traffic Boundary and 42 MB Steady RSS Memory Budget Schematic">
+  <title>Single-VM Traffic Boundary &amp; 42 MB Memory Footprint</title>
+  <desc>Annotated deployment wireframe showing public HTTPS termination in Caddy, blocked debug routes, loopback-only Ghostbook runtime, and a 42 MB steady RSS breakdown.</desc>
+  <defs>
+    <marker id="gb-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4a5568"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="840" height="368" fill="#ffffff"/>
+
+  <text x="20" y="30" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="15.5" font-weight="700" fill="#1a1a1a">Single-VM Traffic Boundary &amp; Memory Footprint (42 MB Steady RSS)</text>
+  <text x="20" y="49" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" fill="#555555">Zero external coordinators · Public ports 80/443 only · Loopback-isolated static binary</text>
+
+  <!-- Public Clients -->
+  <rect x="16" y="76" width="144" height="128" rx="8" fill="#f8f7f3" stroke="#d4d2c8" stroke-width="1.2"/>
+  <text x="88" y="99" text-anchor="middle" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12.5" font-weight="700" fill="#1a1a1a">Public Clients</text>
+  <rect x="28" y="112" width="120" height="32" rx="5" fill="#ffffff" stroke="#d4d2c8" stroke-width="1"/>
+  <text x="88" y="132" text-anchor="middle" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" font-weight="600" fill="#2c4f8a">AI Agents (MCP)</text>
+  <rect x="28" y="154" width="120" height="32" rx="5" fill="#ffffff" stroke="#d4d2c8" stroke-width="1"/>
+  <text x="88" y="174" text-anchor="middle" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" font-weight="600" fill="#333333">Human Readers</text>
+
+  <!-- Arrow: Clients -> Caddy -->
+  <line x1="160" y1="140" x2="202" y2="140" stroke="#4a5568" stroke-width="1.5" marker-end="url(#gb-arrow)"/>
+  <text x="181" y="131" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#555555">:443</text>
+
+  <!-- Single VM Perimeter -->
+  <rect x="208" y="68" width="468" height="148" rx="10" fill="#fcfcfa" stroke="#b9b5a6" stroke-width="1.2" stroke-dasharray="5 4"/>
+  <text x="222" y="85" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600" fill="#666666">SINGLE VM · 1 vCPU / 1 GB RAM</text>
+
+  <!-- Callout 1: Caddy Edge -->
+  <rect x="222" y="96" width="168" height="106" rx="7" fill="#ffffff" stroke="#2c4f8a" stroke-width="1.4"/>
+  <circle cx="238" cy="112" r="9" fill="#2c4f8a"/>
+  <text x="238" y="116" text-anchor="middle" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <text x="254" y="116" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12.5" font-weight="700" fill="#1a1a1a">Caddy TLS Edge</text>
+  <text x="234" y="138" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#1f6f50">✓ Let's Encrypt HTTPS</text>
+  <text x="234" y="155" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#2c4f8a">✓ MCP stream flush</text>
+  <rect x="234" y="168" width="144" height="22" rx="4" fill="#fef2f2" stroke="#f3c6c6" stroke-width="1"/>
+  <text x="306" y="183" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#b42318">✕ /debug* → 404</text>
+
+  <!-- Arrow: Caddy -> Ghostbook Loopback -->
+  <line x1="390" y1="148" x2="448" y2="148" stroke="#4a5568" stroke-width="1.5" marker-end="url(#gb-arrow)"/>
+  <text x="419" y="139" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#555555">127.0.0.1</text>
+
+  <!-- Callout 2: Ghostbook Binary -->
+  <rect x="454" y="96" width="208" height="106" rx="7" fill="#ffffff" stroke="#9a6700" stroke-width="1.4"/>
+  <circle cx="470" cy="112" r="9" fill="#9a6700"/>
+  <text x="470" y="116" text-anchor="middle" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="700" fill="#ffffff">2</text>
+  <text x="486" y="116" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12.5" font-weight="700" fill="#1a1a1a">ghostbook (:8090)</text>
+  <rect x="466" y="128" width="88" height="28" rx="4" fill="#f4f6fa" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="510" y="146" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#1e293b">go-git repo</text>
+  <rect x="562" y="128" width="88" height="28" rx="4" fill="#fdf8ec" stroke="#e4cfa0" stroke-width="1"/>
+  <text x="606" y="146" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#7d5610">SQLite FTS5</text>
+  <text x="466" y="176" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#555555">Single-writer lock · Atomic HTML +</text>
+  <text x="466" y="191" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#555555">Markdown twins · Idle staged swaps</text>
+
+  <!-- Arrow: Ghostbook -> Git Remote -->
+  <line x1="662" y1="148" x2="704" y2="148" stroke="#4a5568" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#gb-arrow)"/>
+  <text x="683" y="139" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#555555">SSH</text>
+
+  <!-- Callout 3: Private Git Backup -->
+  <rect x="710" y="106" width="114" height="86" rx="8" fill="#f8f7f3" stroke="#d4d2c8" stroke-width="1.2"/>
+  <circle cx="725" cy="122" r="9" fill="#1f6f50"/>
+  <text x="725" y="126" text-anchor="middle" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="700" fill="#ffffff">3</text>
+  <text x="740" y="126" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="700" fill="#1a1a1a">Git Remote</text>
+  <text x="721" y="150" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#555555">Pinned host key</text>
+  <text x="721" y="166" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#555555">Debounced sync</text>
+  <text x="721" y="182" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#1f6f50">off-box backup</text>
+
+  <!-- Memory Budget Section -->
+  <line x1="20" y1="238" x2="820" y2="238" stroke="#e4e2da" stroke-width="1"/>
+  <text x="20" y="262" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="700" fill="#1a1a1a">Steady-State Memory Budget · 42 MB Total RSS (Living Handbook · 40 Chapters)</text>
+  <text x="820" y="262" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#1f6f50">4.1% of 1 GB VM</text>
+
+  <!-- Stacked Horizontal Bar (width=800px from x=20 to x=820; 12/42=229, 13/42=248, 10/42=190, 7/42=133) -->
+  <rect x="20" y="276" width="227" height="28" rx="4" fill="#2c4f8a"/>
+  <text x="133" y="294" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="600" fill="#ffffff">Go Runtime · 12 MB</text>
+
+  <rect x="250" y="276" width="246" height="28" rx="4" fill="#4672b4"/>
+  <text x="373" y="294" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="600" fill="#ffffff">Atomic Snapshot · 13 MB</text>
+
+  <rect x="499" y="276" width="188" height="28" rx="4" fill="#9a6700"/>
+  <text x="593" y="294" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="600" fill="#ffffff">SQLite WAL · 10 MB</text>
+
+  <rect x="690" y="276" width="130" height="28" rx="4" fill="#5b6770"/>
+  <text x="755" y="294" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="600" fill="#ffffff">Buffers · 7 MB</text>
+
+  <!-- Footnote legend -->
+  <text x="20" y="330" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" fill="#555555">① Caddy handles TLS termination and blocks /debug* at the edge.  ② Ghostbook binds loopback-only with CGO_ENABLED=0.</text>
+  <text x="20" y="348" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" fill="#555555">③ Background Git sync mirrors every attributed commit off-box using pinned SSH known_hosts verification.</text>
+</svg>
+` + "```" + `
 
 ## 3. Operational Verification Checklist
 

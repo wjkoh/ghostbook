@@ -332,6 +332,20 @@ function buildMermaidDiagramURL(idx) {
   return (base || '/chapters') + '/diagrams/' + idx;
 }
 
+function buildSVGFigureURL(idx) {
+  const slug = (document.body && document.body.getAttribute('data-active-slug')) || '';
+  const rev = (document.body && document.body.getAttribute('data-active-rev')) || '';
+  if (slug && rev) {
+    return '/chapters/' + slug + '/rev/' + rev + '/figures/' + idx + '.svg';
+  }
+  if (slug) {
+    return '/chapters/' + slug + '/figures/' + idx + '.svg';
+  }
+  const path = (window.location.pathname || '').replace(/^\/u\/[^/]+/, '');
+  const base = path.replace(/\/+$/, '').replace(/\/figures\/\d+(?:\.svg)?$/, '');
+  return (base || '/chapters') + '/figures/' + idx + '.svg';
+}
+
 let ghostbookLightboxDialog = null;
 let ghostbookLightboxStage = null;
 let ghostbookLightboxCaption = null;
@@ -452,7 +466,7 @@ function namespaceClonedSVGIds(svgEl, prefix) {
   });
 }
 
-function openGhostbookLightbox(triggerEl, contentNode, captionText, standaloneHref) {
+function openGhostbookLightbox(triggerEl, contentNode, captionText, standaloneHref, standaloneLabel) {
   const dlg = ensureGhostbookLightbox();
   if (typeof dlg.showModal !== 'function') return;
   ghostbookLightboxTrigger = triggerEl;
@@ -462,6 +476,7 @@ function openGhostbookLightbox(triggerEl, contentNode, captionText, standaloneHr
   ghostbookLightboxCaption.hidden = !captionText;
   if (standaloneHref) {
     ghostbookLightboxStandaloneLink.href = standaloneHref;
+    ghostbookLightboxStandaloneLink.textContent = standaloneLabel || '↗ Open standalone diagram';
     ghostbookLightboxStandaloneLink.hidden = false;
   } else {
     ghostbookLightboxStandaloneLink.hidden = true;
@@ -491,6 +506,28 @@ function initCodeCopyButtons() {
   });
 }
 
+function attachSVGFigureAffordances() {
+  document.querySelectorAll('.svg-figure').forEach((fig, i) => {
+    const rawIdx = parseInt(fig.getAttribute('data-svg-index') || '', 10);
+    const idx = Number.isFinite(rawIdx) && rawIdx > 0 ? rawIdx : (i + 1);
+    const svgURL = buildSVGFigureURL(idx);
+    fig.setAttribute('data-svg-index', String(idx));
+    fig.setAttribute('data-svg-url', svgURL);
+    let badge = fig.querySelector('.svg-expand-badge');
+    if (!badge) {
+      badge = document.createElement('a');
+      badge.className = 'svg-expand-badge';
+      badge.href = svgURL;
+      badge.textContent = '↗ Open SVG';
+      badge.title = 'Open standalone SVG (' + svgURL + ')';
+      fig.appendChild(badge);
+    } else {
+      badge.href = svgURL;
+      badge.title = 'Open standalone SVG (' + svgURL + ')';
+    }
+  });
+}
+
 function initZoomableProseImages() {
   const prose = document.getElementById('chapterProse');
   if (!prose) return;
@@ -508,7 +545,14 @@ function initZoomableProseImages() {
       clone.alt = alt;
       const fig = img.closest('figure');
       const cap = fig ? fig.querySelector('figcaption') : null;
-      openGhostbookLightbox(img, clone, cap ? cap.textContent.trim() : alt, '');
+      const svgURL = fig ? (fig.getAttribute('data-svg-url') || '') : '';
+      openGhostbookLightbox(
+        img,
+        clone,
+        cap ? cap.textContent.trim() : alt,
+        svgURL,
+        svgURL ? '↗ Open standalone SVG' : ''
+      );
     };
 
     img.addEventListener('click', triggerZoom);
@@ -636,6 +680,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   initTocFolding();
   initHeadingAnchors();
   initCodeCopyButtons();
+  attachSVGFigureAffordances();
   initZoomableProseImages();
   formatTimelineTimestamps();
   attachMermaidExpandAffordances();

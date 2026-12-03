@@ -1,0 +1,123 @@
+package server_test
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/wjkoh/ghostbook/internal/engine"
+	"github.com/wjkoh/ghostbook/internal/server"
+	"github.com/wjkoh/ghostbook/internal/store"
+)
+
+func TestStandaloneSVGFigureEndpoints_SecurityHeadersAndRevisionPinning(t *testing.T) {
+	ctx := context.Background()
+	tmp := t.TempDir()
+
+	st, err := store.Open(filepath.Join(tmp, "book_studio.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	eng, err := engine.NewBookEngineWithConfig(filepath.Join(tmp, "repo"), st, "http://127.0.0.1:8090", engine.EngineConfig{})
+	if err != nil {
+		t.Fatalf("new engine: %v", err)
+	}
+	if _, err := engine.SeedDemoBook(ctx, eng); err != nil {
+		t.Fatalf("SeedDemoBook: %v", err)
+	}
+
+	ts := httptest.NewServer(server.NewHTTPHandler(eng, server.HTTPHandlerOptions{}))
+	defer ts.Close()
+
+	// 1. Live Chapter 1 SVG figure reflects Bob's r5 latency patch (7.2 ms) and sandbox CSP
+	resp, err := http.Get(ts.URL + "/chapters/01-system-architecture/figures/1.svg")
+	if err != nil {
+		t.Fatalf("GET live svg figure: %v", err)
+	}
+	bodyBytes, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 for live svg figure, got %d", resp.StatusCode)
+	}
+	if ct := resp.Header.Get("Content-Type"); ct != "image/svg+xml; charset=utf-8" {
+		t.Fatalf("unexpected Content-Type: %q", ct)
+	}
+	if csp := resp.Header.Get("Content-Security-Policy"); csp != server.StandaloneSVGContentSecurityPolicy {
+		t.Fatalf("expected sandbox CSP %q, got %q", server.StandaloneSVGContentSecurityPolicy, csp)
+	}
+	if nosniff := resp.Header.Get("X-Content-Type-Options"); nosniff != "nosniff" {
+		t.Fatalf("expected X-Content-Type-Options=nosniff, got %q", nosniff)
+	}
+	if cc := resp.Header.Get("Cache-Control"); cc != "no-cache" {
+		t.Fatalf("expected live Cache-Control=no-cache, got %q", cc)
+	}
+	etag := resp.Header.Get("ETag")
+	if etag == "" {
+		t.Fatalf("expected non-empty ETag on standalone SVG figure")
+	}
+	body := string(bodyBytes)
+	if !strings.Contains(body, "7.2 ms") || !strings.Contains(body, "Atlas Storage Engine Read Latency Profile") {
+		t.Fatalf("expected updated 7.2 ms latency chart SVG, got:\n%s", body)
+	}
+
+	// Verify conditional GET returns 304 Not Modified
+	condReq, _ := http.NewRequest(http.MethodGet, ts.URL+"/chapters/01-system-architecture/figures/1.svg", nil)
+	condReq.Header.Set("If-None-Match", etag)
+	condResp, err := http.DefaultClient.Do(condReq)
+	if err != nil {
+		t.Fatalf("conditional GET svg figure: %v", err)
+	}
+	_ = condResp.Body.Close()
+	if condResp.StatusCode != http.StatusNotModified {
+		t.Fatalf("expected 304 Not Modified on matching ETag, got %d", condResp.StatusCode)
+	}
+
+	// 2. Historical revision-pinned routes (/chapters/{slug}/rev/r4/figures/1.svg and /rev/r4/chapters/{slug}/figures/1.svg)
+	for _, path := range []string{
+		"/chapters/01-system-architecture/rev/r4/figures/1.svg",
+		"/rev/r4/chapters/01-system-architecture/figures/1.svg",
+	} {
+		hResp, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatalf("GET historical %s: %v", path, err)
+		}
+		hBytes, _ := io.ReadAll(hResp.Body)
+		_ = hResp.Body.Close()
+		if hResp.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 for %s, got %d", path, hResp.StatusCode)
+		}
+		if cc := hResp.Header.Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+			t.Fatalf("expected immutable Cache-Control on %s, got %q", path, cc)
+		}
+		if !strings.Contains(string(hBytes), "9.5 ms") {
+			t.Fatalf("expected historical r4 SVG at %s to show 9.5 ms before r5 patch, got:\n%s", path, string(hBytes))
+		}
+	}
+
+	// 3. Chapter 4 deployment schematic SVG figure
+	ch4Resp, err := http.Get(ts.URL + "/chapters/04-deployment-ops/figures/1.svg")
+	if err != nil {
+		t.Fatalf("GET ch4 svg figure: %v", err)
+	}
+	ch4Bytes, _ := io.ReadAll(ch4Resp.Body)
+	_ = ch4Resp.Body.Close()
+	if ch4Resp.StatusCode != http.StatusOK || !strings.Contains(string(ch4Bytes), "Single-VM Traffic Boundary") {
+		t.Fatalf("expected Chapter 4 SVG schematic, got status=%d body=%s", ch4Resp.StatusCode, string(ch4Bytes))
+	}
+
+	// 4. Out-of-range figure index returns 404
+	nfResp, err := http.Get(ts.URL + "/chapters/01-system-architecture/figures/99.svg")
+	if err != nil {
+		t.Fatalf("GET missing svg figure: %v", err)
+	}
+	_ = nfResp.Body.Close()
+	if nfResp.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 for out-of-range SVG figure index, got %d", nfResp.StatusCode)
+	}
+}

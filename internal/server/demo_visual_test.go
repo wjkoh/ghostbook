@@ -150,10 +150,13 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 		t.Errorf("expected 2 rendered Mermaid SVGs in Chapter 1, got %s", svgs)
 	}
 	if figOK := cdp.evalString(t, `(() => {
-		const img = document.querySelector('#chapterProse img[src="/static/demo/latency-profile.svg"]');
-		return String(!!(img && img.complete && img.naturalWidth > 0 && img.getAttribute('data-zoomable') === 'true'));
+		const fig = document.querySelector('#chapterProse figure.svg-figure[data-svg-index="1"]');
+		const img = fig ? fig.querySelector('img.svg-figure-img') : null;
+		const badge = fig ? fig.querySelector('a.svg-expand-badge') : null;
+		const href = badge ? (badge.getAttribute('href') || '') : '';
+		return String(!!(img && img.complete && img.naturalWidth > 0 && img.getAttribute('data-zoomable') === 'true' && href.includes('/figures/1.svg')));
 	})()`); figOK != "true" {
-		t.Errorf("expected Chapter 1 zoomable latency-profile.svg figure to load cleanly, got %s", figOK)
+		t.Errorf("expected Chapter 1 zoomable fenced SVG figure and standalone badge to load cleanly, got %s", figOK)
 	}
 	cdp.screenshotWithOptions(t, shot("02-chapter1-light-full.png"), true)
 
@@ -220,6 +223,14 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 	cdp.navigate(t, ts.URL+"/chapters/04-deployment-ops")
 	time.Sleep(250 * time.Millisecond)
 	assertNoOverflow("ch4-desktop-light")
+	if ch4SVG := cdp.evalString(t, `(() => {
+		const fig = document.querySelector('#chapterProse figure.svg-figure[data-svg-index="1"]');
+		const img = fig ? fig.querySelector('img.svg-figure-img') : null;
+		const badge = fig ? fig.querySelector('a.svg-expand-badge') : null;
+		return String(!!(img && img.complete && img.naturalWidth > 0 && badge && (badge.getAttribute('href') || '').includes('/figures/1.svg')));
+	})()`); ch4SVG != "true" {
+		t.Errorf("expected Chapter 4 fenced SVG deployment schematic to render cleanly, got %s", ch4SVG)
+	}
 	cdp.screenshotWithOptions(t, shot("03c-chapter4-light-full.png"), true)
 	cdp.setViewport(t, 390, 844, true)
 	cdp.navigate(t, ts.URL+"/chapters/04-deployment-ops")

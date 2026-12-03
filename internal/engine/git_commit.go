@@ -37,6 +37,7 @@ const defaultStyleGuideMarkdown = `# Editorial Style Guide
 4. **Zero Inline Backtick Clutter in Prose and Tables:** Avoid wrapping plain numbers, percentages, dollar amounts, dates, or proper nouns in inline backticks.
 5. **Punctuation, Math, and Typographic Discipline:** Avoid em dashes in narrative prose; use commas, colons, semicolons, or separate sentences instead. Use native Unicode symbols and format equations with ` + "`\\(...\\)`" + ` and ` + "`$$...$$`" + `.
 6. **Surgical Authoring and Inline Editorial Callouts:** Always call read_chapter before calling patch_chapter. Record review questions or open action items directly in chapter Markdown using blockquote callouts.
+7. **Text-First Diagrams and Sanitized Vector Figures:** Use fenced ` + "`mermaid`" + ` blocks for flowcharts and sequence diagrams, and fenced ` + "`svg`" + ` blocks for charts, wireframes, matrices, and schematics. Include an explicit ` + "`viewBox`" + `, a ` + "`<title>`" + ` (or ` + "`aria-label`" + `), system sans/monospace fonts, and static vector primitives only (scripts, ` + "`foreignObject`" + `, and external URLs are stripped). Use ` + "`svg raw`" + ` only when displaying literal SVG code.
 
 ## 2. Staged Draft-and-Swap Protocol
 

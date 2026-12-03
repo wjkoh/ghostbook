@@ -61,13 +61,19 @@ func TestSeedDemoBook_PopulatesRichLineageTimelineAndIdempotency(t *testing.T) {
 		t.Fatalf("expected nested chapter 01a-failover-runbook at depth 1, got ok=%v ch=%+v", ok, ch)
 	}
 
-	// UT-DEMO-02: Verify Chapter 1 includes multi-line Mermaid subgraph, GitHub [!NOTE] alert, and zoomable figure
+	// UT-DEMO-02: Verify Chapter 1 includes multi-line Mermaid subgraph, GitHub [!NOTE] alert, and agent-authored fenced SVG chart
 	ch1 := snap.BySlug["01-system-architecture"]
-	if ch1 == nil || !strings.Contains(ch1.Markdown, "subgraph Ingress") || !strings.Contains(ch1.Markdown, "> [!NOTE]") {
-		t.Fatalf("UT-DEMO-02: expected multi-line Mermaid subgraph and [!NOTE] callout in Chapter 1")
+	if ch1 == nil || !strings.Contains(ch1.Markdown, "subgraph Ingress") || !strings.Contains(ch1.Markdown, "> [!NOTE]") || !strings.Contains(ch1.Markdown, "```svg") {
+		t.Fatalf("UT-DEMO-02: expected multi-line Mermaid subgraph, [!NOTE] callout, and fenced svg block in Chapter 1")
 	}
-	if !strings.Contains(string(ch1.RenderedHTML), `class="callout callout-note"`) || !strings.Contains(string(ch1.RenderedHTML), `class="table-outer"`) || !strings.Contains(string(ch1.RenderedHTML), `/static/demo/latency-profile.svg`) {
-		t.Fatalf("UT-DEMO-02: expected rendered callout-note, table-outer, and latency-profile figure in Chapter 1 HTML")
+	if !strings.Contains(string(ch1.RenderedHTML), `class="callout callout-note"`) || !strings.Contains(string(ch1.RenderedHTML), `class="table-outer"`) || !strings.Contains(string(ch1.RenderedHTML), `class="svg-figure" data-svg-index="1"`) || !strings.Contains(string(ch1.RenderedHTML), `alt="Atlas Storage Engine Read Latency Profile"`) {
+		t.Fatalf("UT-DEMO-02: expected rendered callout-note, table-outer, and sanitized svg-figure in Chapter 1 HTML")
+	}
+
+	// Verify Chapter 4 includes the annotated Single-VM traffic boundary and memory footprint SVG schematic
+	ch4 := snap.BySlug["04-deployment-ops"]
+	if ch4 == nil || !strings.Contains(string(ch4.RenderedHTML), `class="svg-figure" data-svg-index="1"`) || !strings.Contains(string(ch4.RenderedHTML), `alt="Single-VM Traffic Boundary`) {
+		t.Fatalf("UT-DEMO-02b: expected rendered sanitized svg-figure in Chapter 4 HTML")
 	}
 
 	// Verify SeedDemoBook covers all 5 GitHub alerts and all 6 inline editorial callouts across active chapters
@@ -190,5 +196,27 @@ func TestComputeChapterBlame_SameSecondSequentialCommits(t *testing.T) {
 	}
 	if sectionOwner["2. Search & Indexing"] != "Bob Rivera" {
 		t.Fatalf("expected section 2 owned by Bob Rivera, got %+v", sectionOwner)
+	}
+}
+
+func TestLintChapterMarkdown_SVGFigures(t *testing.T) {
+	cleanMD := "# Architecture\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 400 120\"><title>Clean Chart</title><rect x=\"0\" y=\"0\" width=\"400\" height=\"120\" fill=\"#ffffff\"/></svg>\n```\n"
+	if warns := engine.LintChapterMarkdown("01-arch", cleanMD); len(warns) != 0 {
+		t.Fatalf("expected zero warnings on clean SVG figure, got %v", warns)
+	}
+
+	noisyMD := "# Architecture\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"><script>evil()</script><rect width=\"10\" height=\"10\"/></svg>\n```\n"
+	warns := engine.LintChapterMarkdown("01-arch", noisyMD)
+	joined := strings.Join(warns, "\n")
+	for _, want := range []string{"stripped disallowed constructs", "viewBox", "<title> or aria-label"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("expected lint warning containing %q, got:\n%s", want, joined)
+		}
+	}
+
+	brokenMD := "# Architecture\n\n```svg\n<div>not svg</div>\n```\n"
+	brokenWarns := engine.LintChapterMarkdown("01-arch", brokenMD)
+	if len(brokenWarns) == 0 || !strings.Contains(brokenWarns[0], "invalid SVG") {
+		t.Fatalf("expected invalid SVG lint warning, got %v", brokenWarns)
 	}
 }

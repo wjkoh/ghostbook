@@ -885,7 +885,8 @@ func (e *BookEngine) AssembleGuideMarkdown(_ context.Context) (*MarkdownExportRe
 	fmt.Fprintf(&b, "- **Live Chapter Raw Markdown:** %s/chapters/{slug}.md (or GET %s/chapters/{slug} with Accept: text/markdown)\n", base, base)
 	fmt.Fprintf(&b, "- **Pinned Permalink Raw Markdown:** %s/rev/{rev}/chapters/{slug}.md or %s/chapters/{slug}/rev/{rev}.md (append ?raw=exact to omit lineage banner)\n", base, base)
 	fmt.Fprintf(&b, "- **Meta & Audit Documents:** %s/timeline.md · %s/SUMMARY.md · %s/STYLE_GUIDE.md · %s/book.json · %s/changelog.md\n", base, base, base, base, base)
-	fmt.Fprintf(&b, "- **Mermaid Diagram Source:** %s/chapters/{slug}/diagrams/{n}.mmd\n\n", base)
+	fmt.Fprintf(&b, "- **Mermaid Diagram Source:** %s/chapters/{slug}/diagrams/{n}.mmd\n", base)
+	fmt.Fprintf(&b, "- **Sanitized SVG Figure:** %s/chapters/{slug}/figures/{n}.svg\n\n", base)
 
 	b.WriteString("## 2. Remote Model Context Protocol (Authenticated Read/Write Co-Authoring)\n\n")
 	b.WriteString("Connect Claude, ChatGPT, Gemini, Cursor, or any MCP-compatible client using your personal secret URL:\n\n")

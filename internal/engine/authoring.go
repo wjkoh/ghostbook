@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/wjkoh/ghostbook/internal/renderer"
 )
 
 var headingPrefixLintRe = regexp.MustCompile(`(?i)^(?:(?:chapter|section|appendix)\s+[a-z0-9]+(?:\.[a-z0-9]+)*\s*[:.\-—]\s*|(?:introduction|preface|foreword|prologue|epilogue)\s*:\s*|\d+(?:\.\d+)*\s*[:.\-—]\s*)`)
@@ -80,6 +82,24 @@ func LintChapterMarkdownWithConfig(slug, md string, cfg EffectiveLintConfig) []s
 		if cfg.ForbidEmDash && !emDashReported && !strings.HasPrefix(trimmed, "|") && strings.Contains(trimmed, "—") {
 			emDashReported = true
 			warnings = append(warnings, "Rule 5 (Punctuation Discipline): avoid em dashes (—) in narrative prose")
+		}
+	}
+
+	for idx, rawSVG := range renderer.ExtractSVGFigures(md) {
+		figNum := idx + 1
+		fig, err := renderer.SanitizeSVG(rawSVG)
+		if err != nil {
+			warnings = append(warnings, fmt.Sprintf("SVG Figure %d: invalid SVG (%v)", figNum, err))
+			continue
+		}
+		if len(fig.Stripped) > 0 {
+			warnings = append(warnings, fmt.Sprintf("SVG Figure %d: stripped disallowed constructs (%s)", figNum, strings.Join(fig.Stripped, ", ")))
+		}
+		if !fig.HasViewBox {
+			warnings = append(warnings, fmt.Sprintf("SVG Figure %d: add a viewBox attribute on <svg> for responsive scaling", figNum))
+		}
+		if fig.Title == "" && fig.AltText == "Vector figure" {
+			warnings = append(warnings, fmt.Sprintf("SVG Figure %d: add a <title> or aria-label for accessibility and AI search", figNum))
 		}
 	}
 	return warnings

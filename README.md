@@ -16,7 +16,7 @@ Under the hood, Ghostbook ships as a single static Go binary with embedded Git, 
 | **Deriving one-pagers, reports, and decks** | Someone spends hours reconciling five stale docs and Slack threads before drafting a memo or slide deck, and numbers drift immediately. | Any teammate asks their agent to read the live book and generate a one-pager, board report, or slide deck grounded in the latest revision. |
 | **Concurrent edits without overwrites** | Parallel edits clobber each other or create conflicting copies like Strategy_v7_FINAL_bob.docx. | Optimistic Git revision locks require exact patches against the latest SHA, so concurrent agents merge cleanly and never silently overwrite work. |
 | **Provenance and audit trail** | Nobody remembers who changed a pricing assumption, when a metric moved, or why a section disappeared. | Every agent edit writes a real Git commit attributed to the human co-author, with section-level Git blame, unified diffs, and immutable /rev/rN permalinks. |
-| **Reading vs. editing ergonomics** | Wiki tools and cloud docs mix clumsy WYSIWYG editors with cluttered toolbars, breaking math, diagrams, and print layouts. | Humans get a distraction-free serif book with KaTeX math, Mermaid diagrams, dark mode, RSS timeline updates, and US-Letter print output. |
+| **Reading vs. editing ergonomics** | Wiki tools and cloud docs mix clumsy WYSIWYG editors with cluttered toolbars, breaking math, diagrams, and print layouts. | Humans get a distraction-free serif book with KaTeX math, Mermaid diagrams, sanitized SVG vector figures, dark mode, RSS timeline updates, and US-Letter print output. |
 | **Cross-tool AI ingestion** | Sharing context with another AI tool means exporting PDFs or pasting massive text blobs that go stale immediately. | Every chapter, diagram, and historical revision has a live .md twin, plus /llms.txt and /llms-full.txt for instant ingestion by any AI fetcher. |
 
 ## Real-World Use Cases
@@ -58,6 +58,10 @@ The screenshots below were captured from a live 10-commit Ghostbook session auth
 
 ![Ghostbook chapter view rendering a Mermaid architecture diagram, KaTeX display math, and a comparative table](docs/screenshots/02-chapter.png)
 
+### Agent-Authored Vector Figures (Sanitized SVG, Light Mode)
+
+![Ghostbook chapter view rendering a Caddy code block, sizing table, and an agent-authored sanitized SVG traffic boundary and memory schematic](docs/screenshots/05-svg-figures.png)
+
 ### Section-Level Git Blame & Unified Diffs (Dark Mode)
 
 ![Ghostbook chapter history showing multi-author Git blame attribution and commit unified diffs](docs/screenshots/03-history-blame.png)
@@ -82,7 +86,7 @@ brew install wjkoh/tap/ghostbook
 
 ### Try Interactive Demo Mode (Zero Setup)
 
-Launch a local prepopulated demo book (`Atlas Systems Handbook`) with 12 multi-author commits, Mermaid diagrams, KaTeX math, section-level Git blame, open editorial callouts, a renamed chapter, a retired draft permalink, and ready-to-use local MCP credentials.
+Launch a local prepopulated demo book (`Atlas Systems Handbook`) with 12 multi-author commits, Mermaid diagrams, sanitized agent-authored SVG figures (a read-latency chart patched across revisions and a single-VM traffic boundary schematic), KaTeX math, section-level Git blame, open editorial callouts, a renamed chapter, a retired draft permalink, and ready-to-use local MCP credentials.
 
 Without cloning or installing anything (Go or Nix):
 
@@ -134,7 +138,7 @@ Open http://127.0.0.1:8090 in a browser to read the starter book, or open the pr
 | --- | --- | --- |
 | Storage | Embedded go-git + pure-Go SQLite WAL & FTS5 | Every chapter edit is an atomic Git commit indexed in memory and SQLite with zero CGo dependencies. |
 | Authoring Protocols | Streamable HTTP MCP + ConnectRPC + OpenAPI 3.1 | Exposes the same 13 tools across MCP, ConnectRPC JSON/Protobuf, and ChatGPT Custom GPT Actions. |
-| Human Reader | Server-rendered HTML + vendored KaTeX & Mermaid | Instant page loads with zero external CDNs, strict Content Security Policy, and US-Letter print stylesheets. |
+| Human Reader | Server-rendered HTML + vendored KaTeX, Mermaid & SVG sanitizer | Instant page loads with zero external CDNs, strict Content Security Policy, sandboxed fenced `svg` figures, and US-Letter print stylesheets. |
 | AI HTTP Discovery | /llms.txt, /llms-full.txt, /book.md, and .md twins | Any browser or AI link fetcher can retrieve exact raw Markdown via .md suffixes or Accept: text/markdown. |
 | Revision Lineage | Immutable /rev/rN permalinks and /feed.xml RSS 2.0 | Historical chapters and Mermaid diagrams remain permanently citable even after chapters are renamed or retired. |
 | Operational Safety | Loopback-only pprof + idle-window staged upgrades | Diagnostics stay off public interfaces, and production upgrades wait for a quiet window before restarting. |
@@ -167,6 +171,7 @@ All 13 tools are served over both MCP at /u/{email}:{secret}/mcp and ConnectRPC 
 | /chapters/{slug} | HTML / Markdown | Live chapter view; append .md or send Accept: text/markdown for raw bytes. |
 | /chapters/{slug}/rev/{rN} | HTML / Markdown | Immutable historical permalink pinned to a revision number or Git SHA. |
 | /chapters/{slug}/rev/{sha}/diagrams/{n} | HTML / Mermaid | Standalone revision-pinned Mermaid diagram viewer; append .mmd for raw Mermaid source. |
+| /chapters/{slug}/rev/{sha}/figures/{n}.svg | image/svg+xml | Standalone revision-pinned sanitized SVG figure served with sandboxed CSP (`default-src 'none'; sandbox`). |
 | /llms.txt, /llms-full.txt, and /book.md | text/markdown | Machine-readable index and full-book Markdown compilation at HEAD or /rev/{rN}. |
 | /feed.xml, /rss.xml, /timeline.xml | application/rss+xml | RSS 2.0 feed of synthesized editorial milestones with ETag and conditional GET support. |
 | /search, /changelog, /activity, /print | HTML | Server-rendered full-text search, Git log, agent audit log, and US-Letter print view. |

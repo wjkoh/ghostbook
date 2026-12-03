@@ -775,6 +775,8 @@ const InteractiveFetcherRobotsTagHeaderValue = "noindex, nofollow, noarchive, no
 // DefaultContentSecurityPolicy enforces strict self-hosted origin boundaries and blocks all browser XHR/Fetch/WebSocket calls (connect-src 'none') on book reader pages.
 const DefaultContentSecurityPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
 
+const StandaloneSVGContentSecurityPolicy = "default-src 'none'; sandbox"
+
 // APIDocsContentSecurityPolicy scopes standalone /api-docs (self-hosted Scalar OpenAPI viewer) strictly to same-origin scripts, styles, and /openapi.json + ConnectRPC test requests, blocking all external CDNs, fonts, and proxies.
 const APIDocsContentSecurityPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
 
@@ -1440,6 +1442,95 @@ func splitDiagramSuffix(rawSegment string) (chapterPart string, diagramIdx int, 
 	return cleaned[:idx], n, true
 }
 
+func splitSVGFigureSuffix(rawSegment string) (chapterPart string, figureIdx int, hasFigure bool) {
+	cleaned := strings.Trim(rawSegment, "/")
+	const marker = "/figures/"
+	idx := strings.LastIndex(cleaned, marker)
+	if idx <= 0 {
+		return rawSegment, 0, false
+	}
+	numStr := strings.TrimSpace(cleaned[idx+len(marker):])
+	for _, ext := range []string{".svg", ".md", ".html"} {
+		numStr = strings.TrimSuffix(numStr, ext)
+	}
+	n, err := strconv.Atoi(numStr)
+	if err != nil || n < 1 {
+		return rawSegment, 0, false
+	}
+	return cleaned[:idx], n, true
+}
+
+func serveChapterSVGFigure(eng *engine.BookEngine, snap *renderer.RenderedBook, slug, rev string, isPermalink bool, figureIdx int, w http.ResponseWriter, r *http.Request) {
+	normSlug, _, slugErr := engine.NormalizeChapterOrMetaSlug(slug)
+	if slugErr != nil {
+		http.NotFound(w, r)
+		return
+	}
+	var ch *renderer.ChapterView
+	if !isPermalink && rev == "" {
+		ch = snap.BySlug[normSlug]
+	}
+	if ch == nil {
+		cv, err := eng.RenderChapterAtRevision(r.Context(), normSlug, rev, isPermalink)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		ch = cv
+	}
+	figures := renderer.ExtractSVGFigures(ch.Markdown)
+	if figureIdx < 1 || figureIdx > len(figures) {
+		http.NotFound(w, r)
+		return
+	}
+	sanitized, err := renderer.SanitizeSVG(figures[figureIdx-1])
+	if err != nil {
+		http.Error(w, "invalid SVG figure", http.StatusUnprocessableEntity)
+		return
+	}
+
+	svgBytes := []byte(sanitized.SanitizedSVG)
+	etag := computeStrongETag(svgBytes)
+	if snap.HeadCommitSHA != "" {
+		w.Header().Set("X-Book-Head-Revision", snap.HeadCommitSHA)
+	}
+	if snap.HeadRevisionNumber > 0 {
+		w.Header().Set("X-Book-Head-Revision-Number", fmt.Sprintf("r%d", snap.HeadRevisionNumber))
+	}
+	if ch.LastCommitSHA != "" {
+		w.Header().Set("X-Book-Revision", ch.LastCommitSHA)
+	}
+	if ch.RevisionNumber > 0 {
+		w.Header().Set("X-Book-Revision-Number", fmt.Sprintf("r%d", ch.RevisionNumber))
+	}
+	w.Header().Set("X-Chapter-Slug", ch.Slug)
+	if ch.LifecycleStatus != "" {
+		w.Header().Set("X-Chapter-Lifecycle", ch.LifecycleStatus)
+	} else {
+		w.Header().Set("X-Chapter-Lifecycle", "current")
+	}
+	w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", StandaloneSVGContentSecurityPolicy)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Vary", "Accept, User-Agent")
+	if isPermalink && isImmutableRevisionSpec(rev) {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		w.Header().Set("Cache-Control", "no-cache")
+	}
+	w.Header().Set("ETag", etag)
+	if r != nil && etagMatches(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(svgBytes)))
+	if r != nil && r.Method == http.MethodHead {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	_, _ = w.Write(svgBytes)
+}
+
 func writeEngineHTTPError(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, engine.ErrInvalidSlug) || errors.Is(err, engine.ErrInvalidArgument) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -2003,6 +2094,11 @@ func serveWebStudio(eng *engine.BookEngine, urlPrefixStrip string, w http.Respon
 			return
 		}
 		rem := strings.TrimPrefix(sub, "chapters/")
+		if chPart, figIdx, hasFig := splitSVGFigureSuffix(rem); hasFig {
+			slug := trimChapterSlugSuffix(chPart)
+			serveChapterSVGFigure(eng, snap, slug, rev, true, figIdx, w, r)
+			return
+		}
 		if chPart, diagIdx, hasDiag := splitDiagramSuffix(rem); hasDiag {
 			slug := trimChapterSlugSuffix(chPart)
 			serveChapterDiagram(eng, snap, slug, rev, true, diagIdx, explicitFormat, wantsMarkdown, rawExact, w, r)
@@ -2021,6 +2117,11 @@ func serveWebStudio(eng *engine.BookEngine, urlPrefixStrip string, w http.Respon
 			serveChapterHistory(eng, snap, trimChapterSlugSuffix(chPart), wantsMarkdown, w, r)
 			return
 		}
+		if chPart, figIdx, hasFig := splitSVGFigureSuffix(raw); hasFig {
+			slug, rev, isPermalink := splitChapterAndRevision(chPart, queryRev)
+			serveChapterSVGFigure(eng, snap, slug, rev, isPermalink, figIdx, w, r)
+			return
+		}
 		if chPart, diagIdx, hasDiag := splitDiagramSuffix(raw); hasDiag {
 			slug, rev, isPermalink := splitChapterAndRevision(chPart, queryRev)
 			serveChapterDiagram(eng, snap, slug, rev, isPermalink, diagIdx, explicitFormat, wantsMarkdown, rawExact, w, r)
@@ -2037,6 +2138,11 @@ func serveWebStudio(eng *engine.BookEngine, urlPrefixStrip string, w http.Respon
 		raw := strings.TrimPrefix(basePath, "/")
 		if chPart, isHist := splitHistorySuffix(raw); isHist {
 			serveChapterHistory(eng, snap, trimChapterSlugSuffix(chPart), wantsMarkdown, w, r)
+			return
+		}
+		if chPart, figIdx, hasFig := splitSVGFigureSuffix(raw); hasFig {
+			slug, rev, isPermalink := splitChapterAndRevision(chPart, queryRev)
+			serveChapterSVGFigure(eng, snap, slug, rev, isPermalink, figIdx, w, r)
 			return
 		}
 		if chPart, diagIdx, hasDiag := splitDiagramSuffix(raw); hasDiag {

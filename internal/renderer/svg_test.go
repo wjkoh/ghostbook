@@ -1,0 +1,179 @@
+package renderer_test
+
+import (
+	"encoding/base64"
+	"strings"
+	"testing"
+
+	"github.com/wjkoh/ghostbook/internal/renderer"
+)
+
+func TestSanitizeSVG_ValidFigureAndMetadata(t *testing.T) {
+	raw := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200" role="img" aria-label="Fallback Aria">
+  <title>Quarterly Throughput</title>
+  <desc>Bar chart comparing Q1 and Q2 write throughput.</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2c4f8a"/>
+    </marker>
+    <linearGradient id="barGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2c4f8a"/>
+      <stop offset="100%" stop-color="#4672b4"/>
+    </linearGradient>
+  </defs>
+  <rect x="20" y="30" width="120" height="24" rx="4" fill="url(#barGrad)" style="opacity: 0.95"/>
+  <line x1="20" y1="90" x2="180" y2="90" stroke="#333" stroke-width="1.5" marker-end="url(#arr)"/>
+  <use href="#barGrad"/>
+  <text x="20" y="130" font-size="13" fill="#1a1a1a">Q1: 12.4k ops/s</text>
+</svg>`
+
+	fig, err := renderer.SanitizeSVG(raw)
+	if err != nil {
+		t.Fatalf("SanitizeSVG failed on valid SVG: %v", err)
+	}
+	if fig.Title != "Quarterly Throughput" {
+		t.Fatalf("expected Title 'Quarterly Throughput', got %q", fig.Title)
+	}
+	if fig.Description != "Bar chart comparing Q1 and Q2 write throughput." {
+		t.Fatalf("unexpected Description: %q", fig.Description)
+	}
+	if fig.AltText != "Quarterly Throughput" {
+		t.Fatalf("expected AltText to prefer <title>, got %q", fig.AltText)
+	}
+	if !fig.HasViewBox {
+		t.Fatalf("expected HasViewBox=true")
+	}
+	if len(fig.Stripped) != 0 {
+		t.Fatalf("expected zero stripped items on clean SVG, got %v", fig.Stripped)
+	}
+	for _, want := range []string{
+		`xmlns="http://www.w3.org/2000/svg"`,
+		`viewBox="0 0 400 200"`,
+		`<linearGradient`,
+		`fill="url(#barGrad)"`,
+		`marker-end="url(#arr)"`,
+		`href="#barGrad"`,
+		`Q1: 12.4k ops/s`,
+	} {
+		if !strings.Contains(fig.SanitizedSVG, want) {
+			t.Fatalf("expected sanitized SVG to contain %q, got:\n%s", want, fig.SanitizedSVG)
+		}
+	}
+}
+
+func TestSanitizeSVG_StripsDangerousElementsAndAttributes(t *testing.T) {
+	raw := `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 300 120" onload="alert(1)">
+  <title>Untrusted Diagram</title>
+  <script>alert('xss')</script>
+  <foreignObject width="100" height="50"><body xmlns="http://www.w3.org/1999/xhtml"><img src="https://evil.example/px"/></body></foreignObject>
+  <image href="https://evil.example/leak.png" width="50" height="50"/>
+  <a href="javascript:alert(2)"><text x="10" y="20">Link</text></a>
+  <use xlink:href="https://evil.example/sprite.svg#x"/>
+  <rect x="10" y="10" width="80" height="40" fill="url(https://evil.example/grad#g)" onclick="evil()" style="fill:#2c4f8a; background-image:url(https://evil.example/bg)"/>
+  <text x="15" y="80" font-size="12" fill="#111111">Safe Label</text>
+</svg>`
+
+	fig, err := renderer.SanitizeSVG(raw)
+	if err != nil {
+		t.Fatalf("SanitizeSVG unexpectedly errored instead of stripping: %v", err)
+	}
+	if len(fig.Stripped) == 0 {
+		t.Fatalf("expected non-empty Stripped diagnostics")
+	}
+	for _, forbidden := range []string{
+		"<script",
+		"alert(",
+		"onload",
+		"onclick",
+		"foreignObject",
+		"evil.example",
+		"javascript:",
+		"<image",
+		"background-image",
+	} {
+		if strings.Contains(strings.ToLower(fig.SanitizedSVG), strings.ToLower(forbidden)) {
+			t.Fatalf("sanitized SVG leaked forbidden token %q:\n%s", forbidden, fig.SanitizedSVG)
+		}
+	}
+	if !strings.Contains(fig.SanitizedSVG, "Safe Label") || !strings.Contains(fig.SanitizedSVG, "fill: #2c4f8a") {
+		t.Fatalf("expected safe elements/styles to survive sanitization:\n%s", fig.SanitizedSVG)
+	}
+}
+
+func TestSanitizeSVG_RejectsInvalidAndOversizedInputs(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+	}{
+		{"empty", "   "},
+		{"non-svg root", `<div><svg viewBox="0 0 10 10"></svg></div>`},
+		{"doctype XXE", `<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg viewBox="0 0 10 10"><text>&xxe;</text></svg>`},
+		{"malformed xml", `<svg viewBox="0 0 10 10"><rect x="0"></svg>`},
+		{"oversized", `<svg viewBox="0 0 10 10"><desc>` + strings.Repeat("a", renderer.MaxSVGBytes+64) + `</desc></svg>`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := renderer.SanitizeSVG(tc.raw); err == nil {
+				t.Fatalf("expected SanitizeSVG to reject %s", tc.name)
+			}
+		})
+	}
+}
+
+func TestRenderMarkdownToHTML_FencedSVGBlocksAndRawEscapeHatch(t *testing.T) {
+	md := "# Visuals\n\n" +
+		"```svg\n" +
+		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 80"><title>Signal Flow</title><rect x="0" y="0" width="240" height="80" fill="#ffffff"/><script>alert(1)</script></svg>` + "\n" +
+		"```\n\n" +
+		"```svg raw\n" +
+		`<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>` + "\n" +
+		"```\n\n" +
+		"```svg\n" +
+		`<div>not an svg</div>` + "\n" +
+		"```\n"
+
+	htmlOut, _, _, _, err := renderer.RenderMarkdownToHTML(md)
+	if err != nil {
+		t.Fatalf("RenderMarkdownToHTML: %v", err)
+	}
+	s := string(htmlOut)
+
+	// 1. Valid fenced svg renders as figure with base64 data URI img (script stripped)
+	if !strings.Contains(s, `<figure class="svg-figure" data-svg-index="1"><img class="svg-figure-img" src="data:image/svg+xml;base64,`) {
+		t.Fatalf("expected rendered .svg-figure with data URI img, got:\n%s", s)
+	}
+	if !strings.Contains(s, `alt="Signal Flow"`) {
+		t.Fatalf("expected alt attribute from SVG <title>, got:\n%s", s)
+	}
+	// Decode the embedded base64 payload and confirm <script> was stripped
+	const prefix = `src="data:image/svg+xml;base64,`
+	start := strings.Index(s, prefix)
+	if start < 0 {
+		t.Fatalf("missing base64 prefix")
+	}
+	rest := s[start+len(prefix):]
+	end := strings.IndexByte(rest, '"')
+	decoded, err := base64.StdEncoding.DecodeString(rest[:end])
+	if err != nil {
+		t.Fatalf("decode embedded svg base64: %v", err)
+	}
+	if strings.Contains(string(decoded), "<script") || strings.Contains(string(decoded), "alert(") {
+		t.Fatalf("embedded SVG data URI leaked script: %s", string(decoded))
+	}
+
+	// 2. ```svg raw remains a syntax-highlighted code frame
+	if !strings.Contains(s, `<div class="code-frame"><div class="code-header"><span class="code-lang">svg</span>`) {
+		t.Fatalf("expected ```svg raw to stay a syntax-highlighted code frame, got:\n%s", s)
+	}
+
+	// 3. Invalid ```svg fails closed into a caution callout
+	if !strings.Contains(s, `class="callout callout-caution svg-figure-error"`) {
+		t.Fatalf("expected invalid SVG block to render fail-closed .svg-figure-error callout, got:\n%s", s)
+	}
+
+	// 4. ExtractSVGFigures returns the 2 renderable fenced svg blocks (excluding ```svg raw)
+	figs := renderer.ExtractSVGFigures(md)
+	if len(figs) != 2 {
+		t.Fatalf("expected 2 extracted SVG figures (excluding svg raw), got %d", len(figs))
+	}
+}

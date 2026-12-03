@@ -276,7 +276,7 @@ func replaceChapterSlugLinks(text, oldSlug, newSlug string) string {
 		shouldRewrite := false
 		if after == "" {
 			shouldRewrite = true
-		} else if strings.HasPrefix(after, ".md") || strings.HasPrefix(after, "/diagrams/") || strings.HasPrefix(after, "/history") {
+		} else if strings.HasPrefix(after, ".md") || strings.HasPrefix(after, "/diagrams/") || strings.HasPrefix(after, "/figures/") || strings.HasPrefix(after, "/history") {
 			shouldRewrite = true
 		} else {
 			c := after[0]
