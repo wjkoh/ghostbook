@@ -300,7 +300,7 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 	cdp.eval(t, `toggleSidebar()`)
 	time.Sleep(250 * time.Millisecond)
 
-	// Open slide lightbox via Present button, verify aspect-scaled width > 1050px and ArrowRight/ArrowLeft deck stepping
+	// Open slide Present mode via Present button, verify full-viewport matte stage (~1408px at 1440x900), hidden caption, fullscreen button, and ArrowRight/ArrowLeft deck stepping
 	slideLBOpen := cdp.evalString(t, `(() => {
 		const btn = document.querySelector('#chapterProse figure.svg-figure-slide[data-svg-index="1"] button.svg-slide-present-btn');
 		btn.click();
@@ -310,41 +310,50 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 		const counter = dlg ? dlg.querySelector('.lightbox-nav-counter') : null;
 		const prev = dlg ? dlg.querySelector('button[data-slide-nav="prev"]') : null;
 		const next = dlg ? dlg.querySelector('button[data-slide-nav="next"]') : null;
+		const fsBtn = dlg ? dlg.querySelector('button.lightbox-fullscreen-btn') : null;
 		const caption = dlg ? dlg.querySelector('.lightbox-caption') : null;
 		const href = dlg ? (dlg.querySelector('.lightbox-standalone-link')?.getAttribute('href') || '') : '';
 		return JSON.stringify({
 			open: !!(dlg && dlg.open && dlg.classList.contains('is-slide-lightbox')),
+			dlgWidth: dlg ? dlg.getBoundingClientRect().width : 0,
 			imgWidth: img ? img.getBoundingClientRect().width : 0,
 			navVisible: !!(nav && !nav.hidden),
 			counter: counter ? counter.textContent : '',
 			prevDisabled: !!(prev && prev.disabled),
 			nextDisabled: !!(next && next.disabled),
-			captionHasButtonText: !!(caption && caption.textContent.includes('Present')),
+			hasFullscreenBtn: !!(fsBtn && (!document.fullscreenEnabled || !fsBtn.hidden)),
+			captionHidden: !!(caption && getComputedStyle(caption).display === 'none'),
 			href
 		});
 	})()`)
 	var slideLB struct {
-		Open                 bool    `json:"open"`
-		ImgWidth             float64 `json:"imgWidth"`
-		NavVisible           bool    `json:"navVisible"`
-		Counter              string  `json:"counter"`
-		PrevDisabled         bool    `json:"prevDisabled"`
-		NextDisabled         bool    `json:"nextDisabled"`
-		CaptionHasButtonText bool    `json:"captionHasButtonText"`
-		Href                 string  `json:"href"`
+		Open             bool    `json:"open"`
+		DlgWidth         float64 `json:"dlgWidth"`
+		ImgWidth         float64 `json:"imgWidth"`
+		NavVisible       bool    `json:"navVisible"`
+		Counter          string  `json:"counter"`
+		PrevDisabled     bool    `json:"prevDisabled"`
+		NextDisabled     bool    `json:"nextDisabled"`
+		HasFullscreenBtn bool    `json:"hasFullscreenBtn"`
+		CaptionHidden    bool    `json:"captionHidden"`
+		Href             string  `json:"href"`
 	}
 	if err := json.Unmarshal([]byte(slideLBOpen), &slideLB); err != nil {
 		t.Fatalf("unmarshal slide lightbox state: %v (%s)", err, slideLBOpen)
 	}
-	if !slideLB.Open || !slideLB.NavVisible || slideLB.Counter != "Slide 1 / 2" || !slideLB.PrevDisabled || slideLB.NextDisabled || slideLB.CaptionHasButtonText || !strings.Contains(slideLB.Href, "/figures/1.svg") {
-		t.Errorf("ch5-slides invalid initial lightbox deck state: %+v", slideLB)
+	if !slideLB.Open || !slideLB.NavVisible || slideLB.Counter != "Slide 1 / 2" || !slideLB.PrevDisabled || slideLB.NextDisabled || !slideLB.HasFullscreenBtn || !slideLB.CaptionHidden || !strings.Contains(slideLB.Href, "/figures/1.svg") {
+		t.Errorf("ch5-slides invalid initial present-mode deck state: %+v", slideLB)
 	}
-	if slideLB.ImgWidth < 1050 {
-		t.Errorf("ch5-slides expected enlarged lightbox SVG width >= 1050px (larger than 960px natural width), got %.1f", slideLB.ImgWidth)
+	if slideLB.DlgWidth < 1430 || slideLB.ImgWidth < 1380 {
+		t.Errorf("ch5-slides expected full-viewport present mode (dlg>=1430px, img>=1380px at 1440x900), got dlg=%.1f img=%.1f", slideLB.DlgWidth, slideLB.ImgWidth)
 	}
 	cdp.screenshotWithOptions(t, shot("03d-chapter5-slides-lightbox.png"), false)
 
-	// Step forward with ArrowRight -> Slide 2 / 2, then ArrowLeft -> Slide 1 / 2, then Escape -> closes & restores focus
+	// Verify 2-second HUD auto-fade activates hud-idle cleanly and ArrowRight wakes HUD & advances to Slide 2 / 2
+	time.Sleep(2200 * time.Millisecond)
+	if hudIdle := cdp.evalString(t, `String(document.querySelector('dialog.ghostbook-lightbox').classList.contains('hud-idle'))`); hudIdle != "true" {
+		t.Errorf("ch5-slides expected present-mode HUD to auto-fade (hud-idle) after 2s idle, got %s", hudIdle)
+	}
 	cdp.pressKey(t, "ArrowRight", "ArrowRight", 39)
 	time.Sleep(120 * time.Millisecond)
 	step2 := cdp.evalString(t, `(() => {
@@ -353,10 +362,11 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 		const href = dlg.querySelector('.lightbox-standalone-link').getAttribute('href') || '';
 		const prevDis = dlg.querySelector('button[data-slide-nav="prev"]').disabled;
 		const nextDis = dlg.querySelector('button[data-slide-nav="next"]').disabled;
-		return JSON.stringify({ counter, href, prevDis, nextDis });
+		const wokeHud = !dlg.classList.contains('hud-idle');
+		return JSON.stringify({ counter, href, prevDis, nextDis, wokeHud });
 	})()`)
-	if !strings.Contains(step2, `"Slide 2 / 2"`) || !strings.Contains(step2, `/figures/2.svg`) || !strings.Contains(step2, `"prevDis":false`) || !strings.Contains(step2, `"nextDis":true`) {
-		t.Errorf("ch5-slides ArrowRight failed to advance to Slide 2 / 2: %s", step2)
+	if !strings.Contains(step2, `"Slide 2 / 2"`) || !strings.Contains(step2, `/figures/2.svg`) || !strings.Contains(step2, `"prevDis":false`) || !strings.Contains(step2, `"nextDis":true`) || !strings.Contains(step2, `"wokeHud":true`) {
+		t.Errorf("ch5-slides ArrowRight failed to wake HUD or advance to Slide 2 / 2: %s", step2)
 	}
 	cdp.pressKey(t, "ArrowLeft", "ArrowLeft", 37)
 	time.Sleep(120 * time.Millisecond)
@@ -369,10 +379,10 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 	slideRestored := cdp.evalString(t, `(() => {
 		const dlg = document.querySelector('dialog.ghostbook-lightbox');
 		const btn = document.querySelector('#chapterProse figure.svg-figure-slide[data-svg-index="1"] button.svg-slide-present-btn');
-		return String(!dlg.open && !dlg.classList.contains('is-slide-lightbox') && document.activeElement === btn);
+		return String(!dlg.open && !dlg.classList.contains('is-slide-lightbox') && !dlg.classList.contains('hud-idle') && document.activeElement === btn);
 	})()`)
 	if slideRestored != "true" {
-		t.Errorf("ch5-slides Escape failed to close lightbox, clear slide class, or restore focus to Present button")
+		t.Errorf("ch5-slides Escape failed to close present mode, clear slide/hud classes, or restore focus to Present button")
 	}
 
 	// Dark mode, 1180px laptop, and 390px mobile checks for Chapter 5 slides

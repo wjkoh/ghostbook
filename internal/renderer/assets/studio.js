@@ -356,10 +356,59 @@ let ghostbookLightboxNav = null;
 let ghostbookLightboxPrevBtn = null;
 let ghostbookLightboxNextBtn = null;
 let ghostbookLightboxCounter = null;
+let ghostbookLightboxFullscreenBtn = null;
 let ghostbookLightboxTrigger = null;
 let ghostbookLightboxSeq = 0;
 let ghostbookSlideDeckItems = [];
 let ghostbookSlideDeckIndex = -1;
+let ghostbookHudIdleTimer = null;
+
+function clearSlideHudIdleTimer() {
+  if (ghostbookHudIdleTimer) {
+    clearTimeout(ghostbookHudIdleTimer);
+    ghostbookHudIdleTimer = null;
+  }
+}
+
+function wakeSlideHud() {
+  if (!ghostbookLightboxDialog || !ghostbookLightboxDialog.open || !ghostbookLightboxDialog.classList.contains('is-slide-lightbox')) {
+    return;
+  }
+  ghostbookLightboxDialog.classList.remove('hud-idle');
+  clearSlideHudIdleTimer();
+  ghostbookHudIdleTimer = setTimeout(() => {
+    if (ghostbookLightboxDialog && ghostbookLightboxDialog.open && ghostbookLightboxDialog.classList.contains('is-slide-lightbox')) {
+      ghostbookLightboxDialog.classList.add('hud-idle');
+    }
+  }, 2000);
+}
+
+function updateSlideFullscreenButton() {
+  if (!ghostbookLightboxFullscreenBtn) return;
+  const supported = !!(document.fullscreenEnabled && ghostbookLightboxDialog && typeof ghostbookLightboxDialog.requestFullscreen === 'function');
+  if (!supported) {
+    ghostbookLightboxFullscreenBtn.hidden = true;
+    return;
+  }
+  ghostbookLightboxFullscreenBtn.hidden = false;
+  const active = document.fullscreenElement === ghostbookLightboxDialog;
+  ghostbookLightboxFullscreenBtn.textContent = active ? '⤡ Exit Fullscreen' : '⤢ Fullscreen';
+  ghostbookLightboxFullscreenBtn.setAttribute('aria-pressed', String(active));
+}
+
+function toggleSlideFullscreen() {
+  if (!ghostbookLightboxDialog || !ghostbookLightboxDialog.open || !document.fullscreenEnabled) return;
+  wakeSlideHud();
+  try {
+    if (document.fullscreenElement === ghostbookLightboxDialog) {
+      if (typeof document.exitFullscreen === 'function') {
+        Promise.resolve(document.exitFullscreen()).catch(() => {});
+      }
+    } else if (typeof ghostbookLightboxDialog.requestFullscreen === 'function') {
+      Promise.resolve(ghostbookLightboxDialog.requestFullscreen()).catch(() => {});
+    }
+  } catch (_) {}
+}
 
 function ensureGhostbookLightbox() {
   if (ghostbookLightboxDialog) return ghostbookLightboxDialog;
@@ -397,6 +446,14 @@ function ensureGhostbookLightbox() {
   nav.appendChild(counter);
   nav.appendChild(nextBtn);
 
+  const fsBtn = document.createElement('button');
+  fsBtn.type = 'button';
+  fsBtn.className = 'lightbox-fullscreen-btn';
+  fsBtn.setAttribute('aria-label', 'Toggle fullscreen presentation');
+  fsBtn.setAttribute('aria-pressed', 'false');
+  fsBtn.textContent = '⤢ Fullscreen';
+  fsBtn.addEventListener('click', toggleSlideFullscreen);
+
   const standaloneLink = document.createElement('a');
   standaloneLink.className = 'lightbox-standalone-link';
   standaloneLink.textContent = '↗ Open standalone diagram';
@@ -410,6 +467,7 @@ function ensureGhostbookLightbox() {
   closeBtn.addEventListener('click', () => { dlg.close(); });
 
   toolbar.appendChild(nav);
+  toolbar.appendChild(fsBtn);
   toolbar.appendChild(standaloneLink);
   toolbar.appendChild(closeBtn);
 
@@ -426,8 +484,20 @@ function ensureGhostbookLightbox() {
   dlg.addEventListener('click', (ev) => {
     if (ev.target === dlg) dlg.close();
   });
+  dlg.addEventListener('mousemove', wakeSlideHud);
+  dlg.addEventListener('touchstart', wakeSlideHud, { passive: true });
+  document.addEventListener('fullscreenchange', () => {
+    updateSlideFullscreenButton();
+    wakeSlideHud();
+  });
   dlg.addEventListener('close', () => {
-    dlg.classList.remove('is-slide-lightbox');
+    clearSlideHudIdleTimer();
+    if (document.fullscreenElement === dlg && typeof document.exitFullscreen === 'function') {
+      try {
+        Promise.resolve(document.exitFullscreen()).catch(() => {});
+      } catch (_) {}
+    }
+    dlg.classList.remove('is-slide-lightbox', 'hud-idle');
     stage.innerHTML = '';
     caption.textContent = '';
     standaloneLink.hidden = true;
@@ -451,6 +521,8 @@ function ensureGhostbookLightbox() {
   ghostbookLightboxPrevBtn = prevBtn;
   ghostbookLightboxNextBtn = nextBtn;
   ghostbookLightboxCounter = counter;
+  ghostbookLightboxFullscreenBtn = fsBtn;
+  updateSlideFullscreenButton();
   return dlg;
 }
 
@@ -485,7 +557,8 @@ function renderSlideDeckAt(index) {
 
   if (item.svgURL) {
     ghostbookLightboxStandaloneLink.href = item.svgURL;
-    ghostbookLightboxStandaloneLink.textContent = '↗ Open standalone SVG';
+    ghostbookLightboxStandaloneLink.textContent = '↗ SVG';
+    ghostbookLightboxStandaloneLink.title = 'Open standalone SVG';
     ghostbookLightboxStandaloneLink.hidden = false;
   } else {
     ghostbookLightboxStandaloneLink.hidden = true;
@@ -507,6 +580,7 @@ function renderSlideDeckAt(index) {
     ghostbookLightboxCaption.textContent = cap;
     ghostbookLightboxCaption.hidden = !cap;
   }
+  wakeSlideHud();
 }
 
 function stepGhostbookSlideDeck(delta) {
@@ -541,10 +615,13 @@ function openSlideInLightbox(targetFig, triggerEl) {
   ghostbookLightboxTrigger = triggerEl;
   ghostbookSlideDeckItems = items;
   dlg.classList.add('is-slide-lightbox');
+  dlg.classList.remove('hud-idle');
+  updateSlideFullscreenButton();
   renderSlideDeckAt(startIdx);
   if (!dlg.open) {
     dlg.showModal();
   }
+  wakeSlideHud();
 }
 
 function namespaceClonedSVGIds(svgEl, prefix) {
@@ -607,7 +684,8 @@ function namespaceClonedSVGIds(svgEl, prefix) {
 function openGhostbookLightbox(triggerEl, contentNode, captionText, standaloneHref, standaloneLabel) {
   const dlg = ensureGhostbookLightbox();
   if (typeof dlg.showModal !== 'function') return;
-  dlg.classList.remove('is-slide-lightbox');
+  clearSlideHudIdleTimer();
+  dlg.classList.remove('is-slide-lightbox', 'hud-idle');
   ghostbookSlideDeckItems = [];
   ghostbookSlideDeckIndex = -1;
   if (ghostbookLightboxNav) ghostbookLightboxNav.hidden = true;
@@ -856,31 +934,39 @@ async function renderMermaidDiagramsOnce() {
 }
 
 document.addEventListener('keydown', (e) => {
-  if (ghostbookLightboxDialog && ghostbookLightboxDialog.open && ghostbookSlideDeckItems.length > 1) {
-    if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+  if (ghostbookLightboxDialog && ghostbookLightboxDialog.open && ghostbookLightboxDialog.classList.contains('is-slide-lightbox')) {
+    const isTextInput = !!(e.target && e.target.closest && e.target.closest('input, textarea, select'));
+    if (!isTextInput && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'f') {
       e.preventDefault();
-      stepGhostbookSlideDeck(-1);
+      toggleSlideFullscreen();
       return;
     }
-    if (e.key === 'ArrowRight' || e.key === 'PageDown') {
-      e.preventDefault();
-      stepGhostbookSlideDeck(1);
-      return;
-    }
-    if (e.key === 'Home') {
-      e.preventDefault();
-      renderSlideDeckAt(0);
-      return;
-    }
-    if (e.key === 'End') {
-      e.preventDefault();
-      renderSlideDeckAt(ghostbookSlideDeckItems.length - 1);
-      return;
-    }
-    if (e.key === ' ' && !(e.target && e.target.closest && e.target.closest('button, a, input, textarea, select'))) {
-      e.preventDefault();
-      stepGhostbookSlideDeck(1);
-      return;
+    if (ghostbookSlideDeckItems.length > 1) {
+      if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        stepGhostbookSlideDeck(-1);
+        return;
+      }
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+        e.preventDefault();
+        stepGhostbookSlideDeck(1);
+        return;
+      }
+      if (e.key === 'Home') {
+        e.preventDefault();
+        renderSlideDeckAt(0);
+        return;
+      }
+      if (e.key === 'End') {
+        e.preventDefault();
+        renderSlideDeckAt(ghostbookSlideDeckItems.length - 1);
+        return;
+      }
+      if (e.key === ' ' && !(e.target && e.target.closest && e.target.closest('button, a, input, textarea, select'))) {
+        e.preventDefault();
+        stepGhostbookSlideDeck(1);
+        return;
+      }
     }
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
