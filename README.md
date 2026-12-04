@@ -66,6 +66,12 @@ The screenshots below were captured from a live 10-commit Ghostbook session auth
 
 ![Ghostbook chapter view rendering a full-width 16:9 executive briefing SVG slide with Present and Open SVG footer controls](docs/screenshots/06-svg-slides.png)
 
+### Full-Viewport Slide Present Mode (Screen-Share Ready)
+
+Click any `svg slide` or press **Present** to open a distraction-free matte dark presentation stage with an auto-fading bottom pill HUD, arrow-key deck stepping (`←` / `→`), and one-click browser fullscreen (`F`) so teams can present live over Zoom or in a conference room directly from the canonical book without exporting slides.
+
+![Ghostbook full-viewport slide Present mode rendering a 16:9 Atlas Systems executive slide on a matte dark stage with a floating navigation and fullscreen pill](docs/screenshots/07-present-mode.png)
+
 ### Section-Level Git Blame & Unified Diffs (Dark Mode)
 
 ![Ghostbook chapter history showing multi-author Git blame attribution and commit unified diffs](docs/screenshots/03-history-blame.png)
@@ -90,7 +96,7 @@ brew install wjkoh/tap/ghostbook
 
 ### Try Interactive Demo Mode (Zero Setup)
 
-Launch a local prepopulated demo book (`Atlas Systems Handbook`) with 13 multi-author commits, Mermaid diagrams, sanitized agent-authored SVG figures (a read-latency chart patched across revisions, a single-VM traffic boundary schematic, and a full-width two-slide 16:9 executive deck using `svg slide` with keyboard-navigable lightbox presentation mode), KaTeX math, section-level Git blame, open editorial callouts, a renamed chapter, a retired draft permalink, and ready-to-use local MCP credentials.
+Launch a local prepopulated demo book (`Atlas Systems Handbook`) with 13 multi-author commits, Mermaid diagrams, sanitized agent-authored SVG figures (a read-latency chart patched across revisions, a single-VM traffic boundary schematic, and a full-width two-slide 16:9 executive deck using `svg slide` with full-viewport dark-stage **Present** mode, auto-fading HUD, `←` / `→` deck stepping, and `F` fullscreen toggle), KaTeX math, section-level Git blame, open editorial callouts, a renamed chapter, a retired draft permalink, and ready-to-use local MCP credentials.
 
 Without cloning or installing anything (Go or Nix):
 
@@ -142,7 +148,7 @@ Open http://127.0.0.1:8090 in a browser to read the starter book, or open the pr
 | --- | --- | --- |
 | Storage | Embedded go-git + pure-Go SQLite WAL & FTS5 | Every chapter edit is an atomic Git commit indexed in memory and SQLite with zero CGo dependencies. |
 | Authoring Protocols | Streamable HTTP MCP + ConnectRPC + OpenAPI 3.1 | Exposes the same 13 tools across MCP, ConnectRPC JSON/Protobuf, and ChatGPT Custom GPT Actions. |
-| Human Reader | Server-rendered HTML + vendored KaTeX, Mermaid & SVG sanitizer | Instant page loads with zero external CDNs, strict Content Security Policy, sandboxed fenced `svg` and full-width `svg slide` decks with keyboard lightbox navigation, and US-Letter print stylesheets. |
+| Human Reader | Server-rendered HTML + vendored KaTeX, Mermaid & SVG sanitizer | Instant page loads with zero external CDNs, strict Content Security Policy, sandboxed fenced `svg` figures, full-width `svg slide` decks with screen-share Present mode (`F` fullscreen + auto-fading HUD), and US-Letter print stylesheets. |
 | AI HTTP Discovery | /llms.txt, /llms-full.txt, /book.md, and .md twins | Any browser or AI link fetcher can retrieve exact raw Markdown via .md suffixes or Accept: text/markdown. |
 | Revision Lineage | Immutable /rev/rN permalinks and /feed.xml RSS 2.0 | Historical chapters and Mermaid diagrams remain permanently citable even after chapters are renamed or retired. |
 | Operational Safety | Loopback-only pprof + idle-window staged upgrades | Diagnostics stay off public interfaces, and production upgrades wait for a quiet window before restarting. |
