@@ -24,6 +24,7 @@ import (
 	ghtml "github.com/yuin/goldmark/renderer/html"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
+	xnethtml "golang.org/x/net/html"
 )
 
 type SummaryEntry struct {
@@ -88,6 +89,76 @@ func (c *ChapterView) HasMermaid() bool {
 		return false
 	}
 	return strings.Contains(string(c.RenderedHTML), `<pre class="mermaid">`)
+}
+
+// SlidePrintView holds a sanitized slide image extracted from a chapter's rendered HTML
+// for zero-UI mixed landscape slide deck + portrait prose printing.
+type SlidePrintView struct {
+	DataURI template.URL
+	Alt     string
+	Order   int
+}
+
+// HasSlides reports whether the chapter's rendered HTML contains at least one fenced ```svg slide block.
+func (c *ChapterView) HasSlides() bool {
+	if c == nil || c.RenderedHTML == "" {
+		return false
+	}
+	return strings.Contains(string(c.RenderedHTML), `data-svg-variant="slide"`)
+}
+
+// PrintSlides extracts already-sanitized base64 SVG slide images from RenderedHTML in document order.
+// Only strict data:image/svg+xml;base64, URIs emitted by renderSVGBlock are accepted.
+func (c *ChapterView) PrintSlides() []SlidePrintView {
+	if !c.HasSlides() {
+		return nil
+	}
+	doc, err := xnethtml.Parse(strings.NewReader(string(c.RenderedHTML)))
+	if err != nil {
+		return nil
+	}
+	var slides []SlidePrintView
+	var walk func(*xnethtml.Node)
+	walk = func(n *xnethtml.Node) {
+		if n.Type == xnethtml.ElementNode && n.Data == "figure" {
+			var isSlide bool
+			for _, a := range n.Attr {
+				if a.Key == "data-svg-variant" && a.Val == "slide" {
+					isSlide = true
+					break
+				}
+			}
+			if isSlide {
+				for child := n.FirstChild; child != nil; child = child.NextSibling {
+					if child.Type == xnethtml.ElementNode && child.Data == "img" {
+						var src, alt string
+						for _, a := range child.Attr {
+							switch a.Key {
+							case "src":
+								src = a.Val
+							case "alt":
+								alt = a.Val
+							}
+						}
+						if strings.HasPrefix(src, "data:image/svg+xml;base64,") {
+							slides = append(slides, SlidePrintView{
+								DataURI: template.URL(src),
+								Alt:     alt,
+								Order:   len(slides) + 1,
+							})
+						}
+						break
+					}
+				}
+				return
+			}
+		}
+		for child := n.FirstChild; child != nil; child = child.NextSibling {
+			walk(child)
+		}
+	}
+	walk(doc)
+	return slides
 }
 
 type CommitSummaryView struct {
@@ -360,9 +431,13 @@ func (n *mermaidBlockNode) Dump(source []byte, level int) {
 
 type svgBlockNode struct {
 	ast.BaseBlock
-	Index   int
-	Variant string
-	Source  string
+	Index       int
+	Variant     string
+	Source      string
+	SlideOrder  int
+	SlideTotal  int
+	Figure      *SVGFigure
+	SanitizeErr error
 }
 
 func (n *svgBlockNode) Kind() ast.NodeKind { return KindSVGBlock }
@@ -596,6 +671,8 @@ func (t *svgASTTransformer) Transform(doc *ast.Document, reader text.Reader, pc 
 		return ast.WalkContinue, nil
 	})
 
+	nodes := make([]*svgBlockNode, 0, len(toReplace))
+	totalValidSlides := 0
 	for idx, rep := range toReplace {
 		var buf bytes.Buffer
 		lines := rep.cb.Lines()
@@ -603,10 +680,25 @@ func (t *svgASTTransformer) Transform(doc *ast.Document, reader text.Reader, pc 
 			seg := lines.At(i)
 			buf.Write(seg.Value(source))
 		}
+		src := buf.String()
+		fig, err := SanitizeSVG(src)
 		sNode := &svgBlockNode{
-			Index:   idx + 1,
-			Variant: rep.variant,
-			Source:  buf.String(),
+			Index:       idx + 1,
+			Variant:     rep.variant,
+			Source:      src,
+			Figure:      fig,
+			SanitizeErr: err,
+		}
+		if rep.variant == "slide" && err == nil {
+			totalValidSlides++
+			sNode.SlideOrder = totalValidSlides
+		}
+		nodes = append(nodes, sNode)
+	}
+	for idx, rep := range toReplace {
+		sNode := nodes[idx]
+		if sNode.Variant == "slide" && sNode.SanitizeErr == nil {
+			sNode.SlideTotal = totalValidSlides
 		}
 		if parent := rep.cb.Parent(); parent != nil {
 			parent.ReplaceChild(parent, rep.cb, sNode)
@@ -939,12 +1031,31 @@ func (r *ghostbookASTHTMLRenderer) renderMermaidBlock(w util.BufWriter, source [
 	return ast.WalkContinue, nil
 }
 
+func formatSlidePrintRef(order, total int, title string) string {
+	if order <= 0 {
+		order = 1
+	}
+	var label string
+	if total > 1 {
+		label = fmt.Sprintf("Slide %d of %d", order, total)
+	} else {
+		label = fmt.Sprintf("Slide %d", order)
+	}
+	if t := strings.TrimSpace(title); t != "" {
+		label += " · " + t
+	}
+	return fmt.Sprintf("%s — printed on landscape page %d", label, order)
+}
+
 func (r *ghostbookASTHTMLRenderer) renderSVGBlock(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
 	if !entering {
 		return ast.WalkContinue, nil
 	}
 	n := node.(*svgBlockNode)
-	fig, err := SanitizeSVG(n.Source)
+	fig, err := n.Figure, n.SanitizeErr
+	if fig == nil && err == nil {
+		fig, err = SanitizeSVG(n.Source)
+	}
 	if err != nil {
 		_, _ = w.WriteString(`<div class="callout callout-caution svg-figure-error" role="note"><p class="callout-title">Invalid SVG Figure</p><p>` + html.EscapeString(err.Error()) + `</p></div>` + "\n")
 		return ast.WalkContinue, nil
@@ -960,6 +1071,8 @@ func (r *ghostbookASTHTMLRenderer) renderSVGBlock(w util.BufWriter, source []byt
 		if fig.Title != "" {
 			extraAttrs += ` data-svg-title="` + html.EscapeString(fig.Title) + `"`
 		}
+		printRef := formatSlidePrintRef(n.SlideOrder, n.SlideTotal, fig.Title)
+		extraAttrs += ` data-svg-print-ref="` + html.EscapeString(printRef) + `"`
 	}
 	_, _ = w.WriteString(`<figure class="` + figClass + `" data-svg-index="` + idxAttr + `"` + extraAttrs + `><img class="svg-figure-img" src="data:image/svg+xml;base64,` + encoded + `" alt="` + altAttr + `" decoding="async"></figure>` + "\n")
 	return ast.WalkContinue, nil

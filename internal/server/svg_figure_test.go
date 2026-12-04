@@ -143,6 +143,45 @@ func TestStandaloneSVGFigureEndpoints_SecurityHeadersAndRevisionPinning(t *testi
 	if nfResp.StatusCode != http.StatusNotFound {
 		t.Fatalf("expected 404 for out-of-range SVG figure index, got %d", nfResp.StatusCode)
 	}
+
+	// 5. IT-SLIDE-PRINT-01: Slide chapters emit zero-UI mixed landscape+portrait print deck & 1-line refs;
+	// non-slide chapters and /print omit them; revision permalinks preserve historical slides.
+	for _, path := range []string{"/chapters/05-executive-slides", "/chapters/05-executive-slides/rev/r13"} {
+		resp, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		s := string(b)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 for %s, got %d", path, resp.StatusCode)
+		}
+		if csp := resp.Header.Get("Content-Security-Policy"); csp != server.DefaultContentSecurityPolicy {
+			t.Fatalf("unexpected CSP on %s: %q", path, csp)
+		}
+		if strings.Contains(s, "ZgotmplZ") {
+			t.Fatalf("mangled ZgotmplZ data URI on %s", path)
+		}
+		if strings.Count(s, `<figure class="print-slide-page"><img src="data:image/svg`) != 2 {
+			t.Fatalf("expected 2 print-slide-page figures on %s", path)
+		}
+		if !strings.Contains(s, `data-svg-print-ref="Slide 1 of 2 · Atlas Systems: Architecture`) ||
+			!strings.Contains(s, `data-svg-print-ref="Slide 2 of 2 · Atlas Systems: Q4 Readiness Scorecard`) {
+			t.Fatalf("missing slide print-ref attributes on %s", path)
+		}
+	}
+	for _, path := range []string{"/chapters/01-system-architecture", "/print"} {
+		resp, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if strings.Contains(string(b), "print-slides-deck") || strings.Contains(string(b), "slide-landscape") {
+			t.Fatalf("expected %s to omit mixed slide print deck CSS/markup", path)
+		}
+	}
 }
 
 func TestMCPInstructions_AutoAppendsSVGGuidanceForCustomStyleGuide(t *testing.T) {

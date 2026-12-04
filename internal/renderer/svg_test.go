@@ -201,11 +201,11 @@ func TestRenderMarkdownToHTML_SVGSlideVariantAndRawPrecedence(t *testing.T) {
 	}
 	s := string(htmlOut)
 
-	if !strings.Contains(s, `<figure class="svg-figure svg-figure-slide" data-svg-index="1" data-svg-variant="slide" data-svg-title="Slide One"><img class="svg-figure-img" src="data:image/svg+xml;base64,`) {
-		t.Fatalf("expected first svg slide figure with slide class, variant, and title attributes, got:\n%s", s)
+	if !strings.Contains(s, `<figure class="svg-figure svg-figure-slide" data-svg-index="1" data-svg-variant="slide" data-svg-title="Slide One" data-svg-print-ref="Slide 1 of 2 · Slide One — printed on landscape page 1"><img class="svg-figure-img" src="data:image/svg+xml;base64,`) {
+		t.Fatalf("expected first svg slide figure with slide class, variant, title, and print-ref attributes, got:\n%s", s)
 	}
-	if !strings.Contains(s, `<figure class="svg-figure svg-figure-slide" data-svg-index="2" data-svg-variant="slide" data-svg-title="Slide Two"><img class="svg-figure-img" src="data:image/svg+xml;base64,`) {
-		t.Fatalf("expected case-insensitive SVG SLIDE figure at index 2, got:\n%s", s)
+	if !strings.Contains(s, `<figure class="svg-figure svg-figure-slide" data-svg-index="2" data-svg-variant="slide" data-svg-title="Slide Two" data-svg-print-ref="Slide 2 of 2 · Slide Two — printed on landscape page 2"><img class="svg-figure-img" src="data:image/svg+xml;base64,`) {
+		t.Fatalf("expected case-insensitive SVG SLIDE figure at index 2 with exact 2-of-2 print-ref (ignoring malformed slide), got:\n%s", s)
 	}
 	if !strings.Contains(s, `<div class="code-frame"><div class="code-header"><span class="code-lang">svg</span>`) {
 		t.Fatalf("expected ```svg slide raw to stay a syntax-highlighted code frame, got:\n%s", s)
@@ -216,6 +216,39 @@ func TestRenderMarkdownToHTML_SVGSlideVariantAndRawPrecedence(t *testing.T) {
 	figs := renderer.ExtractSVGFigures(md)
 	if len(figs) != 3 {
 		t.Fatalf("expected 3 extracted renderable SVG figures (excluding svg slide raw), got %d", len(figs))
+	}
+
+	// Verify ChapterView.HasSlides and PrintSlides extract only the 2 valid sanitized slides
+	slideCh := &renderer.ChapterView{Slug: "deck", Title: "Executive Deck", RenderedHTML: htmlOut}
+	if !slideCh.HasSlides() {
+		t.Fatalf("expected HasSlides=true for slide chapter")
+	}
+	printSlides := slideCh.PrintSlides()
+	if len(printSlides) != 2 {
+		t.Fatalf("expected 2 valid PrintSlides (ignoring malformed slide and raw block), got %d", len(printSlides))
+	}
+	for i, ps := range printSlides {
+		if ps.Order != i+1 || !strings.HasPrefix(string(ps.DataURI), "data:image/svg+xml;base64,") {
+			t.Fatalf("unexpected PrintSlides[%d]: order=%d uri=%q", i, ps.Order, ps.DataURI)
+		}
+	}
+
+	// Regular SVG figure (non-slide) and untitled single slide behavior
+	regularHTML, _, _, _, err := renderer.RenderMarkdownToHTML("# Diagram\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 50\"><rect width=\"100\" height=\"50\"/></svg>\n```\n")
+	if err != nil {
+		t.Fatalf("RenderMarkdownToHTML regular svg: %v", err)
+	}
+	regularCh := &renderer.ChapterView{Slug: "diag", Title: "Diagram", RenderedHTML: regularHTML}
+	if regularCh.HasSlides() || len(regularCh.PrintSlides()) != 0 {
+		t.Fatalf("expected HasSlides=false and 0 PrintSlides for non-slide SVG chapter")
+	}
+
+	untitledSlideHTML, _, _, _, err := renderer.RenderMarkdownToHTML("# One Pager\n\n```svg slide\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 540\"><rect width=\"960\" height=\"540\"/></svg>\n```\n")
+	if err != nil {
+		t.Fatalf("RenderMarkdownToHTML untitled slide: %v", err)
+	}
+	if !strings.Contains(string(untitledSlideHTML), `data-svg-print-ref="Slide 1 — printed on landscape page 1"`) {
+		t.Fatalf("expected single untitled slide print-ref, got:\n%s", untitledSlideHTML)
 	}
 }
 

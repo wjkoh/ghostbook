@@ -540,3 +540,137 @@ func TestConditionalAssets_MathMermaidGatingAndImmutableHashedStatic(t *testing.
 		t.Errorf("mixed print page must load both KaTeX and Mermaid")
 	}
 }
+
+func TestMonographCraft_SlideMixedLandscapePortraitPrint_UT_SLIDE_HTML_01_CSS_01(t *testing.T) {
+	slideMD := "# Executive Deck\n\n" +
+		"```svg slide\n" +
+		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540"><title>Overview &amp; "Scope"</title><rect width="960" height="540" fill="#ffffff"/></svg>` + "\n" +
+		"```\n\n" +
+		"### Speaker Notes\n\nPortrait notes after slides.\n\n" +
+		"```svg slide\n" +
+		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540"><title>Progress</title><rect width="960" height="540" fill="#ffffff"/></svg>` + "\n" +
+		"```\n"
+
+	slideHTML, _, _, _, err := renderer.RenderMarkdownToHTML(slideMD)
+	if err != nil {
+		t.Fatalf("RenderMarkdownToHTML slideMD: %v", err)
+	}
+	plainHTML, _, _, _, err := renderer.RenderMarkdownToHTML("# Plain\n\nJust text.\n")
+	if err != nil {
+		t.Fatalf("RenderMarkdownToHTML plain: %v", err)
+	}
+
+	slideCh := &renderer.ChapterView{Slug: "05-slides", Title: "Executive Deck", RenderedHTML: slideHTML, LastCommitSHA: "abc1234", RevisionNumber: 5}
+	plainCh := &renderer.ChapterView{Slug: "01-plain", Title: "Plain", RenderedHTML: plainHTML, LastCommitSHA: "def5678", RevisionNumber: 1}
+	book := &renderer.RenderedBook{
+		BookTitle:          "Atlas Handbook",
+		HeadCommitSHA:      "abc1234",
+		HeadRevisionNumber: 5,
+		Chapters:           []*renderer.ChapterView{plainCh, slideCh},
+		BySlug:             map[string]*renderer.ChapterView{plainCh.Slug: plainCh, slideCh.Slug: slideCh},
+	}
+
+	// 1. Slide chapter emits valid HTML with hoisted print-slides-deck, named @page, 7.1in cap, and 1-line placeholder CSS
+	rawSlidePage, err := renderer.RenderChapterPage(renderer.ChapterPageData{Book: book, ActiveChapter: slideCh, BaseURL: "https://example.com"})
+	if err != nil {
+		t.Fatalf("RenderChapterPage slide: %v", err)
+	}
+	slidePageStr := string(rawSlidePage)
+	if strings.Contains(slidePageStr, "ZgotmplZ") {
+		t.Fatalf("html/template mangled data URI into ZgotmplZ")
+	}
+	for _, want := range []string{
+		`@page slide-landscape`,
+		`size: letter landscape;`,
+		`max-width: 7.1in !important;`,
+		`content: attr(data-svg-print-ref);`,
+		`<section class="print-slides-deck" aria-hidden="true">`,
+		`<figure class="print-slide-page"><img src="data:image/svg`,
+	} {
+		if !strings.Contains(slidePageStr, want) {
+			t.Errorf("slide chapter HTML missing %q", want)
+		}
+	}
+	if strings.Count(slidePageStr, `<figure class="print-slide-page">`) != 2 {
+		t.Errorf("expected exactly 2 .print-slide-page elements, got %d", strings.Count(slidePageStr, `<figure class="print-slide-page">`))
+	}
+	doc, err := html.Parse(bytes.NewReader(rawSlidePage))
+	if err != nil {
+		t.Fatalf("html.Parse slide chapter: %v", err)
+	}
+	seenIDs := make(map[string]bool)
+	decodedSlideImgs := 0
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode {
+			var classVal string
+			for _, a := range n.Attr {
+				if a.Key == "id" && a.Val != "" {
+					if seenIDs[a.Val] {
+						t.Errorf("duplicate element id %q in slide chapter HTML", a.Val)
+					}
+					seenIDs[a.Val] = true
+				}
+				if a.Key == "class" {
+					classVal = a.Val
+				}
+			}
+			if n.Data == "figure" && classVal == "print-slide-page" {
+				for c := n.FirstChild; c != nil; c = c.NextSibling {
+					if c.Type == html.ElementNode && c.Data == "img" {
+						for _, a := range c.Attr {
+							if a.Key == "src" && strings.HasPrefix(a.Val, "data:image/svg+xml;base64,") {
+								decodedSlideImgs++
+							}
+						}
+					}
+				}
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(doc)
+	if decodedSlideImgs != 2 {
+		t.Errorf("expected 2 decoded data:image/svg+xml;base64, slide images inside .print-slide-page, got %d", decodedSlideImgs)
+	}
+
+	// 2. Non-slide chapter and full-book /print must omit .print-slides-deck and @page slide-landscape
+	rawPlainPage, err := renderer.RenderChapterPage(renderer.ChapterPageData{Book: book, ActiveChapter: plainCh, BaseURL: "https://example.com"})
+	if err != nil {
+		t.Fatalf("RenderChapterPage plain: %v", err)
+	}
+	for _, forbidden := range []string{"print-slides-deck", "slide-landscape"} {
+		if strings.Contains(string(rawPlainPage), forbidden) {
+			t.Errorf("non-slide chapter HTML must not contain %q", forbidden)
+		}
+	}
+
+	rawFullPrint, err := renderer.RenderPrintPage(renderer.PrintPageData{Book: book, BaseURL: "https://example.com"})
+	if err != nil {
+		t.Fatalf("RenderPrintPage: %v", err)
+	}
+	for _, forbidden := range []string{"print-slides-deck", "slide-landscape"} {
+		if strings.Contains(string(rawFullPrint), forbidden) {
+			t.Errorf("full-book /print HTML must not contain %q", forbidden)
+		}
+	}
+
+	// 3. studio.css @media print keeps crisp square corners and overflow hidden on .svg-figure.svg-figure-slide
+	cssBytes, err := fs.ReadFile(renderer.EmbeddedAssetsFS(), "studio.css")
+	if err != nil {
+		t.Fatalf("read studio.css: %v", err)
+	}
+	cssStr := string(cssBytes)
+	printIdx := strings.Index(cssStr, "@layer print")
+	if printIdx < 0 {
+		t.Fatalf("studio.css missing @layer print")
+	}
+	printCSS := cssStr[printIdx:]
+	for _, want := range []string{"border-radius: 0 !important;", "overflow: hidden !important;"} {
+		if !strings.Contains(printCSS, want) {
+			t.Errorf("studio.css @layer print missing %q", want)
+		}
+	}
+}

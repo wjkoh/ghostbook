@@ -6,9 +6,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -1302,6 +1305,94 @@ func TestDemoVisualAudit_PrintAndA11y(t *testing.T) {
 	if pageCount < 4 {
 		t.Errorf("E2E-PRINT-PDF-01: expected multi-page full book PDF (>=4 pages), detected %d page markers", pageCount)
 	}
+
+	// E2E-SLIDE-MIXED-01 & E2E-SLIDE-PDF-01: Slide chapter Cmd+P prints Landscape slides first + Portrait notes after
+	cdp.navigate(t, ts.URL+"/chapters/05-executive-slides")
+	time.Sleep(500 * time.Millisecond)
+	cdp.eval(t, `setReaderTheme('dark')`)
+	time.Sleep(100 * time.Millisecond)
+
+	// Screen invariants: hidden print deck and zero double-counting by studio.js
+	screenSlideCheck := cdp.evalString(t, `(() => {
+		const deck = document.querySelector('.print-slides-deck');
+		const counters = Array.from(document.querySelectorAll('.svg-slide-counter')).map(el => el.textContent.trim());
+		return JSON.stringify({
+			deckDisplay: deck ? getComputedStyle(deck).display : 'missing',
+			deckImgCount: document.querySelectorAll('.print-slide-page img').length,
+			counters
+		});
+	})()`)
+	if !strings.Contains(screenSlideCheck, `"deckDisplay":"none"`) ||
+		!strings.Contains(screenSlideCheck, `"deckImgCount":2`) ||
+		!strings.Contains(screenSlideCheck, `"Slide 1 / 2","Slide 2 / 2"`) {
+		t.Errorf("E2E-SLIDE-MIXED-01: screen slide invariants failed: %s", screenSlideCheck)
+	}
+
+	// Emulated @media print invariants from Dark mode
+	_, _ = cdp.call("Emulation.setEmulatedMedia", map[string]any{"media": "print"})
+	slidePrintCheck := cdp.evalString(t, `(() => {
+		const deck = document.querySelector('.print-slides-deck');
+		const imgs = Array.from(document.querySelectorAll('.print-slide-page img'));
+		const inlineSlide = document.querySelector('#chapterProse .svg-figure.svg-figure-slide');
+		const inlineImg = inlineSlide ? inlineSlide.querySelector('img.svg-figure-img') : null;
+		const beforeContent = inlineSlide ? getComputedStyle(inlineSlide, '::before').content : '';
+		const shellMaxW = getComputedStyle(document.querySelector('.layout-shell')).maxWidth;
+		return JSON.stringify({
+			deckDisplay: deck ? getComputedStyle(deck).display : 'missing',
+			allLoaded: imgs.length === 2 && imgs.every(im => im.complete && im.naturalWidth === 960 && im.naturalHeight === 540),
+			inlineImgDisplay: inlineImg ? getComputedStyle(inlineImg).display : 'missing',
+			beforeContent,
+			shellMaxW
+		});
+	})()`)
+	_, _ = cdp.call("Emulation.setEmulatedMedia", map[string]any{"media": ""})
+	if !strings.Contains(slidePrintCheck, `"deckDisplay":"block"`) ||
+		!strings.Contains(slidePrintCheck, `"allLoaded":true`) ||
+		!strings.Contains(slidePrintCheck, `"inlineImgDisplay":"none"`) ||
+		!strings.Contains(slidePrintCheck, `printed on landscape page 1`) ||
+		!strings.Contains(slidePrintCheck, `"shellMaxW":"681.`) {
+		t.Errorf("E2E-SLIDE-MIXED-01: emulated print invariants failed: %s", slidePrintCheck)
+	}
+
+	// Real Page.printToPDF: Pages 1-2 US Letter Landscape [0 0 792 612], Page 3+ US Letter Portrait [0 0 612 792]
+	mediaBoxRe := regexp.MustCompile(`/MediaBox\s*\[\s*0\s+0\s+([0-9.]+)\s+([0-9.]+)\s*\]`)
+	assertMixedSlidePDF := func(label string, pdfBytes []byte) {
+		t.Helper()
+		if !bytes.HasPrefix(pdfBytes, []byte("%PDF-")) || len(pdfBytes) < 15_000 {
+			t.Errorf("%s: invalid PDF output (%d bytes)", label, len(pdfBytes))
+			return
+		}
+		pCount := bytes.Count(pdfBytes, []byte("/Type /Page\n")) + bytes.Count(pdfBytes, []byte("/Type /Page "))
+		boxes := mediaBoxRe.FindAllSubmatch(pdfBytes, -1)
+		if pCount < 3 || len(boxes) < 3 {
+			t.Errorf("%s: expected >=3 pages and >=3 MediaBoxes, got pages=%d boxes=%d", label, pCount, len(boxes))
+			return
+		}
+		for i := 0; i < 2; i++ {
+			w, _ := strconv.ParseFloat(string(boxes[i][1]), 64)
+			h, _ := strconv.ParseFloat(string(boxes[i][2]), 64)
+			if math.Abs(w-792) > 2 || math.Abs(h-612) > 2 {
+				t.Errorf("%s: expected Page %d US Letter Landscape (792x612 pt), got %.1fx%.1f", label, i+1, w, h)
+			}
+		}
+		for i := 2; i < len(boxes); i++ {
+			w, _ := strconv.ParseFloat(string(boxes[i][1]), 64)
+			h, _ := strconv.ParseFloat(string(boxes[i][2]), 64)
+			if math.Abs(w-612) > 2 || math.Abs(h-792) > 2 {
+				t.Errorf("%s: expected Page %d US Letter Portrait (612x792 pt), got %.1fx%.1f", label, i+1, w, h)
+			}
+		}
+	}
+
+	slidePDF := cdp.printToPDF(t, shot("20-print-slides-mixed-chapter.pdf"))
+	assertMixedSlidePDF("E2E-SLIDE-PDF-01", slidePDF)
+
+	// E2E-SLIDE-PRESENT-PRINT-01: Printing while inside Present mode produces the exact same mixed PDF
+	cdp.eval(t, `document.querySelector('.svg-slide-present-btn').click()`)
+	time.Sleep(250 * time.Millisecond)
+	presentPDF := cdp.printToPDF(t, "")
+	assertMixedSlidePDF("E2E-SLIDE-PRESENT-PRINT-01", presentPDF)
+	cdp.eval(t, `document.querySelector('.ghostbook-lightbox')?.close()`)
 
 	cdp.assertNoBrowserErrors(t, ts.URL)
 }

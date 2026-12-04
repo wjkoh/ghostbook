@@ -11,9 +11,126 @@
   {{.JSONLDDiscovery}}
   {{if .ActiveChapter.HasMath}}<link rel="stylesheet" href="/static/vendor/katex/katex.min.css">{{end}}
   <link rel="stylesheet" href="{{studioCSSURL}}">
+  {{if .ActiveChapter.HasSlides}}
+  <style>
+    @layer layout {
+      .print-slides-deck {
+        display: none;
+      }
+    }
+    @layer print {
+      @media print {
+        @page {
+          size: letter portrait;
+          margin: 0.65in 0.7in;
+        }
+        @page slide-landscape {
+          size: letter landscape;
+          margin: 0.3in;
+        }
+        html, body {
+          width: auto !important;
+          max-width: none !important;
+          margin: 0 !important;
+          padding: 0 !important;
+        }
+        .print-slides-deck {
+          display: block !important;
+          page: slide-landscape;
+          width: 100% !important;
+          margin: 0 !important;
+          padding: 0 !important;
+        }
+        .print-slide-page {
+          display: flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          width: 100% !important;
+          height: 7.85in !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          border: 0 !important;
+          overflow: hidden !important;
+          background: #ffffff !important;
+          break-after: page;
+          page-break-after: always;
+          break-inside: avoid;
+          page-break-inside: avoid;
+        }
+        .print-slide-page:last-child {
+          break-after: auto;
+          page-break-after: auto;
+        }
+        .print-slide-page img {
+          display: block !important;
+          width: 100% !important;
+          height: auto !important;
+          max-width: 100% !important;
+          max-height: 7.85in !important;
+          object-fit: contain !important;
+          margin: 0 !important;
+          border: 0 !important;
+        }
+        .layout-shell {
+          display: block !important;
+          page: auto;
+          width: 100% !important;
+          max-width: 7.1in !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          break-before: page;
+          page-break-before: always;
+        }
+        .main-column,
+        .chapter-container,
+        .chapter-container.has-prose-grid,
+        .book-prose.prose-grid {
+          max-width: 7.1in !important;
+          width: 100% !important;
+        }
+        #chapterProse .svg-figure.svg-figure-slide {
+          display: block !important;
+          width: 100% !important;
+          max-width: 100% !important;
+          margin: 6pt 0 8pt !important;
+          padding: 4.5pt 9pt !important;
+          border: 0.5pt solid #cccccc !important;
+          border-left: 2.5pt solid #222222 !important;
+          border-radius: 0 !important;
+          background: #f6f6f6 !important;
+          text-align: left !important;
+          box-shadow: none !important;
+          overflow: hidden !important;
+          break-inside: avoid;
+          page-break-inside: avoid;
+        }
+        #chapterProse .svg-figure.svg-figure-slide img.svg-figure-img,
+        #chapterProse .svg-figure.svg-figure-slide .svg-slide-bar {
+          display: none !important;
+        }
+        #chapterProse .svg-figure.svg-figure-slide::before {
+          content: attr(data-svg-print-ref);
+          display: block;
+          font-family: var(--font-sans);
+          font-size: 8.2pt;
+          font-weight: 600;
+          line-height: 1.35;
+          color: #222222;
+        }
+      }
+    }
+  </style>
+  {{end}}
 </head>
 <body data-active-slug="{{.ActiveChapter.Slug}}" data-active-rev="{{.ActiveChapter.LastCommitSHA}}" data-active-rev-num="{{.ActiveChapter.RevisionNumber}}" data-lifecycle-status="{{.ActiveChapter.LifecycleStatus}}" data-markdown-url="{{.MarkdownPath}}">
 {{template "skip_link" .}}
+{{if .ActiveChapter.HasSlides}}
+<section class="print-slides-deck" aria-hidden="true">
+  {{range .ActiveChapter.PrintSlides}}
+  <figure class="print-slide-page"><img src="{{.DataURI}}" alt="{{.Alt}}" decoding="async"></figure>
+  {{end}}
+</section>
+{{end}}
 <div class="layout-shell">
   {{template "sidebar" .}}
 

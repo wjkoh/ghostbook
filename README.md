@@ -64,6 +64,8 @@ The screenshots below were captured from a live 10-commit Ghostbook session auth
 
 ### Full-Width Executive Slide Decks (Fenced SVG Slides, Light Mode)
 
+Author 16:9 presentation slides directly inside chapters with fenced `svg slide` blocks. Pressing `Cmd+P` (`Ctrl+P` on Windows/Linux) on any slide chapter prints or saves a single PDF with all slides first (1 per page, full-width US Letter Landscape) followed automatically by the chapter's speaker notes, prose, and comments in US Letter Portrait with 1-line slide cross-references.
+
 ![Ghostbook chapter view rendering a full-width 16:9 executive briefing SVG slide with Present and Open SVG footer controls](docs/screenshots/06-svg-slides.png)
 
 ### Full-Viewport Slide Present Mode (Screen-Share Ready)
@@ -96,7 +98,7 @@ brew install wjkoh/tap/ghostbook
 
 ### Try Interactive Demo Mode (Zero Setup)
 
-Launch a local prepopulated demo book (`Atlas Systems Handbook`) with 13 multi-author commits, Mermaid diagrams, sanitized agent-authored SVG figures (a read-latency chart patched across revisions, a single-VM traffic boundary schematic, and a full-width two-slide 16:9 executive deck using `svg slide` with full-viewport dark-stage **Present** mode, 1-second auto-fading HUD, and `←` / `→` deck stepping), KaTeX math, section-level Git blame, open editorial callouts, a renamed chapter, a retired draft permalink, and ready-to-use local MCP credentials.
+Launch a local prepopulated demo book (`Atlas Systems Handbook`) with 13 multi-author commits, Mermaid diagrams, sanitized agent-authored SVG figures (a read-latency chart patched across revisions, a single-VM traffic boundary schematic, and a full-width two-slide 16:9 executive deck using `svg slide` with full-viewport dark-stage **Present** mode, 1-second auto-fading HUD, `←` / `→` deck stepping, and one-shortcut `Cmd+P` mixed landscape-slides + portrait-notes PDF printing), KaTeX math, section-level Git blame, open editorial callouts, a renamed chapter, a retired draft permalink, and ready-to-use local MCP credentials.
 
 Without cloning or installing anything (Go or Nix):
 

@@ -510,7 +510,7 @@ Use the left sidebar or jump directly into key areas:
 - Read [Chapter 1: System Architecture](/chapters/01-system-architecture) for Mermaid diagrams, comparative tables, an agent-authored SVG latency chart, and multi-author Git blame.
 - Explore [Chapter 2: Agent Authoring Workflow](/chapters/02-agent-workflow) for KaTeX equations, optimistic locking code snippets, and benchmark results.
 - Review [Chapter 4: Single-Binary Deployment](/chapters/04-deployment-ops) for a Caddy config snippet, sizing table, and an annotated SVG traffic-boundary and memory schematic.
-- Present [Chapter 5: Executive Briefing Slides](/chapters/05-executive-slides) for full-width 16:9 SVG presentation slides with keyboard-navigable full-screen deck mode.
+- Present [Chapter 5: Executive Briefing Slides](/chapters/05-executive-slides) for full-width 16:9 SVG presentation slides with keyboard-navigable full-screen deck mode and one-shortcut Cmd+P printing (landscape slides first, portrait speaker notes after).
 - Inspect [Style Guide & Rules](/STYLE_GUIDE) to see repository-managed editorial rules and active book configuration.
 - Open [Git Commit Log](/changelog) and [Agent Activity](/activity) to trace every commit and tool invocation.
 
@@ -858,7 +858,7 @@ const demoChapter5SlidesMarkdown = `# Chapter 5: Executive Briefing Slides
 
 Living Demo Edition · Author: Alice Chen
 
-These two 16:9 vector slides are authored directly in Markdown with fenced svg slide blocks and grounded in the live Atlas Systems Handbook figures. Click any slide or press Present to open full-screen deck view and step with arrow keys.
+These two 16:9 vector slides are authored directly in Markdown with fenced svg slide blocks and grounded in the live Atlas Systems Handbook figures. Click any slide or press Present to open full-screen deck view and step with arrow keys, or press Cmd+P (Ctrl+P on Windows/Linux) to print or save as PDF: slides print full-width in US Letter Landscape first, followed by speaker notes and comments in US Letter Portrait.
 
 ## 1. Slide 1: Architecture Overview
 
