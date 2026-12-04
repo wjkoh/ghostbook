@@ -300,7 +300,7 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 	cdp.eval(t, `toggleSidebar()`)
 	time.Sleep(250 * time.Millisecond)
 
-	// Open slide Present mode via Present button, verify full-viewport matte stage (~1408px at 1440x900), hidden caption, fullscreen button, and ArrowRight/ArrowLeft deck stepping
+	// Open slide Present mode via Present button, verify full-viewport matte stage (~1408px at 1440x900), minimal pill (no SVG link or fullscreen button), hidden caption, and real 1s auto-fade to opacity 0
 	slideLBOpen := cdp.evalString(t, `(() => {
 		const btn = document.querySelector('#chapterProse figure.svg-figure-slide[data-svg-index="1"] button.svg-slide-present-btn');
 		btn.click();
@@ -310,38 +310,37 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 		const counter = dlg ? dlg.querySelector('.lightbox-nav-counter') : null;
 		const prev = dlg ? dlg.querySelector('button[data-slide-nav="prev"]') : null;
 		const next = dlg ? dlg.querySelector('button[data-slide-nav="next"]') : null;
-		const fsBtn = dlg ? dlg.querySelector('button.lightbox-fullscreen-btn') : null;
+		const link = dlg ? dlg.querySelector('.lightbox-standalone-link') : null;
 		const caption = dlg ? dlg.querySelector('.lightbox-caption') : null;
-		const href = dlg ? (dlg.querySelector('.lightbox-standalone-link')?.getAttribute('href') || '') : '';
 		return JSON.stringify({
 			open: !!(dlg && dlg.open && dlg.classList.contains('is-slide-lightbox')),
+			dlgFocused: document.activeElement === dlg,
 			dlgWidth: dlg ? dlg.getBoundingClientRect().width : 0,
 			imgWidth: img ? img.getBoundingClientRect().width : 0,
 			navVisible: !!(nav && !nav.hidden),
 			counter: counter ? counter.textContent : '',
 			prevDisabled: !!(prev && prev.disabled),
 			nextDisabled: !!(next && next.disabled),
-			hasFullscreenBtn: !!(fsBtn && (!document.fullscreenEnabled || !fsBtn.hidden)),
-			captionHidden: !!(caption && getComputedStyle(caption).display === 'none'),
-			href
+			svgLinkHidden: !!(link && (link.hidden || getComputedStyle(link).display === 'none')),
+			captionHidden: !!(caption && (caption.hidden || getComputedStyle(caption).display === 'none'))
 		});
 	})()`)
 	var slideLB struct {
-		Open             bool    `json:"open"`
-		DlgWidth         float64 `json:"dlgWidth"`
-		ImgWidth         float64 `json:"imgWidth"`
-		NavVisible       bool    `json:"navVisible"`
-		Counter          string  `json:"counter"`
-		PrevDisabled     bool    `json:"prevDisabled"`
-		NextDisabled     bool    `json:"nextDisabled"`
-		HasFullscreenBtn bool    `json:"hasFullscreenBtn"`
-		CaptionHidden    bool    `json:"captionHidden"`
-		Href             string  `json:"href"`
+		Open          bool    `json:"open"`
+		DlgFocused    bool    `json:"dlgFocused"`
+		DlgWidth      float64 `json:"dlgWidth"`
+		ImgWidth      float64 `json:"imgWidth"`
+		NavVisible    bool    `json:"navVisible"`
+		Counter       string  `json:"counter"`
+		PrevDisabled  bool    `json:"prevDisabled"`
+		NextDisabled  bool    `json:"nextDisabled"`
+		SVGLinkHidden bool    `json:"svgLinkHidden"`
+		CaptionHidden bool    `json:"captionHidden"`
 	}
 	if err := json.Unmarshal([]byte(slideLBOpen), &slideLB); err != nil {
 		t.Fatalf("unmarshal slide lightbox state: %v (%s)", err, slideLBOpen)
 	}
-	if !slideLB.Open || !slideLB.NavVisible || slideLB.Counter != "Slide 1 / 2" || !slideLB.PrevDisabled || slideLB.NextDisabled || !slideLB.HasFullscreenBtn || !slideLB.CaptionHidden || !strings.Contains(slideLB.Href, "/figures/1.svg") {
+	if !slideLB.Open || !slideLB.DlgFocused || !slideLB.NavVisible || slideLB.Counter != "1 / 2" || !slideLB.PrevDisabled || slideLB.NextDisabled || !slideLB.SVGLinkHidden || !slideLB.CaptionHidden {
 		t.Errorf("ch5-slides invalid initial present-mode deck state: %+v", slideLB)
 	}
 	if slideLB.DlgWidth < 1430 || slideLB.ImgWidth < 1380 {
@@ -349,30 +348,39 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 	}
 	cdp.screenshotWithOptions(t, shot("03d-chapter5-slides-lightbox.png"), false)
 
-	// Verify 2-second HUD auto-fade activates hud-idle cleanly and ArrowRight wakes HUD & advances to Slide 2 / 2
-	time.Sleep(2200 * time.Millisecond)
-	if hudIdle := cdp.evalString(t, `String(document.querySelector('dialog.ghostbook-lightbox').classList.contains('hud-idle'))`); hudIdle != "true" {
-		t.Errorf("ch5-slides expected present-mode HUD to auto-fade (hud-idle) after 2s idle, got %s", hudIdle)
+	// Verify 1-second HUD auto-fade actually drops computed opacity to 0 and ArrowRight wakes HUD & advances to 2 / 2
+	time.Sleep(1400 * time.Millisecond)
+	fadeState := cdp.evalString(t, `(() => {
+		const dlg = document.querySelector('dialog.ghostbook-lightbox');
+		const tb = dlg.querySelector('.lightbox-toolbar');
+		return JSON.stringify({
+			idle: dlg.classList.contains('hud-idle'),
+			opacity: getComputedStyle(tb).opacity
+		});
+	})()`)
+	if !strings.Contains(fadeState, `"idle":true`) || !strings.Contains(fadeState, `"opacity":"0"`) {
+		t.Errorf("ch5-slides expected present-mode HUD to auto-fade to computed opacity 0 after 1s idle, got %s", fadeState)
 	}
 	cdp.pressKey(t, "ArrowRight", "ArrowRight", 39)
-	time.Sleep(120 * time.Millisecond)
+	time.Sleep(300 * time.Millisecond)
 	step2 := cdp.evalString(t, `(() => {
 		const dlg = document.querySelector('dialog.ghostbook-lightbox');
+		const tb = dlg.querySelector('.lightbox-toolbar');
 		const counter = dlg.querySelector('.lightbox-nav-counter').textContent;
-		const href = dlg.querySelector('.lightbox-standalone-link').getAttribute('href') || '';
 		const prevDis = dlg.querySelector('button[data-slide-nav="prev"]').disabled;
 		const nextDis = dlg.querySelector('button[data-slide-nav="next"]').disabled;
-		const wokeHud = !dlg.classList.contains('hud-idle');
-		return JSON.stringify({ counter, href, prevDis, nextDis, wokeHud });
+		const wokeHud = !dlg.classList.contains('hud-idle') && getComputedStyle(tb).opacity === '1';
+		const alt = dlg.querySelector('.lightbox-stage img.lightbox-svg-img')?.getAttribute('alt') || '';
+		return JSON.stringify({ counter, prevDis, nextDis, wokeHud, alt });
 	})()`)
-	if !strings.Contains(step2, `"Slide 2 / 2"`) || !strings.Contains(step2, `/figures/2.svg`) || !strings.Contains(step2, `"prevDis":false`) || !strings.Contains(step2, `"nextDis":true`) || !strings.Contains(step2, `"wokeHud":true`) {
+	if !strings.Contains(step2, `"2 / 2"`) || !strings.Contains(step2, `"prevDis":false`) || !strings.Contains(step2, `"nextDis":true`) || !strings.Contains(step2, `"wokeHud":true`) || !strings.Contains(step2, `Q4 Readiness Scorecard`) {
 		t.Errorf("ch5-slides ArrowRight failed to wake HUD or advance to Slide 2 / 2: %s", step2)
 	}
 	cdp.pressKey(t, "ArrowLeft", "ArrowLeft", 37)
 	time.Sleep(120 * time.Millisecond)
 	step1Back := cdp.evalString(t, `document.querySelector('dialog.ghostbook-lightbox .lightbox-nav-counter').textContent`)
-	if step1Back != "Slide 1 / 2" {
-		t.Errorf("ch5-slides ArrowLeft failed to return to Slide 1 / 2, got %q", step1Back)
+	if step1Back != "1 / 2" {
+		t.Errorf("ch5-slides ArrowLeft failed to return to 1 / 2, got %q", step1Back)
 	}
 	cdp.pressKey(t, "Escape", "Escape", 27)
 	time.Sleep(120 * time.Millisecond)

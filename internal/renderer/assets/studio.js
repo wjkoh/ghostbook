@@ -356,7 +356,7 @@ let ghostbookLightboxNav = null;
 let ghostbookLightboxPrevBtn = null;
 let ghostbookLightboxNextBtn = null;
 let ghostbookLightboxCounter = null;
-let ghostbookLightboxFullscreenBtn = null;
+let ghostbookLightboxCloseBtn = null;
 let ghostbookLightboxTrigger = null;
 let ghostbookLightboxSeq = 0;
 let ghostbookSlideDeckItems = [];
@@ -380,34 +380,7 @@ function wakeSlideHud() {
     if (ghostbookLightboxDialog && ghostbookLightboxDialog.open && ghostbookLightboxDialog.classList.contains('is-slide-lightbox')) {
       ghostbookLightboxDialog.classList.add('hud-idle');
     }
-  }, 2000);
-}
-
-function updateSlideFullscreenButton() {
-  if (!ghostbookLightboxFullscreenBtn) return;
-  const supported = !!(document.fullscreenEnabled && ghostbookLightboxDialog && typeof ghostbookLightboxDialog.requestFullscreen === 'function');
-  if (!supported) {
-    ghostbookLightboxFullscreenBtn.hidden = true;
-    return;
-  }
-  ghostbookLightboxFullscreenBtn.hidden = false;
-  const active = document.fullscreenElement === ghostbookLightboxDialog;
-  ghostbookLightboxFullscreenBtn.textContent = active ? '⤡ Exit Fullscreen' : '⤢ Fullscreen';
-  ghostbookLightboxFullscreenBtn.setAttribute('aria-pressed', String(active));
-}
-
-function toggleSlideFullscreen() {
-  if (!ghostbookLightboxDialog || !ghostbookLightboxDialog.open || !document.fullscreenEnabled) return;
-  wakeSlideHud();
-  try {
-    if (document.fullscreenElement === ghostbookLightboxDialog) {
-      if (typeof document.exitFullscreen === 'function') {
-        Promise.resolve(document.exitFullscreen()).catch(() => {});
-      }
-    } else if (typeof ghostbookLightboxDialog.requestFullscreen === 'function') {
-      Promise.resolve(ghostbookLightboxDialog.requestFullscreen()).catch(() => {});
-    }
-  } catch (_) {}
+  }, 1000);
 }
 
 function ensureGhostbookLightbox() {
@@ -415,6 +388,7 @@ function ensureGhostbookLightbox() {
   const dlg = document.createElement('dialog');
   dlg.className = 'ghostbook-lightbox';
   dlg.setAttribute('aria-label', 'Enlarged figure');
+  dlg.setAttribute('tabindex', '-1');
 
   const toolbar = document.createElement('div');
   toolbar.className = 'lightbox-toolbar';
@@ -428,7 +402,7 @@ function ensureGhostbookLightbox() {
   prevBtn.className = 'lightbox-nav-btn';
   prevBtn.setAttribute('data-slide-nav', 'prev');
   prevBtn.setAttribute('aria-label', 'Previous slide');
-  prevBtn.textContent = '← Prev';
+  prevBtn.textContent = '←';
   prevBtn.addEventListener('click', () => { stepGhostbookSlideDeck(-1); });
 
   const counter = document.createElement('span');
@@ -439,20 +413,12 @@ function ensureGhostbookLightbox() {
   nextBtn.className = 'lightbox-nav-btn';
   nextBtn.setAttribute('data-slide-nav', 'next');
   nextBtn.setAttribute('aria-label', 'Next slide');
-  nextBtn.textContent = 'Next →';
+  nextBtn.textContent = '→';
   nextBtn.addEventListener('click', () => { stepGhostbookSlideDeck(1); });
 
   nav.appendChild(prevBtn);
   nav.appendChild(counter);
   nav.appendChild(nextBtn);
-
-  const fsBtn = document.createElement('button');
-  fsBtn.type = 'button';
-  fsBtn.className = 'lightbox-fullscreen-btn';
-  fsBtn.setAttribute('aria-label', 'Toggle fullscreen presentation');
-  fsBtn.setAttribute('aria-pressed', 'false');
-  fsBtn.textContent = '⤢ Fullscreen';
-  fsBtn.addEventListener('click', toggleSlideFullscreen);
 
   const standaloneLink = document.createElement('a');
   standaloneLink.className = 'lightbox-standalone-link';
@@ -467,7 +433,6 @@ function ensureGhostbookLightbox() {
   closeBtn.addEventListener('click', () => { dlg.close(); });
 
   toolbar.appendChild(nav);
-  toolbar.appendChild(fsBtn);
   toolbar.appendChild(standaloneLink);
   toolbar.appendChild(closeBtn);
 
@@ -486,18 +451,10 @@ function ensureGhostbookLightbox() {
   });
   dlg.addEventListener('mousemove', wakeSlideHud);
   dlg.addEventListener('touchstart', wakeSlideHud, { passive: true });
-  document.addEventListener('fullscreenchange', () => {
-    updateSlideFullscreenButton();
-    wakeSlideHud();
-  });
   dlg.addEventListener('close', () => {
     clearSlideHudIdleTimer();
-    if (document.fullscreenElement === dlg && typeof document.exitFullscreen === 'function') {
-      try {
-        Promise.resolve(document.exitFullscreen()).catch(() => {});
-      } catch (_) {}
-    }
     dlg.classList.remove('is-slide-lightbox', 'hud-idle');
+    closeBtn.textContent = '× Close';
     stage.innerHTML = '';
     caption.textContent = '';
     standaloneLink.hidden = true;
@@ -521,8 +478,7 @@ function ensureGhostbookLightbox() {
   ghostbookLightboxPrevBtn = prevBtn;
   ghostbookLightboxNextBtn = nextBtn;
   ghostbookLightboxCounter = counter;
-  ghostbookLightboxFullscreenBtn = fsBtn;
-  updateSlideFullscreenButton();
+  ghostbookLightboxCloseBtn = closeBtn;
   return dlg;
 }
 
@@ -555,31 +511,20 @@ function renderSlideDeckAt(index) {
   ghostbookLightboxStage.innerHTML = '';
   ghostbookLightboxStage.appendChild(clone);
 
-  if (item.svgURL) {
-    ghostbookLightboxStandaloneLink.href = item.svgURL;
-    ghostbookLightboxStandaloneLink.textContent = '↗ SVG';
-    ghostbookLightboxStandaloneLink.title = 'Open standalone SVG';
-    ghostbookLightboxStandaloneLink.hidden = false;
-  } else {
-    ghostbookLightboxStandaloneLink.hidden = true;
-    ghostbookLightboxStandaloneLink.removeAttribute('href');
-  }
+  ghostbookLightboxStandaloneLink.hidden = true;
+  ghostbookLightboxStandaloneLink.removeAttribute('href');
 
   if (total > 1) {
     ghostbookLightboxNav.hidden = false;
-    ghostbookLightboxCounter.textContent = 'Slide ' + (clamped + 1) + ' / ' + total;
+    ghostbookLightboxCounter.textContent = (clamped + 1) + ' / ' + total;
     ghostbookLightboxPrevBtn.disabled = clamped === 0;
     ghostbookLightboxNextBtn.disabled = clamped === total - 1;
-    const labelPrefix = item.title ? (item.title + ' · ') : '';
-    ghostbookLightboxCaption.textContent = labelPrefix + 'Use ← / → to navigate · Esc to close';
-    ghostbookLightboxCaption.hidden = false;
   } else {
     ghostbookLightboxNav.hidden = true;
     ghostbookLightboxCounter.textContent = '';
-    const cap = item.title || item.alt || '';
-    ghostbookLightboxCaption.textContent = cap;
-    ghostbookLightboxCaption.hidden = !cap;
   }
+  ghostbookLightboxCaption.textContent = '';
+  ghostbookLightboxCaption.hidden = true;
   wakeSlideHud();
 }
 
@@ -616,11 +561,12 @@ function openSlideInLightbox(targetFig, triggerEl) {
   ghostbookSlideDeckItems = items;
   dlg.classList.add('is-slide-lightbox');
   dlg.classList.remove('hud-idle');
-  updateSlideFullscreenButton();
+  if (ghostbookLightboxCloseBtn) ghostbookLightboxCloseBtn.textContent = '×';
   renderSlideDeckAt(startIdx);
   if (!dlg.open) {
     dlg.showModal();
   }
+  dlg.focus({ preventScroll: true });
   wakeSlideHud();
 }
 
@@ -934,39 +880,31 @@ async function renderMermaidDiagramsOnce() {
 }
 
 document.addEventListener('keydown', (e) => {
-  if (ghostbookLightboxDialog && ghostbookLightboxDialog.open && ghostbookLightboxDialog.classList.contains('is-slide-lightbox')) {
-    const isTextInput = !!(e.target && e.target.closest && e.target.closest('input, textarea, select'));
-    if (!isTextInput && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'f') {
+  if (ghostbookLightboxDialog && ghostbookLightboxDialog.open && ghostbookLightboxDialog.classList.contains('is-slide-lightbox') && ghostbookSlideDeckItems.length > 1) {
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
       e.preventDefault();
-      toggleSlideFullscreen();
+      stepGhostbookSlideDeck(-1);
       return;
     }
-    if (ghostbookSlideDeckItems.length > 1) {
-      if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-        e.preventDefault();
-        stepGhostbookSlideDeck(-1);
-        return;
-      }
-      if (e.key === 'ArrowRight' || e.key === 'PageDown') {
-        e.preventDefault();
-        stepGhostbookSlideDeck(1);
-        return;
-      }
-      if (e.key === 'Home') {
-        e.preventDefault();
-        renderSlideDeckAt(0);
-        return;
-      }
-      if (e.key === 'End') {
-        e.preventDefault();
-        renderSlideDeckAt(ghostbookSlideDeckItems.length - 1);
-        return;
-      }
-      if (e.key === ' ' && !(e.target && e.target.closest && e.target.closest('button, a, input, textarea, select'))) {
-        e.preventDefault();
-        stepGhostbookSlideDeck(1);
-        return;
-      }
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+      e.preventDefault();
+      stepGhostbookSlideDeck(1);
+      return;
+    }
+    if (e.key === 'Home') {
+      e.preventDefault();
+      renderSlideDeckAt(0);
+      return;
+    }
+    if (e.key === 'End') {
+      e.preventDefault();
+      renderSlideDeckAt(ghostbookSlideDeckItems.length - 1);
+      return;
+    }
+    if (e.key === ' ' && !(e.target && e.target.closest && e.target.closest('button, a, input, textarea, select'))) {
+      e.preventDefault();
+      stepGhostbookSlideDeck(1);
+      return;
     }
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
