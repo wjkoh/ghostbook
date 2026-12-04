@@ -76,6 +76,12 @@ func TestSeedDemoBook_PopulatesRichLineageTimelineAndIdempotency(t *testing.T) {
 		t.Fatalf("UT-DEMO-02b: expected rendered sanitized svg-figure in Chapter 4 HTML")
 	}
 
+	// Verify Chapter 5 includes two full-width fenced svg slide executive slides
+	ch5 := snap.BySlug["05-executive-slides"]
+	if ch5 == nil || !strings.Contains(string(ch5.RenderedHTML), `class="svg-figure svg-figure-slide" data-svg-index="1" data-svg-variant="slide"`) || !strings.Contains(string(ch5.RenderedHTML), `class="svg-figure svg-figure-slide" data-svg-index="2" data-svg-variant="slide"`) {
+		t.Fatalf("UT-DEMO-02c: expected two rendered svg-figure-slide blocks in Chapter 5 HTML")
+	}
+
 	// Verify SeedDemoBook covers all 5 GitHub alerts and all 6 inline editorial callouts across active chapters
 	var allDemoHTML strings.Builder
 	for _, ch := range snap.Chapters {

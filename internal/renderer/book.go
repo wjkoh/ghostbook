@@ -360,13 +360,14 @@ func (n *mermaidBlockNode) Dump(source []byte, level int) {
 
 type svgBlockNode struct {
 	ast.BaseBlock
-	Index  int
-	Source string
+	Index   int
+	Variant string
+	Source  string
 }
 
 func (n *svgBlockNode) Kind() ast.NodeKind { return KindSVGBlock }
 func (n *svgBlockNode) Dump(source []byte, level int) {
-	ast.DumpHelper(n, source, level, map[string]string{"Index": strconv.Itoa(n.Index), "Source": n.Source}, nil)
+	ast.DumpHelper(n, source, level, map[string]string{"Index": strconv.Itoa(n.Index), "Variant": n.Variant, "Source": n.Source}, nil)
 }
 
 type mathBlockParser struct{}
@@ -550,25 +551,32 @@ func (t *mermaidASTTransformer) Transform(doc *ast.Document, reader text.Reader,
 	}
 }
 
-func isRenderableSVGFenceInfo(info string) bool {
+func parseSVGFenceInfo(info string) (bool, string) {
 	fields := strings.Fields(strings.TrimSpace(info))
 	if len(fields) == 0 || !strings.EqualFold(fields[0], "svg") {
-		return false
+		return false, ""
 	}
+	variant := ""
 	for _, tok := range fields[1:] {
 		switch strings.ToLower(tok) {
 		case "raw", "code", "source":
-			return false
+			return false, ""
+		case "slide":
+			variant = "slide"
 		}
 	}
-	return true
+	return true, variant
 }
 
 type svgASTTransformer struct{}
 
 func (t *svgASTTransformer) Transform(doc *ast.Document, reader text.Reader, pc parser.Context) {
 	source := reader.Source()
-	var toReplace []*ast.FencedCodeBlock
+	type svgReplacement struct {
+		cb      *ast.FencedCodeBlock
+		variant string
+	}
+	var toReplace []svgReplacement
 
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
@@ -581,26 +589,27 @@ func (t *svgASTTransformer) Transform(doc *ast.Document, reader text.Reader, pc 
 			} else {
 				info = string(cb.Language(source))
 			}
-			if isRenderableSVGFenceInfo(info) {
-				toReplace = append(toReplace, cb)
+			if okRender, variant := parseSVGFenceInfo(info); okRender {
+				toReplace = append(toReplace, svgReplacement{cb: cb, variant: variant})
 			}
 		}
 		return ast.WalkContinue, nil
 	})
 
-	for idx, cb := range toReplace {
+	for idx, rep := range toReplace {
 		var buf bytes.Buffer
-		lines := cb.Lines()
+		lines := rep.cb.Lines()
 		for i := 0; i < lines.Len(); i++ {
 			seg := lines.At(i)
 			buf.Write(seg.Value(source))
 		}
 		sNode := &svgBlockNode{
-			Index:  idx + 1,
-			Source: buf.String(),
+			Index:   idx + 1,
+			Variant: rep.variant,
+			Source:  buf.String(),
 		}
-		if parent := cb.Parent(); parent != nil {
-			parent.ReplaceChild(parent, cb, sNode)
+		if parent := rep.cb.Parent(); parent != nil {
+			parent.ReplaceChild(parent, rep.cb, sNode)
 		}
 	}
 }
@@ -943,7 +952,16 @@ func (r *ghostbookASTHTMLRenderer) renderSVGBlock(w util.BufWriter, source []byt
 	encoded := base64.StdEncoding.EncodeToString([]byte(fig.SanitizedSVG))
 	altAttr := html.EscapeString(fig.AltText)
 	idxAttr := strconv.Itoa(n.Index)
-	_, _ = w.WriteString(`<figure class="svg-figure" data-svg-index="` + idxAttr + `"><img class="svg-figure-img" src="data:image/svg+xml;base64,` + encoded + `" alt="` + altAttr + `" decoding="async"></figure>` + "\n")
+	figClass := "svg-figure"
+	extraAttrs := ""
+	if n.Variant == "slide" {
+		figClass = "svg-figure svg-figure-slide"
+		extraAttrs = ` data-svg-variant="slide"`
+		if fig.Title != "" {
+			extraAttrs += ` data-svg-title="` + html.EscapeString(fig.Title) + `"`
+		}
+	}
+	_, _ = w.WriteString(`<figure class="` + figClass + `" data-svg-index="` + idxAttr + `"` + extraAttrs + `><img class="svg-figure-img" src="data:image/svg+xml;base64,` + encoded + `" alt="` + altAttr + `" decoding="async"></figure>` + "\n")
 	return ast.WalkContinue, nil
 }
 

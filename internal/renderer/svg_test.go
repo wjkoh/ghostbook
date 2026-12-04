@@ -180,6 +180,45 @@ func TestRenderMarkdownToHTML_FencedSVGBlocksAndRawEscapeHatch(t *testing.T) {
 	}
 }
 
+func TestRenderMarkdownToHTML_SVGSlideVariantAndRawPrecedence(t *testing.T) {
+	md := "# Executive Deck\n\n" +
+		"```svg slide\n" +
+		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540"><title>Slide One</title><desc>Overview</desc><rect width="960" height="540" fill="#ffffff"/></svg>` + "\n" +
+		"```\n\n" +
+		"```SVG   SLIDE\n" +
+		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540"><title>Slide Two</title><rect width="960" height="540" fill="#ffffff"/></svg>` + "\n" +
+		"```\n\n" +
+		"```svg slide raw\n" +
+		`<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>` + "\n" +
+		"```\n\n" +
+		"```svg slide\n" +
+		`<div>bad slide</div>` + "\n" +
+		"```\n"
+
+	htmlOut, _, _, _, err := renderer.RenderMarkdownToHTML(md)
+	if err != nil {
+		t.Fatalf("RenderMarkdownToHTML: %v", err)
+	}
+	s := string(htmlOut)
+
+	if !strings.Contains(s, `<figure class="svg-figure svg-figure-slide" data-svg-index="1" data-svg-variant="slide" data-svg-title="Slide One"><img class="svg-figure-img" src="data:image/svg+xml;base64,`) {
+		t.Fatalf("expected first svg slide figure with slide class, variant, and title attributes, got:\n%s", s)
+	}
+	if !strings.Contains(s, `<figure class="svg-figure svg-figure-slide" data-svg-index="2" data-svg-variant="slide" data-svg-title="Slide Two"><img class="svg-figure-img" src="data:image/svg+xml;base64,`) {
+		t.Fatalf("expected case-insensitive SVG SLIDE figure at index 2, got:\n%s", s)
+	}
+	if !strings.Contains(s, `<div class="code-frame"><div class="code-header"><span class="code-lang">svg</span>`) {
+		t.Fatalf("expected ```svg slide raw to stay a syntax-highlighted code frame, got:\n%s", s)
+	}
+	if !strings.Contains(s, `class="callout callout-caution svg-figure-error"`) {
+		t.Fatalf("expected malformed svg slide block to fail closed into .svg-figure-error, got:\n%s", s)
+	}
+	figs := renderer.ExtractSVGFigures(md)
+	if len(figs) != 3 {
+		t.Fatalf("expected 3 extracted renderable SVG figures (excluding svg slide raw), got %d", len(figs))
+	}
+}
+
 func TestRendererHardening_SVGBillionLaughsCSSEscapesMarkdownASTAndStaticHandler(t *testing.T) {
 	// 1. Nested <use> billion-laughs expansion must be rejected
 	billionLaughs := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">

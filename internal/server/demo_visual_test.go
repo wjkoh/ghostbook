@@ -238,6 +238,158 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 	assertNoOverflow("ch4-mobile")
 	cdp.screenshotWithOptions(t, shot("03c-chapter4-mobile-full.png"), true)
 
+	// 3d. Chapter 5: Executive Briefing Slides (/chapters/05-executive-slides)
+	cdp.setViewport(t, 1440, 900, false)
+	cdp.navigate(t, ts.URL+"/chapters/05-executive-slides")
+	time.Sleep(300 * time.Millisecond)
+	assertNoOverflow("ch5-slides-desktop-light")
+	slideGeomRaw := cdp.evalString(t, `(() => {
+		const slides = Array.from(document.querySelectorAll('#chapterProse figure.svg-figure.svg-figure-slide'));
+		if (slides.length !== 2) return JSON.stringify({ err: 'count:' + slides.length });
+		const s1 = slides[0];
+		const img1 = s1.querySelector('img.svg-figure-img');
+		const bar1 = s1.querySelector('figcaption.svg-slide-bar');
+		const presentBtn = s1.querySelector('button.svg-slide-present-btn');
+		const openBadge = s1.querySelector('a.svg-expand-badge');
+		const s1Rect = s1.getBoundingClientRect();
+		const imgRect = img1.getBoundingClientRect();
+		const barRect = bar1.getBoundingClientRect();
+		const pRect = document.querySelector('#chapterProse p').getBoundingClientRect();
+		return JSON.stringify({
+			figWidth: s1Rect.width,
+			imgWidth: imgRect.width,
+			proseWidth: pRect.width,
+			barBelowImg: barRect.top >= imgRect.bottom - 1,
+			hasPresent: !!presentBtn,
+			hasOpenHref: !!(openBadge && (openBadge.getAttribute('href') || '').includes('/figures/1.svg')),
+			loaded: !!(img1.complete && img1.naturalWidth === 960 && img1.naturalHeight === 540)
+		});
+	})()`)
+	var slideGeom struct {
+		Err         string  `json:"err"`
+		FigWidth    float64 `json:"figWidth"`
+		ImgWidth    float64 `json:"imgWidth"`
+		ProseWidth  float64 `json:"proseWidth"`
+		BarBelowImg bool    `json:"barBelowImg"`
+		HasPresent  bool    `json:"hasPresent"`
+		HasOpenHref bool    `json:"hasOpenHref"`
+		Loaded      bool    `json:"loaded"`
+	}
+	if err := json.Unmarshal([]byte(slideGeomRaw), &slideGeom); err != nil {
+		t.Fatalf("unmarshal ch5 slide geometry: %v (%s)", err, slideGeomRaw)
+	}
+	if slideGeom.Err != "" || !slideGeom.Loaded || !slideGeom.BarBelowImg || !slideGeom.HasPresent || !slideGeom.HasOpenHref {
+		t.Errorf("ch5-slides invalid structure/loading: %+v", slideGeom)
+	}
+	if slideGeom.ImgWidth < 1040 || slideGeom.ImgWidth <= slideGeom.ProseWidth+300 {
+		t.Errorf("ch5-slides expected full-width slide img > 1040px at 1440px viewport (prose=%.1f), got %.1f", slideGeom.ProseWidth, slideGeom.ImgWidth)
+	}
+	cdp.screenshotWithOptions(t, shot("03d-chapter5-slides-light-top.png"), false)
+	cdp.screenshotWithOptions(t, shot("03d-chapter5-slides-light-full.png"), true)
+
+	// Collapse sidebar at 1440px and verify slide widens cleanly up to ~1360px with zero overflow
+	cdp.eval(t, `toggleSidebar()`)
+	time.Sleep(250 * time.Millisecond)
+	assertNoOverflow("ch5-slides-desktop-collapsed")
+	collapsedWidthOK := cdp.evalString(t, `String(document.querySelector('#chapterProse figure.svg-figure-slide img.svg-figure-img').getBoundingClientRect().width >= 1300)`)
+	if collapsedWidthOK != "true" {
+		gotW := cdp.evalString(t, `String(Math.round(document.querySelector('#chapterProse figure.svg-figure-slide img.svg-figure-img').getBoundingClientRect().width))`)
+		t.Errorf("ch5-slides expected collapsed-sidebar slide width >= 1300px, got %s", gotW)
+	}
+	cdp.screenshotWithOptions(t, shot("03d-chapter5-slides-collapsed.png"), false)
+	cdp.eval(t, `toggleSidebar()`)
+	time.Sleep(250 * time.Millisecond)
+
+	// Open slide lightbox via Present button, verify aspect-scaled width > 1050px and ArrowRight/ArrowLeft deck stepping
+	slideLBOpen := cdp.evalString(t, `(() => {
+		const btn = document.querySelector('#chapterProse figure.svg-figure-slide[data-svg-index="1"] button.svg-slide-present-btn');
+		btn.click();
+		const dlg = document.querySelector('dialog.ghostbook-lightbox');
+		const img = dlg ? dlg.querySelector('.lightbox-stage img.lightbox-svg-img') : null;
+		const nav = dlg ? dlg.querySelector('.lightbox-nav') : null;
+		const counter = dlg ? dlg.querySelector('.lightbox-nav-counter') : null;
+		const prev = dlg ? dlg.querySelector('button[data-slide-nav="prev"]') : null;
+		const next = dlg ? dlg.querySelector('button[data-slide-nav="next"]') : null;
+		const caption = dlg ? dlg.querySelector('.lightbox-caption') : null;
+		const href = dlg ? (dlg.querySelector('.lightbox-standalone-link')?.getAttribute('href') || '') : '';
+		return JSON.stringify({
+			open: !!(dlg && dlg.open && dlg.classList.contains('is-slide-lightbox')),
+			imgWidth: img ? img.getBoundingClientRect().width : 0,
+			navVisible: !!(nav && !nav.hidden),
+			counter: counter ? counter.textContent : '',
+			prevDisabled: !!(prev && prev.disabled),
+			nextDisabled: !!(next && next.disabled),
+			captionHasButtonText: !!(caption && caption.textContent.includes('Present')),
+			href
+		});
+	})()`)
+	var slideLB struct {
+		Open                 bool    `json:"open"`
+		ImgWidth             float64 `json:"imgWidth"`
+		NavVisible           bool    `json:"navVisible"`
+		Counter              string  `json:"counter"`
+		PrevDisabled         bool    `json:"prevDisabled"`
+		NextDisabled         bool    `json:"nextDisabled"`
+		CaptionHasButtonText bool    `json:"captionHasButtonText"`
+		Href                 string  `json:"href"`
+	}
+	if err := json.Unmarshal([]byte(slideLBOpen), &slideLB); err != nil {
+		t.Fatalf("unmarshal slide lightbox state: %v (%s)", err, slideLBOpen)
+	}
+	if !slideLB.Open || !slideLB.NavVisible || slideLB.Counter != "Slide 1 / 2" || !slideLB.PrevDisabled || slideLB.NextDisabled || slideLB.CaptionHasButtonText || !strings.Contains(slideLB.Href, "/figures/1.svg") {
+		t.Errorf("ch5-slides invalid initial lightbox deck state: %+v", slideLB)
+	}
+	if slideLB.ImgWidth < 1050 {
+		t.Errorf("ch5-slides expected enlarged lightbox SVG width >= 1050px (larger than 960px natural width), got %.1f", slideLB.ImgWidth)
+	}
+	cdp.screenshotWithOptions(t, shot("03d-chapter5-slides-lightbox.png"), false)
+
+	// Step forward with ArrowRight -> Slide 2 / 2, then ArrowLeft -> Slide 1 / 2, then Escape -> closes & restores focus
+	cdp.pressKey(t, "ArrowRight", "ArrowRight", 39)
+	time.Sleep(120 * time.Millisecond)
+	step2 := cdp.evalString(t, `(() => {
+		const dlg = document.querySelector('dialog.ghostbook-lightbox');
+		const counter = dlg.querySelector('.lightbox-nav-counter').textContent;
+		const href = dlg.querySelector('.lightbox-standalone-link').getAttribute('href') || '';
+		const prevDis = dlg.querySelector('button[data-slide-nav="prev"]').disabled;
+		const nextDis = dlg.querySelector('button[data-slide-nav="next"]').disabled;
+		return JSON.stringify({ counter, href, prevDis, nextDis });
+	})()`)
+	if !strings.Contains(step2, `"Slide 2 / 2"`) || !strings.Contains(step2, `/figures/2.svg`) || !strings.Contains(step2, `"prevDis":false`) || !strings.Contains(step2, `"nextDis":true`) {
+		t.Errorf("ch5-slides ArrowRight failed to advance to Slide 2 / 2: %s", step2)
+	}
+	cdp.pressKey(t, "ArrowLeft", "ArrowLeft", 37)
+	time.Sleep(120 * time.Millisecond)
+	step1Back := cdp.evalString(t, `document.querySelector('dialog.ghostbook-lightbox .lightbox-nav-counter').textContent`)
+	if step1Back != "Slide 1 / 2" {
+		t.Errorf("ch5-slides ArrowLeft failed to return to Slide 1 / 2, got %q", step1Back)
+	}
+	cdp.pressKey(t, "Escape", "Escape", 27)
+	time.Sleep(120 * time.Millisecond)
+	slideRestored := cdp.evalString(t, `(() => {
+		const dlg = document.querySelector('dialog.ghostbook-lightbox');
+		const btn = document.querySelector('#chapterProse figure.svg-figure-slide[data-svg-index="1"] button.svg-slide-present-btn');
+		return String(!dlg.open && !dlg.classList.contains('is-slide-lightbox') && document.activeElement === btn);
+	})()`)
+	if slideRestored != "true" {
+		t.Errorf("ch5-slides Escape failed to close lightbox, clear slide class, or restore focus to Present button")
+	}
+
+	// Dark mode, 1180px laptop, and 390px mobile checks for Chapter 5 slides
+	cdp.eval(t, `setReaderTheme('dark')`)
+	time.Sleep(150 * time.Millisecond)
+	assertNoOverflow("ch5-slides-dark")
+	cdp.screenshotWithOptions(t, shot("03d-chapter5-slides-dark.png"), false)
+	cdp.eval(t, `setReaderTheme('light')`)
+	cdp.setViewport(t, 1180, 800, false)
+	time.Sleep(150 * time.Millisecond)
+	assertNoOverflow("ch5-slides-laptop-1180")
+	cdp.setViewport(t, 390, 844, true)
+	cdp.navigate(t, ts.URL+"/chapters/05-executive-slides")
+	time.Sleep(250 * time.Millisecond)
+	assertNoOverflow("ch5-slides-mobile")
+	cdp.screenshotWithOptions(t, shot("03d-chapter5-slides-mobile.png"), true)
+
 	// 4. Outdated revision permalink (with diff expanded)
 	cdp.setViewport(t, 1440, 900, false)
 	cdp.navigate(t, ts.URL+"/chapters/"+demoRes.OutdatedChapterSlug+"/rev/"+demoRes.OutdatedRevision)

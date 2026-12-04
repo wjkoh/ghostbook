@@ -112,6 +112,28 @@ func TestStandaloneSVGFigureEndpoints_SecurityHeadersAndRevisionPinning(t *testi
 		t.Fatalf("expected Chapter 4 SVG schematic, got status=%d body=%s", ch4Resp.StatusCode, string(ch4Bytes))
 	}
 
+	// 3b. Chapter 5 full-width svg slide endpoints
+	for _, tc := range []struct {
+		path string
+		want string
+	}{
+		{"/chapters/05-executive-slides/figures/1.svg", "Atlas Systems: Architecture"},
+		{"/chapters/05-executive-slides/figures/2.svg", "Q4 Readiness Scorecard"},
+	} {
+		sResp, err := http.Get(ts.URL + tc.path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", tc.path, err)
+		}
+		sBytes, _ := io.ReadAll(sResp.Body)
+		_ = sResp.Body.Close()
+		if sResp.StatusCode != http.StatusOK || !strings.Contains(string(sBytes), tc.want) {
+			t.Fatalf("expected 200 with %q for %s, got status=%d", tc.want, tc.path, sResp.StatusCode)
+		}
+		if csp := sResp.Header.Get("Content-Security-Policy"); csp != server.StandaloneSVGContentSecurityPolicy {
+			t.Fatalf("expected sandbox CSP on %s, got %q", tc.path, csp)
+		}
+	}
+
 	// 4. Out-of-range figure index returns 404
 	nfResp, err := http.Get(ts.URL + "/chapters/01-system-architecture/figures/99.svg")
 	if err != nil {

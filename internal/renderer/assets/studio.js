@@ -352,8 +352,14 @@ let ghostbookLightboxDialog = null;
 let ghostbookLightboxStage = null;
 let ghostbookLightboxCaption = null;
 let ghostbookLightboxStandaloneLink = null;
+let ghostbookLightboxNav = null;
+let ghostbookLightboxPrevBtn = null;
+let ghostbookLightboxNextBtn = null;
+let ghostbookLightboxCounter = null;
 let ghostbookLightboxTrigger = null;
 let ghostbookLightboxSeq = 0;
+let ghostbookSlideDeckItems = [];
+let ghostbookSlideDeckIndex = -1;
 
 function ensureGhostbookLightbox() {
   if (ghostbookLightboxDialog) return ghostbookLightboxDialog;
@@ -363,6 +369,33 @@ function ensureGhostbookLightbox() {
 
   const toolbar = document.createElement('div');
   toolbar.className = 'lightbox-toolbar';
+
+  const nav = document.createElement('div');
+  nav.className = 'lightbox-nav';
+  nav.hidden = true;
+
+  const prevBtn = document.createElement('button');
+  prevBtn.type = 'button';
+  prevBtn.className = 'lightbox-nav-btn';
+  prevBtn.setAttribute('data-slide-nav', 'prev');
+  prevBtn.setAttribute('aria-label', 'Previous slide');
+  prevBtn.textContent = '← Prev';
+  prevBtn.addEventListener('click', () => { stepGhostbookSlideDeck(-1); });
+
+  const counter = document.createElement('span');
+  counter.className = 'lightbox-nav-counter';
+
+  const nextBtn = document.createElement('button');
+  nextBtn.type = 'button';
+  nextBtn.className = 'lightbox-nav-btn';
+  nextBtn.setAttribute('data-slide-nav', 'next');
+  nextBtn.setAttribute('aria-label', 'Next slide');
+  nextBtn.textContent = 'Next →';
+  nextBtn.addEventListener('click', () => { stepGhostbookSlideDeck(1); });
+
+  nav.appendChild(prevBtn);
+  nav.appendChild(counter);
+  nav.appendChild(nextBtn);
 
   const standaloneLink = document.createElement('a');
   standaloneLink.className = 'lightbox-standalone-link';
@@ -376,6 +409,7 @@ function ensureGhostbookLightbox() {
   closeBtn.textContent = '× Close';
   closeBtn.addEventListener('click', () => { dlg.close(); });
 
+  toolbar.appendChild(nav);
   toolbar.appendChild(standaloneLink);
   toolbar.appendChild(closeBtn);
 
@@ -393,10 +427,15 @@ function ensureGhostbookLightbox() {
     if (ev.target === dlg) dlg.close();
   });
   dlg.addEventListener('close', () => {
+    dlg.classList.remove('is-slide-lightbox');
     stage.innerHTML = '';
     caption.textContent = '';
     standaloneLink.hidden = true;
     standaloneLink.removeAttribute('href');
+    nav.hidden = true;
+    counter.textContent = '';
+    ghostbookSlideDeckItems = [];
+    ghostbookSlideDeckIndex = -1;
     if (ghostbookLightboxTrigger && typeof ghostbookLightboxTrigger.focus === 'function') {
       ghostbookLightboxTrigger.focus();
     }
@@ -408,7 +447,104 @@ function ensureGhostbookLightbox() {
   ghostbookLightboxStage = stage;
   ghostbookLightboxCaption = caption;
   ghostbookLightboxStandaloneLink = standaloneLink;
+  ghostbookLightboxNav = nav;
+  ghostbookLightboxPrevBtn = prevBtn;
+  ghostbookLightboxNextBtn = nextBtn;
+  ghostbookLightboxCounter = counter;
   return dlg;
+}
+
+function buildLightboxImageNode(img, isSVGFigure, isSlide) {
+  const clone = document.createElement('img');
+  clone.src = img.currentSrc || img.src;
+  clone.alt = img.getAttribute('alt') || 'figure';
+  if (isSVGFigure) {
+    clone.className = 'lightbox-svg-img';
+    const nw = img.naturalWidth || 0;
+    const nh = img.naturalHeight || 0;
+    let aspect = isSlide ? (16 / 9) : 0;
+    if (nw > 0 && nh > 0) {
+      aspect = Math.min(4.0, Math.max(0.25, nw / nh));
+    }
+    if (aspect > 0) {
+      clone.style.setProperty('--svg-aspect', aspect.toFixed(4));
+    }
+  }
+  return clone;
+}
+
+function renderSlideDeckAt(index) {
+  if (!ghostbookSlideDeckItems.length) return;
+  const clamped = Math.max(0, Math.min(ghostbookSlideDeckItems.length - 1, index));
+  ghostbookSlideDeckIndex = clamped;
+  const item = ghostbookSlideDeckItems[clamped];
+  const total = ghostbookSlideDeckItems.length;
+  const clone = buildLightboxImageNode(item.img, true, true);
+  ghostbookLightboxStage.innerHTML = '';
+  ghostbookLightboxStage.appendChild(clone);
+
+  if (item.svgURL) {
+    ghostbookLightboxStandaloneLink.href = item.svgURL;
+    ghostbookLightboxStandaloneLink.textContent = '↗ Open standalone SVG';
+    ghostbookLightboxStandaloneLink.hidden = false;
+  } else {
+    ghostbookLightboxStandaloneLink.hidden = true;
+    ghostbookLightboxStandaloneLink.removeAttribute('href');
+  }
+
+  if (total > 1) {
+    ghostbookLightboxNav.hidden = false;
+    ghostbookLightboxCounter.textContent = 'Slide ' + (clamped + 1) + ' / ' + total;
+    ghostbookLightboxPrevBtn.disabled = clamped === 0;
+    ghostbookLightboxNextBtn.disabled = clamped === total - 1;
+    const labelPrefix = item.title ? (item.title + ' · ') : '';
+    ghostbookLightboxCaption.textContent = labelPrefix + 'Use ← / → to navigate · Esc to close';
+    ghostbookLightboxCaption.hidden = false;
+  } else {
+    ghostbookLightboxNav.hidden = true;
+    ghostbookLightboxCounter.textContent = '';
+    const cap = item.title || item.alt || '';
+    ghostbookLightboxCaption.textContent = cap;
+    ghostbookLightboxCaption.hidden = !cap;
+  }
+}
+
+function stepGhostbookSlideDeck(delta) {
+  if (ghostbookSlideDeckItems.length <= 1 || ghostbookSlideDeckIndex < 0) return;
+  const next = ghostbookSlideDeckIndex + delta;
+  if (next < 0 || next >= ghostbookSlideDeckItems.length) return;
+  renderSlideDeckAt(next);
+}
+
+function openSlideInLightbox(targetFig, triggerEl) {
+  const dlg = ensureGhostbookLightbox();
+  if (typeof dlg.showModal !== 'function') return;
+  const scope = document.getElementById('chapterProse') || document;
+  const slideFigs = Array.from(scope.querySelectorAll('.svg-figure.svg-figure-slide'));
+  const items = [];
+  let startIdx = 0;
+  slideFigs.forEach((fig) => {
+    const img = fig.querySelector('img.svg-figure-img');
+    if (!img) return;
+    if (fig === targetFig) {
+      startIdx = items.length;
+    }
+    items.push({
+      fig,
+      img,
+      alt: img.getAttribute('alt') || 'Slide',
+      title: (fig.getAttribute('data-svg-title') || '').trim(),
+      svgURL: fig.getAttribute('data-svg-url') || ''
+    });
+  });
+  if (!items.length) return;
+  ghostbookLightboxTrigger = triggerEl;
+  ghostbookSlideDeckItems = items;
+  dlg.classList.add('is-slide-lightbox');
+  renderSlideDeckAt(startIdx);
+  if (!dlg.open) {
+    dlg.showModal();
+  }
 }
 
 function namespaceClonedSVGIds(svgEl, prefix) {
@@ -471,6 +607,10 @@ function namespaceClonedSVGIds(svgEl, prefix) {
 function openGhostbookLightbox(triggerEl, contentNode, captionText, standaloneHref, standaloneLabel) {
   const dlg = ensureGhostbookLightbox();
   if (typeof dlg.showModal !== 'function') return;
+  dlg.classList.remove('is-slide-lightbox');
+  ghostbookSlideDeckItems = [];
+  ghostbookSlideDeckIndex = -1;
+  if (ghostbookLightboxNav) ghostbookLightboxNav.hidden = true;
   ghostbookLightboxTrigger = triggerEl;
   ghostbookLightboxStage.innerHTML = '';
   ghostbookLightboxStage.appendChild(contentNode);
@@ -509,12 +649,76 @@ function initCodeCopyButtons() {
 }
 
 function attachSVGFigureAffordances() {
+  const slideFigs = Array.from(document.querySelectorAll('.svg-figure.svg-figure-slide'));
+  const totalSlides = slideFigs.length;
+  let slideOrder = 0;
+
   document.querySelectorAll('.svg-figure').forEach((fig, i) => {
     const rawIdx = parseInt(fig.getAttribute('data-svg-index') || '', 10);
     const idx = Number.isFinite(rawIdx) && rawIdx > 0 ? rawIdx : (i + 1);
     const svgURL = buildSVGFigureURL(idx);
     fig.setAttribute('data-svg-index', String(idx));
     fig.setAttribute('data-svg-url', svgURL);
+
+    if (fig.classList.contains('svg-figure-slide')) {
+      slideOrder++;
+      const slidePos = slideOrder;
+      let bar = fig.querySelector('figcaption.svg-slide-bar');
+      if (!bar) {
+        bar = document.createElement('figcaption');
+        bar.className = 'svg-slide-bar';
+
+        const meta = document.createElement('span');
+        meta.className = 'svg-slide-meta';
+
+        const counter = document.createElement('span');
+        counter.className = 'svg-slide-counter';
+        counter.textContent = totalSlides > 1 ? ('Slide ' + slidePos + ' / ' + totalSlides) : 'Slide';
+        meta.appendChild(counter);
+
+        const img = fig.querySelector('img.svg-figure-img');
+        const titleText = (fig.getAttribute('data-svg-title') || (img ? img.getAttribute('alt') : '') || '').trim();
+        if (titleText && titleText !== 'Vector figure') {
+          const titleSpan = document.createElement('span');
+          titleSpan.className = 'svg-slide-title';
+          titleSpan.textContent = titleText;
+          meta.appendChild(titleSpan);
+        }
+
+        const actions = document.createElement('span');
+        actions.className = 'svg-slide-actions';
+
+        const presentBtn = document.createElement('button');
+        presentBtn.type = 'button';
+        presentBtn.className = 'svg-slide-btn svg-slide-present-btn';
+        presentBtn.textContent = '⤢ Present';
+        presentBtn.title = 'Open full-screen slide view';
+        presentBtn.setAttribute('aria-label', 'Present slide ' + slidePos + ' full screen');
+        presentBtn.addEventListener('click', () => {
+          openSlideInLightbox(fig, presentBtn);
+        });
+
+        const badge = document.createElement('a');
+        badge.className = 'svg-slide-btn svg-expand-badge';
+        badge.href = svgURL;
+        badge.textContent = '↗ Open SVG';
+        badge.title = 'Open standalone SVG (' + svgURL + ')';
+
+        actions.appendChild(presentBtn);
+        actions.appendChild(badge);
+        bar.appendChild(meta);
+        bar.appendChild(actions);
+        fig.appendChild(bar);
+      } else {
+        const badge = bar.querySelector('a.svg-expand-badge');
+        if (badge) {
+          badge.href = svgURL;
+          badge.title = 'Open standalone SVG (' + svgURL + ')';
+        }
+      }
+      return;
+    }
+
     let badge = fig.querySelector('.svg-expand-badge');
     if (!badge) {
       badge = document.createElement('a');
@@ -542,11 +746,14 @@ function initZoomableProseImages() {
     img.setAttribute('aria-label', 'Zoom image: ' + alt);
 
     const triggerZoom = () => {
-      const clone = document.createElement('img');
-      clone.src = img.currentSrc || img.src;
-      clone.alt = alt;
       const fig = img.closest('figure');
-      const cap = fig ? fig.querySelector('figcaption') : null;
+      if (fig && fig.classList.contains('svg-figure-slide')) {
+        openSlideInLightbox(fig, img);
+        return;
+      }
+      const isSVGFigure = !!(fig && fig.classList.contains('svg-figure'));
+      const clone = buildLightboxImageNode(img, isSVGFigure, false);
+      const cap = fig ? fig.querySelector('figcaption:not(.svg-slide-bar)') : null;
       const svgURL = fig ? (fig.getAttribute('data-svg-url') || '') : '';
       openGhostbookLightbox(
         img,
@@ -649,6 +856,33 @@ async function renderMermaidDiagramsOnce() {
 }
 
 document.addEventListener('keydown', (e) => {
+  if (ghostbookLightboxDialog && ghostbookLightboxDialog.open && ghostbookSlideDeckItems.length > 1) {
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+      e.preventDefault();
+      stepGhostbookSlideDeck(-1);
+      return;
+    }
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+      e.preventDefault();
+      stepGhostbookSlideDeck(1);
+      return;
+    }
+    if (e.key === 'Home') {
+      e.preventDefault();
+      renderSlideDeckAt(0);
+      return;
+    }
+    if (e.key === 'End') {
+      e.preventDefault();
+      renderSlideDeckAt(ghostbookSlideDeckItems.length - 1);
+      return;
+    }
+    if (e.key === ' ' && !(e.target && e.target.closest && e.target.closest('button, a, input, textarea, select'))) {
+      e.preventDefault();
+      stepGhostbookSlideDeck(1);
+      return;
+    }
+  }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     if (ghostbookLightboxDialog && ghostbookLightboxDialog.open) return;
     e.preventDefault();

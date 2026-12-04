@@ -269,21 +269,35 @@ func SeedDemoBook(ctx context.Context, eng *BookEngine) (*DemoSeedResult, error)
 	}
 	r12 := headRev()
 
+	// r13: Alice publishes Chapter 5 executive briefing slide deck using full-width fenced svg slide blocks
+	setCommitOffset(-40 * time.Minute)
+	ch5Out, err := eng.CreateChapter(ctxAlice, &CreateChapterInput{
+		Slug:            "05-executive-slides",
+		Title:           "Chapter 5: Executive Briefing Slides",
+		PartTitle:       "Part II: Lineage & Operations",
+		InitialMarkdown: demoChapter5SlidesMarkdown,
+		CommitMessage:   "Add two-slide executive briefing deck using full-width fenced svg slide blocks",
+	})
+	if err != nil {
+		return nil, fmt.Errorf("demo r13 ch5 slides: %w", err)
+	}
+	r13 := headRev()
+
 	// Populate realistic staggered Editorial Timeline milestones in SQLite (newest-first)
 	milestones := []store.TimelineEntryRecord{
 		{
 			StartRevision:     r11,
-			EndRevision:       r12,
+			EndRevision:       r13,
 			StartCommitSHA:    renOut.NewRevisionSHA,
-			EndCommitSHA:      ch4Out.NewRevisionSHA,
+			EndCommitSHA:      ch5Out.NewRevisionSHA,
 			StartTimestampISO: now.Add(-3 * time.Hour).Format(time.RFC3339),
-			TimestampISO:      now.Add(-90 * time.Minute).Format(time.RFC3339),
-			CommitCount:       2,
-			Revisions:         []int32{r11, r12},
-			Title:             "Lineage Rename & Single-VM Ops Playbook",
-			Summary:           "Renamed Chapter 3 to Lineage & Audit Trail with automatic cross-link rewrites, and added a complete Caddy reverse-proxy and memory budget checklist in Chapter 4.",
-			ChapterSlugs:      []string{"03-lineage-and-audit", "04-deployment-ops"},
-			Authors:           []string{"Bob Rivera", "Carol Park"},
+			TimestampISO:      now.Add(-40 * time.Minute).Format(time.RFC3339),
+			CommitCount:       3,
+			Revisions:         []int32{r11, r12, r13},
+			Title:             "Lineage Rename, Ops Playbook & Executive Slides",
+			Summary:           "Renamed Chapter 3 to Lineage & Audit Trail with automatic cross-link rewrites, added a single-VM Caddy and memory checklist in Chapter 4, and published a two-slide 16:9 executive briefing deck in Chapter 5.",
+			ChapterSlugs:      []string{"03-lineage-and-audit", "04-deployment-ops", "05-executive-slides"},
+			Authors:           []string{"Alice Chen", "Bob Rivera", "Carol Park"},
 		},
 		{
 			StartRevision:     r8,
@@ -330,10 +344,10 @@ func SeedDemoBook(ctx context.Context, eng *BookEngine) (*DemoSeedResult, error)
 	}
 
 	if _, err := eng.store.AppendEditorialTimelineEntries(ctx, milestones, store.TimelineStateRecord{
-		LastHeadSHA:      ch4Out.NewRevisionSHA,
-		LastHeadRevision: r12,
+		LastHeadSHA:      ch5Out.NewRevisionSHA,
+		LastHeadRevision: r13,
 		ModelName:        "demo-seed",
-		UpdatedAtISO:     now.Add(-90 * time.Minute).Format(store.TimestampMillisLayout),
+		UpdatedAtISO:     now.Add(-40 * time.Minute).Format(store.TimestampMillisLayout),
 	}); err != nil {
 		return nil, fmt.Errorf("seed demo timeline: %w", err)
 	}
@@ -405,6 +419,11 @@ func SeedDemoBook(ctx context.Context, eng *BookEngine) (*DemoSeedResult, error)
 			TimestampISO: now.Add(-90 * time.Minute).Format(store.TimestampMillisLayout),
 			AuthorID:     carol.ID, Protocol: "mcp", UserAgent: "Cursor/0.49 (MCP)",
 			ToolName: "patch_chapter", ChapterSlug: "04-deployment-ops", GitCommitSHA: ch4Out.NewRevisionSHA, Status: "ok", DurationMs: 61,
+		},
+		{
+			TimestampISO: now.Add(-40 * time.Minute).Format(store.TimestampMillisLayout),
+			AuthorID:     alice.ID, Protocol: "mcp", UserAgent: "Claude/2.1 (MCP)",
+			ToolName: "create_chapter", ChapterSlug: "05-executive-slides", GitCommitSHA: ch5Out.NewRevisionSHA, Status: "ok", DurationMs: 68,
 		},
 		{
 			TimestampISO: now.Add(-25 * time.Minute).Format(store.TimestampMillisLayout),
@@ -491,6 +510,7 @@ Use the left sidebar or jump directly into key areas:
 - Read [Chapter 1: System Architecture](/chapters/01-system-architecture) for Mermaid diagrams, comparative tables, an agent-authored SVG latency chart, and multi-author Git blame.
 - Explore [Chapter 2: Agent Authoring Workflow](/chapters/02-agent-workflow) for KaTeX equations, optimistic locking code snippets, and benchmark results.
 - Review [Chapter 4: Single-Binary Deployment](/chapters/04-deployment-ops) for a Caddy config snippet, sizing table, and an annotated SVG traffic-boundary and memory schematic.
+- Present [Chapter 5: Executive Briefing Slides](/chapters/05-executive-slides) for full-width 16:9 SVG presentation slides with keyboard-navigable full-screen deck mode.
 - Inspect [Style Guide & Rules](/STYLE_GUIDE) to see repository-managed editorial rules and active book configuration.
 - Open [Git Commit Log](/changelog) and [Agent Activity](/activity) to trace every commit and tool invocation.
 
@@ -832,4 +852,231 @@ book.example.com {
 > **[Draft · Carol Park · 2026-11-29]:** Preliminary systemd socket-activation latency figures are pending final measurement on ARM64 Linux hosts.
 
 > **[TODO · Carol Park · 2026-11-19]:** Add a systemd socket-activation benchmark comparing cold start versus staged binary swap.
+`
+
+const demoChapter5SlidesMarkdown = `# Chapter 5: Executive Briefing Slides
+
+Living Demo Edition · Author: Alice Chen
+
+These two 16:9 vector slides are authored directly in Markdown with fenced svg slide blocks and grounded in the live Atlas Systems Handbook figures. Click any slide or press Present to open full-screen deck view and step with arrow keys.
+
+## 1. Slide 1: Architecture Overview
+
+` + "```svg slide" + `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-label="Atlas Systems Handbook executive overview slide summarizing single-binary storage architecture, four verified SLO metrics, and the Q1 to Q4 rollout roadmap">
+  <title>Atlas Systems: Architecture &amp; Economics</title>
+  <desc>Executive overview slide presenting the single-binary Atlas storage architecture, four verified service metrics, three operational advantages, and a four-stage rollout roadmap.</desc>
+  <rect x="0" y="0" width="960" height="540" fill="#ffffff"/>
+  <rect x="0" y="0" width="960" height="5" fill="#182940"/>
+  <rect x="0" y="0" width="168" height="5" fill="#b45309"/>
+
+  <text x="36" y="34" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="1.1" fill="#b45309">ATLAS SYSTEMS HANDBOOK  ·  EXECUTIVE OVERVIEW</text>
+  <text x="36" y="64" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#182940">Single-binary storage cuts infrastructure overhead by 62%</text>
+  <text x="36" y="88" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" fill="#4b5563">Zero external coordinators, 7.2 ms Hot NVMe P99 latency, and 42 MB steady RSS per regional node</text>
+
+  <!-- KPI Strip -->
+  <rect x="36" y="106" width="210" height="74" rx="6" fill="#182940"/>
+  <text x="52" y="128" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.8" fill="#fbbf24">HOT NVME P99</text>
+  <text x="52" y="156" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="23" font-weight="700" fill="#ffffff">7.2 ms</text>
+  <text x="52" y="171" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" fill="#cbd5e1">Down from 9.5 ms baseline</text>
+
+  <rect x="262" y="106" width="210" height="74" rx="6" fill="#f5f7fa" stroke="#d4dce6" stroke-width="1"/>
+  <text x="278" y="128" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.8" fill="#525a66">STEADY MEMORY</text>
+  <text x="278" y="156" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="23" font-weight="700" fill="#182940">42 MB</text>
+  <text x="278" y="171" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" fill="#525a66">4.1% of a 1 GB single VM</text>
+
+  <rect x="488" y="106" width="210" height="74" rx="6" fill="#f5f7fa" stroke="#d4dce6" stroke-width="1"/>
+  <text x="504" y="128" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.8" fill="#525a66">COLD RECOVERY</text>
+  <text x="504" y="156" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="23" font-weight="700" fill="#182940">31 sec</text>
+  <text x="504" y="171" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" fill="#525a66">Pre-warmed WAL standby</text>
+
+  <rect x="714" y="106" width="210" height="74" rx="6" fill="#f5f7fa" stroke="#d4dce6" stroke-width="1"/>
+  <text x="730" y="128" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.8" fill="#525a66">INFRA REDUCTION</text>
+  <text x="730" y="156" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="23" font-weight="700" fill="#046c4e">-62%</text>
+  <text x="730" y="171" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" fill="#525a66">No etcd or Zookeeper fleet</text>
+
+  <!-- Left Architecture Stack -->
+  <text x="36" y="210" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#182940">Three-Layer Single-Binary Architecture</text>
+  <line x1="36" y1="217" x2="574" y2="217" stroke="#d4dce6" stroke-width="1"/>
+
+  <rect x="36" y="228" width="538" height="58" rx="6" fill="#f5f7fa" stroke="#c7d2e0" stroke-width="1"/>
+  <rect x="36" y="228" width="6" height="58" rx="2" fill="#2c4f8a"/>
+  <text x="56" y="250" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#182940">1. Ingestion &amp; Optimistic Lock Plane</text>
+  <text x="56" y="270" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" fill="#374151">Remote MCP and ConnectRPC agents patch chapters under exact Git SHA locks with zero overwrites</text>
+
+  <rect x="36" y="296" width="538" height="58" rx="6" fill="#f5f7fa" stroke="#c7d2e0" stroke-width="1"/>
+  <rect x="36" y="296" width="6" height="58" rx="2" fill="#b45309"/>
+  <text x="56" y="318" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#182940">2. Embedded Durability &amp; Retrieval Engine</text>
+  <text x="56" y="338" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" fill="#374151">Pure-Go Git history paired with SQLite WAL + FTS5 BM25 ranking (3.4 ms median, 32 readers)</text>
+
+  <rect x="36" y="364" width="538" height="58" rx="6" fill="#f5f7fa" stroke="#c7d2e0" stroke-width="1"/>
+  <rect x="36" y="364" width="6" height="58" rx="2" fill="#046c4e"/>
+  <text x="56" y="386" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#182940">3. Zero-CDN Web Reader &amp; Raw AI Export Surface</text>
+  <text x="56" y="406" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" fill="#374151">Atomic SSR serves serif reading, US-Letter print, .md twins, /llms.txt, and sandboxed SVG figures</text>
+
+  <!-- Right Key Takeaways -->
+  <text x="602" y="210" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#182940">Why This Architecture Wins</text>
+  <line x1="602" y1="217" x2="924" y2="217" stroke="#d4dce6" stroke-width="1"/>
+
+  <rect x="602" y="228" width="322" height="194" rx="6" fill="#182940"/>
+  <rect x="602" y="228" width="322" height="4" rx="2" fill="#b45309"/>
+  <circle cx="624" cy="258" r="10" fill="#b45309"/>
+  <text x="624" y="262" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="700" fill="#ffffff">1</text>
+  <text x="644" y="257" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.2" font-weight="700" fill="#ffffff">Bounded-Staleness Follower Reads</text>
+  <text x="644" y="273" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#d1d5db">200 ms skew ceiling cut cross-region P99 by 41%</text>
+
+  <circle cx="624" cy="316" r="10" fill="#b45309"/>
+  <text x="624" y="320" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="700" fill="#ffffff">2</text>
+  <text x="644" y="315" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.2" font-weight="700" fill="#ffffff">Immutable Audit &amp; Blame Lineage</text>
+  <text x="644" y="331" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#d1d5db">Every edit maps to a co-author commit and /rev/rN</text>
+
+  <circle cx="624" cy="374" r="10" fill="#b45309"/>
+  <text x="624" y="378" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="700" fill="#ffffff">3</text>
+  <text x="644" y="373" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.2" font-weight="700" fill="#ffffff">Idle-Window Staged Binary Swaps</text>
+  <text x="644" y="389" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#d1d5db">SHA-256 verified promotion with automatic rollback</text>
+
+  <!-- Roadmap Chevrons -->
+  <text x="36" y="452" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#182940">Rollout Milestones</text>
+  <polygon points="36,462 246,462 258,476 246,490 36,490" fill="#046c4e"/>
+  <text x="50" y="480" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="700" fill="#ffffff">Phase 1 · Core Engine (Done)</text>
+
+  <polygon points="264,462 474,462 486,476 474,490 264,490 276,476" fill="#2c4f8a"/>
+  <text x="286" y="480" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="700" fill="#ffffff">Phase 2 · Failover Drill (Done)</text>
+
+  <polygon points="492,462 702,462 714,476 702,490 492,490 504,476" fill="#b45309"/>
+  <text x="514" y="480" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="700" fill="#ffffff">Phase 3 · Strict CSP (Active)</text>
+
+  <polygon points="720,462 912,462 924,476 912,490 720,490 732,476" fill="#64748b"/>
+  <text x="742" y="480" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="700" fill="#ffffff">Phase 4 · Multi-Region GA</text>
+
+  <line x1="36" y1="508" x2="924" y2="508" stroke="#e5e7eb" stroke-width="1"/>
+  <text x="36" y="525" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9" fill="#6b7280">Atlas Systems Handbook · Derived live from Chapters 1 to 4</text>
+  <text x="924" y="525" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="700" fill="#182940">01 / 02</text>
+</svg>
+` + "```" + `
+
+### Speaker Notes and Sources
+
+* **Source Chapters:** Metrics trace directly to [Introduction](/chapters/00-intro), [Chapter 1: System Architecture](/chapters/01-system-architecture), [Chapter 2: Agent Authoring Workflow](/chapters/02-agent-workflow), and [Chapter 4: Single-Binary Deployment](/chapters/04-deployment-ops).
+
+## 2. Slide 2: Q4 Readiness Scorecard
+
+` + "```svg slide" + `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-label="Atlas Systems Q4 operational readiness scorecard summarizing five engineering workstreams with completion status and open launch gates">
+  <title>Atlas Systems: Q4 Readiness Scorecard</title>
+  <desc>Executive progress scorecard showing five Atlas Systems engineering workstreams with completion Harvey balls, verified milestones, next actions, and three release gates.</desc>
+  <rect x="0" y="0" width="960" height="540" fill="#ffffff"/>
+  <rect x="0" y="0" width="960" height="5" fill="#182940"/>
+  <rect x="0" y="0" width="168" height="5" fill="#b45309"/>
+
+  <text x="36" y="34" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="1.1" fill="#b45309">ATLAS SYSTEMS HANDBOOK  ·  Q4 READINESS SCORECARD</text>
+  <text x="36" y="64" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#182940">Four of five launch gates verified; WAL stress benchmark next</text>
+  <text x="36" y="88" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" fill="#4b5563">All production tracks maintain zero data loss under concurrent MCP writes and staged binary swaps</text>
+
+  <!-- Left Scorecard Table -->
+  <rect x="36" y="106" width="604" height="28" rx="4" fill="#182940"/>
+  <text x="48" y="124" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9" font-weight="700" letter-spacing="0.7" fill="#ffffff">WORKSTREAM</text>
+  <text x="192" y="124" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9" font-weight="700" letter-spacing="0.7" fill="#ffffff">STATUS</text>
+  <text x="230" y="124" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9" font-weight="700" letter-spacing="0.7" fill="#ffffff">VERIFIED PROGRESS</text>
+  <text x="454" y="124" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9" font-weight="700" letter-spacing="0.7" fill="#ffffff">NEXT ACTION</text>
+
+  <!-- Row 1: Complete -->
+  <rect x="36" y="134" width="604" height="68" fill="#ffffff"/>
+  <text x="48" y="162" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#182940">Storage Quorum</text>
+  <text x="48" y="179" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" fill="#64748b">Owner: Alice Chen</text>
+  <circle cx="192" cy="168" r="10" fill="#046c4e" stroke="#046c4e" stroke-width="1.5"/>
+  <text x="230" y="161" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">• Hot NVMe P99 tightened to 7.2 ms</text>
+  <text x="230" y="178" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">• Bounded follower reads cut latency 41%</text>
+  <text x="454" y="161" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">• Benchmark WAL pause at</text>
+  <text x="462" y="178" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">50 concurrent readers</text>
+  <line x1="36" y1="202" x2="640" y2="202" stroke="#dbe2ea" stroke-width="1"/>
+
+  <!-- Row 2: Complete -->
+  <rect x="36" y="202" width="604" height="68" fill="#f8fafc"/>
+  <text x="48" y="230" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#182940">Failover Runbook</text>
+  <text x="48" y="247" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" fill="#64748b">Owner: Bob Rivera</text>
+  <circle cx="192" cy="236" r="10" fill="#046c4e" stroke="#046c4e" stroke-width="1.5"/>
+  <text x="230" y="229" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">• Q4 cold failover verified at 31 sec RTO</text>
+  <text x="230" y="246" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">• Token freeze prevents split-brain writes</text>
+  <text x="454" y="229" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">• Automate monthly drill in</text>
+  <text x="462" y="246" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">staging cluster</text>
+  <line x1="36" y1="270" x2="640" y2="270" stroke="#dbe2ea" stroke-width="1"/>
+
+  <!-- Row 3: 3/4 Advanced -->
+  <rect x="36" y="270" width="604" height="68" fill="#ffffff"/>
+  <text x="48" y="298" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#182940">Security &amp; CSP</text>
+  <text x="48" y="315" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" fill="#64748b">Owner: Carol Park</text>
+  <circle cx="192" cy="304" r="10" fill="#ffffff" stroke="#182940" stroke-width="1.5"/>
+  <path d="M 192 304 L 192 294 A 10 10 0 1 1 182 304 Z" fill="#182940"/>
+  <text x="230" y="297" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">• Strict script-src self and auth 429 live</text>
+  <text x="230" y="314" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">• Sanitized SVG allowlist + sandbox CSP</text>
+  <text x="454" y="297" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">• Complete 2-min soak check</text>
+  <text x="462" y="314" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">on v0.1.20 candidate</text>
+  <line x1="36" y1="338" x2="640" y2="338" stroke="#dbe2ea" stroke-width="1"/>
+
+  <!-- Row 4: 3/4 Advanced -->
+  <rect x="36" y="338" width="604" height="68" fill="#f8fafc"/>
+  <text x="48" y="366" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#182940">Single-VM Ops</text>
+  <text x="48" y="383" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" fill="#64748b">Owner: Carol Park</text>
+  <circle cx="192" cy="372" r="10" fill="#ffffff" stroke="#182940" stroke-width="1.5"/>
+  <path d="M 192 372 L 192 362 A 10 10 0 1 1 182 372 Z" fill="#182940"/>
+  <text x="230" y="365" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">• 42 MB steady RSS behind Caddy edge</text>
+  <text x="230" y="382" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">• Pinned SSH known_hosts backup live</text>
+  <text x="454" y="365" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">• Measure ARM64 systemd</text>
+  <text x="462" y="382" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">socket activation delay</text>
+  <line x1="36" y1="406" x2="640" y2="406" stroke="#dbe2ea" stroke-width="1"/>
+
+  <!-- Row 5: 1/2 Underway -->
+  <rect x="36" y="406" width="604" height="68" fill="#ffffff"/>
+  <text x="48" y="434" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#182940">Book Governance</text>
+  <text x="48" y="451" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.2" fill="#64748b">Owner: Alice Chen</text>
+  <circle cx="192" cy="440" r="10" fill="#ffffff" stroke="#b45309" stroke-width="1.5"/>
+  <path d="M 192 440 L 192 430 A 10 10 0 0 1 192 450 Z" fill="#b45309"/>
+  <text x="230" y="433" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">• Repository book.json lint active</text>
+  <text x="230" y="450" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">• Live slide deck publishing validated</text>
+  <text x="454" y="433" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">• Decide p99.9 quarterly</text>
+  <text x="462" y="450" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#1f2937">disclosure policy</text>
+  <line x1="36" y1="474" x2="640" y2="474" stroke="#dbe2ea" stroke-width="1"/>
+
+  <!-- Right Panel: Release Gates -->
+  <rect x="658" y="106" width="266" height="368" rx="6" fill="#f5f7fa" stroke="#c7d2e0" stroke-width="1"/>
+  <rect x="658" y="106" width="266" height="4" rx="2" fill="#182940"/>
+  <text x="674" y="132" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#182940">Three Release Gates</text>
+  <text x="674" y="149" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" fill="#525a66">Required before GA sign-off</text>
+  <line x1="674" y1="158" x2="908" y2="158" stroke="#d4dce6" stroke-width="1"/>
+
+  <rect x="674" y="172" width="234" height="82" rx="5" fill="#ffffff" stroke="#d4dce6" stroke-width="1"/>
+  <text x="688" y="193" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="700" fill="#046c4e">GATE 1 · PASSED</text>
+  <text x="688" y="211" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#182940">Zero-Drift Nix &amp; Race Suite</text>
+  <text x="688" y="229" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" fill="#4b5563">All Go packages pass -race, browser E2E,</text>
+  <text x="688" y="243" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" fill="#4b5563">and hermetic nix build in CI</text>
+
+  <rect x="674" y="268" width="234" height="82" rx="5" fill="#ffffff" stroke="#d4dce6" stroke-width="1"/>
+  <text x="688" y="289" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="700" fill="#2c4f8a">GATE 2 · IN SOAK</text>
+  <text x="688" y="307" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#182940">Sustained Memory Stability</text>
+  <text x="688" y="325" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" fill="#4b5563">Steady RSS under 64 MB and flat</text>
+  <text x="688" y="339" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" fill="#4b5563">goroutine count under concurrent load</text>
+
+  <rect x="674" y="364" width="234" height="82" rx="5" fill="#ffffff" stroke="#d4dce6" stroke-width="1"/>
+  <text x="688" y="385" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="700" fill="#b45309">GATE 3 · QUEUED</text>
+  <text x="688" y="403" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#182940">Idle-Window Promotion</text>
+  <text x="688" y="421" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" fill="#4b5563">Promote SHA-256 verified binary only</text>
+  <text x="688" y="435" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" fill="#4b5563">after 15 minutes of zero active edits</text>
+
+  <!-- Footer Legend -->
+  <line x1="36" y1="496" x2="924" y2="496" stroke="#e5e7eb" stroke-width="1"/>
+  <text x="36" y="518" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9" fill="#6b7280">Atlas Systems Handbook · Live scorecard</text>
+  <circle cx="576" cy="515" r="5.5" fill="#ffffff" stroke="#b45309" stroke-width="1.3"/>
+  <path d="M 576 515 L 576 509.5 A 5.5 5.5 0 0 1 576 520.5 Z" fill="#b45309"/>
+  <text x="588" y="518" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9" fill="#525a66">Underway</text>
+  <circle cx="660" cy="515" r="5.5" fill="#ffffff" stroke="#182940" stroke-width="1.3"/>
+  <path d="M 660 515 L 660 509.5 A 5.5 5.5 0 1 1 654.5 515 Z" fill="#182940"/>
+  <text x="672" y="518" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9" fill="#525a66">Advanced</text>
+  <circle cx="744" cy="515" r="5.5" fill="#046c4e" stroke="#046c4e" stroke-width="1.3"/>
+  <text x="756" y="518" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9" fill="#525a66">Complete</text>
+  <text x="924" y="518" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="700" fill="#182940">02 / 02</text>
+</svg>
+` + "```" + `
+
+> **[Comment · Bob Rivera · 2026-12-04]:** Slide 2 captures the release gates clearly; once the 50-reader WAL checkpoint benchmark lands, mark Storage Quorum next action closed before the executive review.
 `

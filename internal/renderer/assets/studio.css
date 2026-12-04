@@ -653,6 +653,12 @@
     grid-column: breakout;
   }
 
+  .book-prose.prose-grid > .svg-figure.svg-figure-slide {
+    grid-column: full;
+    width: min(calc(100% - 2 * var(--gutter)), 1360px);
+    justify-self: center;
+  }
+
   @media screen and (max-width: 900px) {
     .layout-shell {
       background: var(--bg-page);
@@ -692,6 +698,10 @@
         [full-start] 16px
         [breakout-start content-start] minmax(0, 1fr) [content-end breakout-end]
         16px [full-end];
+    }
+    .book-prose.prose-grid > .svg-figure.svg-figure-slide {
+      grid-column: content;
+      width: 100%;
     }
   }
 }
@@ -1939,6 +1949,123 @@
     text-decoration: none;
   }
 
+  /* Full-Width Presentation Slide Variant (```svg slide) */
+  .svg-figure.svg-figure-slide {
+    padding: 0;
+    overflow: hidden;
+    background: var(--bg-surface);
+    border-radius: 10px;
+    text-align: left;
+    cursor: default;
+    box-shadow: 0 2px 12px rgba(20, 20, 19, 0.06);
+  }
+  [data-theme="dark"] .svg-figure.svg-figure-slide {
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.32);
+  }
+  .svg-figure.svg-figure-slide:hover {
+    border-color: var(--text-muted);
+    box-shadow: 0 6px 20px rgba(20, 20, 19, 0.09);
+  }
+  [data-theme="dark"] .svg-figure.svg-figure-slide:hover {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+  }
+  .svg-figure.svg-figure-slide img.svg-figure-img {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    background: #ffffff;
+  }
+  .svg-slide-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 14px;
+    background: var(--bg-elevated);
+    border-top: 1px solid var(--border-subtle);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--text-secondary);
+  }
+  .svg-slide-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .svg-slide-counter {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1.5px 6px;
+    border-radius: 4px;
+    background: var(--accent-badge);
+    color: var(--text-primary);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .svg-slide-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-secondary);
+    font-weight: 500;
+  }
+  .svg-slide-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .book-prose .svg-figure-slide a.svg-slide-btn,
+  .book-prose .svg-figure-slide a.svg-slide-btn:visited,
+  .book-prose .svg-figure-slide a.svg-expand-badge,
+  .book-prose .svg-figure-slide a.svg-expand-badge:visited,
+  .svg-figure-slide .svg-slide-btn {
+    position: static;
+    top: auto;
+    right: auto;
+    opacity: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 5px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  }
+  .book-prose .svg-figure-slide a.svg-slide-btn:hover,
+  .book-prose .svg-figure-slide a.svg-expand-badge:hover,
+  .svg-figure-slide:hover a.svg-expand-badge,
+  .svg-figure-slide .svg-slide-btn:hover {
+    opacity: 1;
+    background: var(--bg-page);
+    border-color: var(--text-muted);
+    color: var(--text-primary);
+    text-decoration: none;
+  }
+  @media screen and (max-width: 640px) {
+    .svg-slide-bar {
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 10px;
+    }
+    .svg-slide-meta {
+      flex-basis: 100%;
+    }
+  }
+
   /* Native <dialog> Click-to-Zoom Lightbox */
   .ghostbook-lightbox {
     box-sizing: border-box;
@@ -1953,6 +2080,11 @@
     box-shadow: 0 24px 64px rgba(0, 0, 0, 0.38);
     overflow: auto;
   }
+  .ghostbook-lightbox.is-slide-lightbox {
+    width: min(96vw, 1600px);
+    max-width: 96vw;
+    max-height: 95vh;
+  }
   .ghostbook-lightbox::backdrop {
     background: rgba(12, 12, 14, 0.74);
     backdrop-filter: blur(4px);
@@ -1961,9 +2093,48 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 10px;
     margin-bottom: 12px;
     font-family: var(--font-sans);
+  }
+  .lightbox-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .lightbox-nav[hidden] {
+    display: none;
+  }
+  .lightbox-nav-btn {
+    padding: 4px 10px;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .lightbox-nav-btn:hover:not(:disabled) {
+    background: var(--bg-elevated);
+    border-color: var(--border-strong);
+  }
+  .lightbox-nav-btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+  .lightbox-nav-counter {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    white-space: nowrap;
   }
   .lightbox-standalone-link {
     font-size: 12px;
@@ -2004,6 +2175,20 @@
     width: auto;
     height: auto;
     border-radius: 6px;
+  }
+  .lightbox-stage img.lightbox-svg-img {
+    width: min(100%, calc(82vh * var(--svg-aspect, 1.7778)));
+    max-width: 100%;
+    max-height: 82vh;
+    height: auto;
+    object-fit: contain;
+    background: #ffffff;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+  }
+  .ghostbook-lightbox.is-slide-lightbox .lightbox-stage img.lightbox-svg-img {
+    width: min(100%, calc(84vh * var(--svg-aspect, 1.7778)));
+    max-height: 84vh;
   }
   .lightbox-stage svg {
     display: block;
@@ -2572,8 +2757,16 @@
       break-inside: avoid;
       page-break-inside: avoid;
     }
-    .svg-expand-badge {
+    .svg-expand-badge,
+    .svg-slide-bar {
       display: none !important;
+    }
+    .svg-figure.svg-figure-slide {
+      width: 100% !important;
+      max-width: 100% !important;
+      margin-inline: 0 !important;
+      padding: 0 !important;
+      border-radius: 4px !important;
     }
   }
 }
