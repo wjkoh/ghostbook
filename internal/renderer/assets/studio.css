@@ -2644,21 +2644,13 @@
   }
   @media screen and (max-width: 900px) {
     .announcement-bar {
-      justify-content: space-between;
-      padding: 4px 8px 4px 14px;
-      gap: 6px;
+      padding: 4px 42px;
     }
     .announcement-bar-inner {
-      justify-content: flex-start;
-      text-align: left;
-      flex: 1 1 auto;
       gap: 8px;
-      padding-right: 0;
     }
     .announcement-bar-dismiss {
-      position: static;
-      transform: none;
-      flex-shrink: 0;
+      right: 6px;
       width: 32px;
       height: 32px;
     }
