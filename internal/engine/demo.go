@@ -488,6 +488,13 @@ const demoBookConfigJSON = `{
   },
   "timeline": {
     "prompt_guidance": "Highlight architecture decisions, latency SLO adjustments, and open review questions."
+  },
+  "announcement": {
+    "id": "atlas-v2-4-review",
+    "text": "Atlas Systems v2.4 failover benchmark is live for engineering review.",
+    "link_label": "Read Failover Runbook →",
+    "link_url": "/chapters/01a-failover-runbook",
+    "dismissible": true
   }
 }
 `

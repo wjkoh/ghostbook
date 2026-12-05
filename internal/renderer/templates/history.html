@@ -12,6 +12,7 @@
 </head>
 <body data-active-slug="{{.ActiveChapter.Slug}}" data-active-rev="{{.ActiveChapter.LastCommitSHA}}" data-markdown-url="{{.MarkdownPath}}">
 {{template "skip_link" .}}
+{{template "announcement_bar" .}}
 <div class="layout-shell">
   {{template "sidebar" .}}
   <div class="main-column">
@@ -25,7 +26,6 @@
         {{template "theme_select" .}}
       </div>
     </header>
-    {{template "announcement_bar" .}}
 
     <main class="chapter-container" id="mainContent" tabindex="-1">
       <article class="book-prose" id="ssrChapterHistoryRoot">

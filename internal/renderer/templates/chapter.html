@@ -131,6 +131,7 @@
   {{end}}
 </section>
 {{end}}
+{{template "announcement_bar" .}}
 <div class="layout-shell">
   {{template "sidebar" .}}
 
@@ -149,7 +150,6 @@
         {{template "theme_select" .}}
       </div>
     </header>
-    {{template "announcement_bar" .}}
 
     <main class="chapter-container has-prose-grid" id="mainContent" tabindex="-1">
       {{if .ActiveChapter.IsPermalinkView}}

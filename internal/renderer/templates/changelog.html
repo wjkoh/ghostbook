@@ -12,6 +12,7 @@
 </head>
 <body data-markdown-url="{{.MarkdownPath}}">
 {{template "skip_link" .}}
+{{template "announcement_bar" .}}
 <div class="layout-shell">
   {{template "sidebar" .}}
   <div class="main-column">
@@ -25,7 +26,6 @@
         {{template "theme_select" .}}
       </div>
     </header>
-    {{template "announcement_bar" .}}
     <main class="chapter-container wide-ledger-container" id="mainContent" tabindex="-1">
       <article class="book-prose">
         <h1>Git Commit Log</h1>

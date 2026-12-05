@@ -1266,6 +1266,11 @@ func TestAnnouncementBarRenderingAcrossTemplatesAndPrint_UT_ANN_02(t *testing.T)
 				t.Fatalf("%s missing %q", tc.name, want)
 			}
 		}
+		annIdx := strings.Index(s, `id="announcementBar"`)
+		shellIdx := strings.Index(s, `class="layout-shell"`)
+		if annIdx < 0 || shellIdx < 0 || annIdx >= shellIdx {
+			t.Fatalf("%s expected announcementBar above .layout-shell (ann=%d shell=%d)", tc.name, annIdx, shellIdx)
+		}
 	}
 
 	// Non-studio templates must never include the announcement bar

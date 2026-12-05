@@ -12,6 +12,7 @@
 </head>
 <body data-base-url="{{.BaseURL}}" data-mcp-name="{{.Book.DisplayMCPName}}" data-markdown-url="{{.MarkdownPath}}"{{if .AuthDisplayName}} data-auth-name="{{.AuthDisplayName}}"{{end}}>
 {{template "skip_link" .}}
+{{template "announcement_bar" .}}
 <div class="layout-shell">
   {{template "sidebar" .}}
 
@@ -25,7 +26,6 @@
         {{template "theme_select" .}}
       </div>
     </header>
-    {{template "announcement_bar" .}}
 
     <main class="chapter-container" id="mainContent" tabindex="-1">
       <article class="book-prose guide-prose">

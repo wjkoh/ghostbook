@@ -74,6 +74,12 @@ Click any `svg slide` or press **Present** to open a distraction-free matte dark
 
 ![Ghostbook full-viewport slide Present mode rendering a 16:9 Atlas Systems executive slide on a matte dark stage with a minimal auto-fading navigation pill](docs/screenshots/07-present-mode.png)
 
+### Site-Wide Dismissible Announcement Bar (book.json, Light Mode)
+
+Configure an optional `announcement` block in `src/book.json` (`BOOK_CONFIG`) to display a thin, muted full-width strip above the navigation bar across `/` and every chapter page. Readers can dismiss it per browser (persisted by `id` in `localStorage` with zero pre-paint flash under strict CSP), and it is automatically hidden in Present mode, print views (`/print` and `Cmd+P`), and raw Markdown exports.
+
+![Ghostbook chapter view with a full-width dismissible top announcement bar above the sidebar and Contents menu bar](docs/screenshots/08-announcement-bar.png)
+
 ### Section-Level Git Blame & Unified Diffs (Dark Mode)
 
 ![Ghostbook chapter history showing multi-author Git blame attribution and commit unified diffs](docs/screenshots/03-history-blame.png)
@@ -232,6 +238,20 @@ Editorial rules and book-level settings live inside the Git repository alongside
 - **Style Guide & Live MCP Instructions (`src/STYLE_GUIDE.md`):** Viewable at `/STYLE_GUIDE` (linked in the sidebar) and `/STYLE_GUIDE.md`. Every new MCP connection receives `src/STYLE_GUIDE.md` as its live server `Instructions`.
 - **Optional Book Configuration (`src/book.json`):** Viewable at `/book.json` and editable via slug `BOOK_CONFIG` (strictly validated before committing). Supports `title`, `kicker`, `language`, `hide_powered_by`, `lint` (`max_heading_chars`, `forbid_em_dash`, `banned_words`), `timeline.prompt_guidance`, `announcement` (`id`, `text`, `link_label`, `link_url`, `dismissible`), and `extra_llms_markdown`. Omitted fields inherit server CLI/env defaults.
 - **Admin Security Boundary:** Infrastructure settings (`--allowed-hosts`, `--base-url`, API keys, SSH `known_hosts`) and co-author provisioning (`ghostbook authors add|list|revoke|rotate-key`) remain strictly server-side outside the Git repository.
+
+Example `announcement` block in `src/book.json` (accepts `https://`, `http://`, or root-relative `/...` links; omit `id` to auto-derive a content hash that re-shows whenever the text or link changes):
+
+```json
+{
+  "announcement": {
+    "id": "v2-4-review",
+    "text": "Atlas Systems v2.4 failover benchmark is live for engineering review.",
+    "link_label": "Read Failover Runbook →",
+    "link_url": "/chapters/01a-failover-runbook",
+    "dismissible": true
+  }
+}
+```
 
 ## Production Deployment
 
