@@ -1319,10 +1319,16 @@ func TestAnnouncementBarRenderingAcrossTemplatesAndPrint_UT_ANN_02(t *testing.T)
 		t.Fatalf("expected inactive announcement to emit zero markup")
 	}
 
-	// CSS hides announcement bar in @media print and when dismissed
+	// CSS hides announcement bar in @media print and when dismissed, and enforces single-line ellipsis with intact CTA link
 	css := renderer.StudioCSS()
-	if !strings.Contains(css, `html[data-announcement-dismissed="true"] .announcement-bar`) {
-		t.Fatalf("studio.css missing pre-paint dismiss suppression rule")
+	for _, want := range []string{
+		`html[data-announcement-dismissed="true"] .announcement-bar`,
+		`text-overflow: ellipsis;`,
+		`flex-shrink: 0;`,
+	} {
+		if !strings.Contains(css, want) {
+			t.Fatalf("studio.css missing %q for announcement bar", want)
+		}
 	}
 	printIdx := strings.Index(css, "@layer print")
 	if printIdx < 0 || !strings.Contains(css[printIdx:], ".announcement-bar") {
