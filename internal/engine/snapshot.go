@@ -357,6 +357,13 @@ func (e *BookEngine) rebuildSnapshotAndFTSLocked(ctx context.Context) error {
 		BookLanguage:  effCfg.Language,
 		MCPName:       e.MCPName(),
 		HidePoweredBy: effCfg.HidePoweredBy,
+		Announcement: renderer.AnnouncementView{
+			ID:          effCfg.Announcement.ID,
+			Text:        effCfg.Announcement.Text,
+			LinkLabel:   effCfg.Announcement.LinkLabel,
+			LinkURL:     effCfg.Announcement.LinkURL,
+			Dismissible: effCfg.Announcement.Dismissible,
+		},
 		BookConfig: renderer.BookConfigView{
 			Language:         effCfg.Language,
 			MaxHeadingChars:  effCfg.Lint.MaxHeadingChars,
@@ -365,6 +372,8 @@ func (e *BookEngine) rebuildSnapshotAndFTSLocked(ctx context.Context) error {
 			TimelineGuidance: effCfg.TimelineGuidance,
 			HasExtraLLMs:     effCfg.ExtraLLMsMarkdown != "",
 			HidePoweredBy:    effCfg.HidePoweredBy,
+			HasAnnouncement:  effCfg.Announcement.Active(),
+			AnnouncementID:   effCfg.Announcement.ID,
 			FromRepoFile:     effCfg.FromRepoFile,
 			ConfigWarning:    cfgWarning,
 		},

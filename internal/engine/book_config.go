@@ -2,42 +2,77 @@ package engine
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
 const (
-	DefaultBookLanguage       = "en"
-	DefaultMaxHeadingChars    = 42
-	MaxBookConfigBytes        = 32 * 1024
-	MaxBookTitleRunes         = 120
-	MaxBookKickerRunes        = 80
-	MaxBookLanguageRunes      = 35
-	MaxHeadingCharsLimit      = 200
-	MaxBannedWordsCount       = 100
-	MaxBannedWordRunes        = 64
-	MaxTimelineGuidanceRunes  = 2000
-	MaxExtraLLMsMarkdownRunes = 16000
+	DefaultBookLanguage           = "en"
+	DefaultMaxHeadingChars        = 42
+	DefaultAnnouncementLinkLabel  = "Learn more →"
+	MaxBookConfigBytes            = 32 * 1024
+	MaxBookTitleRunes             = 120
+	MaxBookKickerRunes            = 80
+	MaxBookLanguageRunes          = 35
+	MaxHeadingCharsLimit          = 200
+	MaxBannedWordsCount           = 100
+	MaxBannedWordRunes            = 64
+	MaxTimelineGuidanceRunes      = 2000
+	MaxExtraLLMsMarkdownRunes     = 16000
+	MaxAnnouncementIDRunes        = 64
+	MaxAnnouncementTextRunes      = 200
+	MaxAnnouncementLinkLabelRunes = 60
+	MaxAnnouncementLinkURLRunes   = 512
 )
 
-var bcp47LanguageRe = regexp.MustCompile(`^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$`)
+var (
+	bcp47LanguageRe  = regexp.MustCompile(`^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$`)
+	announcementIDRe = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
+)
 
 // BookConfigFile represents the optional repository-level editorial configuration
 // stored at src/book.json. Pointer fields allow distinguishing omitted keys
 // (inherit CLI/env defaults) from explicit overrides (false, 0, "", or []).
 type BookConfigFile struct {
-	Title             *string                 `json:"title,omitempty"`
-	Kicker            *string                 `json:"kicker,omitempty"`
-	Language          *string                 `json:"language,omitempty"`
-	HidePoweredBy     *bool                   `json:"hide_powered_by,omitempty"`
-	Lint              *BookLintConfigFile     `json:"lint,omitempty"`
-	Timeline          *BookTimelineConfigFile `json:"timeline,omitempty"`
-	ExtraLLMsMarkdown *string                 `json:"extra_llms_markdown,omitempty"`
+	Title             *string                     `json:"title,omitempty"`
+	Kicker            *string                     `json:"kicker,omitempty"`
+	Language          *string                     `json:"language,omitempty"`
+	HidePoweredBy     *bool                       `json:"hide_powered_by,omitempty"`
+	Lint              *BookLintConfigFile         `json:"lint,omitempty"`
+	Timeline          *BookTimelineConfigFile     `json:"timeline,omitempty"`
+	Announcement      *BookAnnouncementConfigFile `json:"announcement,omitempty"`
+	ExtraLLMsMarkdown *string                     `json:"extra_llms_markdown,omitempty"`
+}
+
+type BookAnnouncementConfigFile struct {
+	ID          *string `json:"id,omitempty"`
+	Text        *string `json:"text,omitempty"`
+	LinkLabel   *string `json:"link_label,omitempty"`
+	LinkURL     *string `json:"link_url,omitempty"`
+	Dismissible *bool   `json:"dismissible,omitempty"`
+}
+
+// EffectiveAnnouncementConfig holds the resolved site-wide dismissible announcement bar.
+type EffectiveAnnouncementConfig struct {
+	ID          string
+	Text        string
+	LinkLabel   string
+	LinkURL     string
+	Dismissible bool
+}
+
+// Active reports whether an announcement banner should be rendered.
+func (a EffectiveAnnouncementConfig) Active() bool {
+	return strings.TrimSpace(a.Text) != ""
 }
 
 type BookLintConfigFile struct {
@@ -66,6 +101,7 @@ type EffectiveBookConfig struct {
 	HidePoweredBy     bool
 	Lint              EffectiveLintConfig
 	TimelineGuidance  string
+	Announcement      EffectiveAnnouncementConfig
 	ExtraLLMsMarkdown string
 	FromRepoFile      bool
 }
@@ -217,6 +253,58 @@ func ParseAndValidateBookConfig(raw []byte) (*BookConfigFile, error) {
 		cfg.Timeline.PromptGuidance = &clean
 	}
 
+	if cfg.Announcement != nil {
+		if cfg.Announcement.ID != nil {
+			if strings.ContainsAny(*cfg.Announcement.ID, "\r\n") {
+				return nil, fmt.Errorf("%w: announcement.id must be a single line", ErrInvalidArgument)
+			}
+			clean := strings.TrimSpace(*cfg.Announcement.ID)
+			if clean != "" {
+				if utf8.RuneCountInString(clean) > MaxAnnouncementIDRunes || !announcementIDRe.MatchString(clean) {
+					return nil, fmt.Errorf("%w: announcement.id %q must use 1-%d characters from [A-Za-z0-9._-]", ErrInvalidArgument, clean, MaxAnnouncementIDRunes)
+				}
+			}
+			cfg.Announcement.ID = &clean
+		}
+		if cfg.Announcement.Text != nil {
+			if strings.ContainsAny(*cfg.Announcement.Text, "\r\n") {
+				return nil, fmt.Errorf("%w: announcement.text must be a single line", ErrInvalidArgument)
+			}
+			clean := strings.TrimSpace(*cfg.Announcement.Text)
+			if utf8.RuneCountInString(clean) > MaxAnnouncementTextRunes {
+				return nil, fmt.Errorf("%w: announcement.text exceeds %d characters", ErrInvalidArgument, MaxAnnouncementTextRunes)
+			}
+			cfg.Announcement.Text = &clean
+		}
+		if cfg.Announcement.LinkLabel != nil {
+			if strings.ContainsAny(*cfg.Announcement.LinkLabel, "\r\n") {
+				return nil, fmt.Errorf("%w: announcement.link_label must be a single line", ErrInvalidArgument)
+			}
+			clean := strings.TrimSpace(*cfg.Announcement.LinkLabel)
+			if utf8.RuneCountInString(clean) > MaxAnnouncementLinkLabelRunes {
+				return nil, fmt.Errorf("%w: announcement.link_label exceeds %d characters", ErrInvalidArgument, MaxAnnouncementLinkLabelRunes)
+			}
+			cfg.Announcement.LinkLabel = &clean
+		}
+		if cfg.Announcement.LinkURL != nil {
+			if strings.ContainsAny(*cfg.Announcement.LinkURL, "\r\n") {
+				return nil, fmt.Errorf("%w: announcement.link_url must be a single line", ErrInvalidArgument)
+			}
+			clean := strings.TrimSpace(*cfg.Announcement.LinkURL)
+			if clean != "" {
+				if err := validateAnnouncementLinkURL(clean); err != nil {
+					return nil, err
+				}
+			}
+			cfg.Announcement.LinkURL = &clean
+		}
+		hasLabel := cfg.Announcement.LinkLabel != nil && *cfg.Announcement.LinkLabel != ""
+		hasURL := cfg.Announcement.LinkURL != nil && *cfg.Announcement.LinkURL != ""
+		if hasLabel && !hasURL {
+			return nil, fmt.Errorf("%w: announcement.link_label requires a non-empty announcement.link_url", ErrInvalidArgument)
+		}
+	}
+
 	if cfg.ExtraLLMsMarkdown != nil {
 		clean := strings.TrimSpace(*cfg.ExtraLLMsMarkdown)
 		if utf8.RuneCountInString(clean) > MaxExtraLLMsMarkdownRunes {
@@ -267,10 +355,80 @@ func ResolveEffectiveBookConfig(base EngineConfig, raw []byte) (EffectiveBookCon
 	if parsed.Timeline != nil && parsed.Timeline.PromptGuidance != nil {
 		eff.TimelineGuidance = *parsed.Timeline.PromptGuidance
 	}
+	if parsed.Announcement != nil {
+		text := ""
+		if parsed.Announcement.Text != nil {
+			text = *parsed.Announcement.Text
+		}
+		if text != "" {
+			linkURL := ""
+			if parsed.Announcement.LinkURL != nil {
+				linkURL = *parsed.Announcement.LinkURL
+			}
+			linkLabel := ""
+			if parsed.Announcement.LinkLabel != nil {
+				linkLabel = *parsed.Announcement.LinkLabel
+			}
+			if linkURL != "" && linkLabel == "" {
+				linkLabel = DefaultAnnouncementLinkLabel
+			}
+			id := ""
+			if parsed.Announcement.ID != nil {
+				id = *parsed.Announcement.ID
+			}
+			if id == "" {
+				id = deriveAnnouncementID(text, linkLabel, linkURL)
+			}
+			dismissible := true
+			if parsed.Announcement.Dismissible != nil {
+				dismissible = *parsed.Announcement.Dismissible
+			}
+			eff.Announcement = EffectiveAnnouncementConfig{
+				ID:          id,
+				Text:        text,
+				LinkLabel:   linkLabel,
+				LinkURL:     linkURL,
+				Dismissible: dismissible,
+			}
+		} else {
+			eff.Announcement = EffectiveAnnouncementConfig{}
+		}
+	}
 	if parsed.ExtraLLMsMarkdown != nil {
 		eff.ExtraLLMsMarkdown = *parsed.ExtraLLMsMarkdown
 	}
 	return eff, ""
+}
+
+func validateAnnouncementLinkURL(clean string) error {
+	if utf8.RuneCountInString(clean) > MaxAnnouncementLinkURLRunes {
+		return fmt.Errorf("%w: announcement.link_url exceeds %d characters", ErrInvalidArgument, MaxAnnouncementLinkURLRunes)
+	}
+	for _, r := range clean {
+		if unicode.IsSpace(r) || unicode.IsControl(r) {
+			return fmt.Errorf("%w: announcement.link_url must not contain whitespace or control characters", ErrInvalidArgument)
+		}
+	}
+	if strings.HasPrefix(clean, "/") {
+		if strings.HasPrefix(clean, "//") {
+			return fmt.Errorf("%w: announcement.link_url must not use a protocol-relative URL", ErrInvalidArgument)
+		}
+		return nil
+	}
+	u, err := url.Parse(clean)
+	if err != nil {
+		return fmt.Errorf("%w: announcement.link_url is invalid: %v", ErrInvalidArgument, err)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if (scheme != "https" && scheme != "http") || strings.TrimSpace(u.Host) == "" {
+		return fmt.Errorf("%w: announcement.link_url must be an https://, http://, or root-relative / path", ErrInvalidArgument)
+	}
+	return nil
+}
+
+func deriveAnnouncementID(text, linkLabel, linkURL string) string {
+	sum := sha256.Sum256([]byte(text + "\x00" + linkLabel + "\x00" + linkURL))
+	return hex.EncodeToString(sum[:])[:12]
 }
 
 // FormatEffectiveBookConfigJSON serializes an EffectiveBookConfig into canonical 2-space JSON.
@@ -282,6 +440,13 @@ func FormatEffectiveBookConfigJSON(eff EffectiveBookConfig) string {
 	lang := strings.TrimSpace(eff.Language)
 	if lang == "" {
 		lang = DefaultBookLanguage
+	}
+	type formattedAnnouncement struct {
+		ID          string `json:"id"`
+		Text        string `json:"text"`
+		LinkLabel   string `json:"link_label,omitempty"`
+		LinkURL     string `json:"link_url,omitempty"`
+		Dismissible bool   `json:"dismissible"`
 	}
 	payload := struct {
 		Title         string `json:"title"`
@@ -296,7 +461,8 @@ func FormatEffectiveBookConfigJSON(eff EffectiveBookConfig) string {
 		Timeline struct {
 			PromptGuidance string `json:"prompt_guidance"`
 		} `json:"timeline"`
-		ExtraLLMsMarkdown string `json:"extra_llms_markdown"`
+		Announcement      *formattedAnnouncement `json:"announcement,omitempty"`
+		ExtraLLMsMarkdown string                 `json:"extra_llms_markdown"`
 	}{
 		Title:             eff.BookTitle,
 		Kicker:            eff.BookKicker,
@@ -308,6 +474,15 @@ func FormatEffectiveBookConfigJSON(eff EffectiveBookConfig) string {
 	payload.Lint.ForbidEmDash = eff.Lint.ForbidEmDash
 	payload.Lint.BannedWords = banned
 	payload.Timeline.PromptGuidance = eff.TimelineGuidance
+	if eff.Announcement.Active() {
+		payload.Announcement = &formattedAnnouncement{
+			ID:          eff.Announcement.ID,
+			Text:        eff.Announcement.Text,
+			LinkLabel:   eff.Announcement.LinkLabel,
+			LinkURL:     eff.Announcement.LinkURL,
+			Dismissible: eff.Announcement.Dismissible,
+		}
+	}
 
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)

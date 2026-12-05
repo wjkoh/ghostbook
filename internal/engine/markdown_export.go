@@ -355,11 +355,18 @@ func (e *BookEngine) RenderBookAtRevision(revSpec string) (*renderer.RenderedBoo
 		}
 	}
 	book := &renderer.RenderedBook{
-		BookTitle:          exp.EffectiveConfig.BookTitle,
-		BookKicker:         exp.EffectiveConfig.BookKicker,
-		BookLanguage:       exp.EffectiveConfig.Language,
-		MCPName:            e.MCPName(),
-		HidePoweredBy:      exp.EffectiveConfig.HidePoweredBy,
+		BookTitle:     exp.EffectiveConfig.BookTitle,
+		BookKicker:    exp.EffectiveConfig.BookKicker,
+		BookLanguage:  exp.EffectiveConfig.Language,
+		MCPName:       e.MCPName(),
+		HidePoweredBy: exp.EffectiveConfig.HidePoweredBy,
+		Announcement: renderer.AnnouncementView{
+			ID:          exp.EffectiveConfig.Announcement.ID,
+			Text:        exp.EffectiveConfig.Announcement.Text,
+			LinkLabel:   exp.EffectiveConfig.Announcement.LinkLabel,
+			LinkURL:     exp.EffectiveConfig.Announcement.LinkURL,
+			Dismissible: exp.EffectiveConfig.Announcement.Dismissible,
+		},
 		Authors:            authorViews,
 		HeadCommitSHA:      exp.RevisionSHA,
 		HeadRevisionNumber: exp.RevisionNumber,

@@ -1186,3 +1186,141 @@ func TestStyleGuideGovernanceAndConfigCard_UT_UI_01(t *testing.T) {
 		t.Fatalf("did not expect History & Blame button on STYLE_GUIDE page")
 	}
 }
+
+func TestAnnouncementBarRenderingAcrossTemplatesAndPrint_UT_ANN_02(t *testing.T) {
+	ch := &renderer.ChapterView{
+		Slug:           "01-intro",
+		Title:          "Chapter One",
+		RenderedHTML:   "<h1>Chapter One</h1><p>Body text.</p>",
+		WordCount:      10,
+		LastCommitSHA:  "abc1234",
+		RevisionNumber: 2,
+		LastAuthor:     "Alice Smith",
+		LastUpdatedISO: "2026-12-05T10:00:00Z",
+	}
+	book := &renderer.RenderedBook{
+		BookTitle:          "Atlas Handbook",
+		BookKicker:         "Living Book",
+		BookLanguage:       "en",
+		HeadCommitSHA:      "abc1234",
+		HeadRevisionNumber: 2,
+		Announcement: renderer.AnnouncementView{
+			ID:          "proto-v0-1-0",
+			Text:        "Interactive sandbox v0.1.0 is now live.",
+			LinkLabel:   "Open Sandbox →",
+			LinkURL:     "https://sandbox.example.com",
+			Dismissible: true,
+		},
+		BookConfig: renderer.BookConfigView{
+			HasAnnouncement: true,
+			AnnouncementID:  "proto-v0-1-0",
+		},
+		Chapters: []*renderer.ChapterView{ch},
+		BySlug:   map[string]*renderer.ChapterView{ch.Slug: ch},
+	}
+
+	studioPages := []struct {
+		name   string
+		render func() ([]byte, error)
+	}{
+		{"home.html", func() ([]byte, error) {
+			return renderer.RenderHomePage(renderer.HomePageData{Book: book, BaseURL: "https://example.com"})
+		}},
+		{"chapter.html", func() ([]byte, error) {
+			return renderer.RenderChapterPage(renderer.ChapterPageData{Book: book, ActiveChapter: ch, BaseURL: "https://example.com"})
+		}},
+		{"guide.html", func() ([]byte, error) {
+			return renderer.RenderGuidePage(renderer.GuidePageData{Book: book, BaseURL: "https://example.com"})
+		}},
+		{"search.html", func() ([]byte, error) {
+			return renderer.RenderSearchPage(renderer.SearchPageData{Book: book, Query: "atlas", BaseURL: "https://example.com"})
+		}},
+		{"changelog.html", func() ([]byte, error) {
+			return renderer.RenderChangelogPage(renderer.ChangelogPageData{Book: book, BaseURL: "https://example.com"})
+		}},
+		{"history.html", func() ([]byte, error) {
+			return renderer.RenderChapterHistoryPage(renderer.ChapterHistoryPageData{Book: book, ActiveChapter: ch, BaseURL: "https://example.com"})
+		}},
+		{"activity.html", func() ([]byte, error) {
+			return renderer.RenderActivityPage(renderer.ActivityPageData{Book: book, BaseURL: "https://example.com"})
+		}},
+	}
+
+	for _, tc := range studioPages {
+		raw, err := tc.render()
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		s := string(raw)
+		for _, want := range []string{
+			`<meta name="ghostbook-announcement-id" content="proto-v0-1-0">`,
+			`id="announcementBar"`,
+			`data-announcement-id="proto-v0-1-0"`,
+			`Interactive sandbox v0.1.0 is now live.`,
+			`href="https://sandbox.example.com"`,
+			`target="_blank" rel="noopener noreferrer"`,
+			`Open Sandbox →`,
+			`id="announcementDismissBtn"`,
+		} {
+			if !strings.Contains(s, want) {
+				t.Fatalf("%s missing %q", tc.name, want)
+			}
+		}
+	}
+
+	// Non-studio templates must never include the announcement bar
+	for _, tc := range []struct {
+		name   string
+		render func() ([]byte, error)
+	}{
+		{"print.html", func() ([]byte, error) {
+			return renderer.RenderPrintPage(renderer.PrintPageData{Book: book, BaseURL: "https://example.com"})
+		}},
+		{"diagram.html", func() ([]byte, error) {
+			return renderer.RenderDiagramPage(renderer.DiagramPageData{Book: book, ActiveChapter: ch, BaseURL: "https://example.com", DiagramIndex: 1, DiagramSource: "flowchart LR\nA-->B"})
+		}},
+	} {
+		raw, err := tc.render()
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if strings.Contains(string(raw), `id="announcementBar"`) {
+			t.Fatalf("%s must not render announcementBar", tc.name)
+		}
+	}
+
+	// Internal link omits target=_blank; dismissible=false omits dismiss button and meta tag
+	book.Announcement.LinkURL = "/chapters/01-intro"
+	book.Announcement.Dismissible = false
+	chRaw, err := renderer.RenderChapterPage(renderer.ChapterPageData{Book: book, ActiveChapter: ch, BaseURL: "https://example.com"})
+	if err != nil {
+		t.Fatalf("RenderChapterPage internal/non-dismissible: %v", err)
+	}
+	cs := string(chRaw)
+	if strings.Contains(cs, `id="announcementDismissBtn"`) || strings.Contains(cs, `ghostbook-announcement-id`) {
+		t.Fatalf("expected non-dismissible bar to omit dismiss button and dismiss meta tag")
+	}
+	if strings.Contains(cs, `href="/chapters/01-intro" class="announcement-bar-link" target="_blank"`) {
+		t.Fatalf("expected internal announcement link to open in same tab")
+	}
+
+	// Inactive announcement emits zero banner markup
+	book.Announcement = renderer.AnnouncementView{}
+	offRaw, err := renderer.RenderHomePage(renderer.HomePageData{Book: book, BaseURL: "https://example.com"})
+	if err != nil {
+		t.Fatalf("RenderHomePage inactive: %v", err)
+	}
+	if strings.Contains(string(offRaw), `announcementBar`) || strings.Contains(string(offRaw), `ghostbook-announcement-id`) {
+		t.Fatalf("expected inactive announcement to emit zero markup")
+	}
+
+	// CSS hides announcement bar in @media print and when dismissed
+	css := renderer.StudioCSS()
+	if !strings.Contains(css, `html[data-announcement-dismissed="true"] .announcement-bar`) {
+		t.Fatalf("studio.css missing pre-paint dismiss suppression rule")
+	}
+	printIdx := strings.Index(css, "@layer print")
+	if printIdx < 0 || !strings.Contains(css[printIdx:], ".announcement-bar") {
+		t.Fatalf("studio.css @layer print missing .announcement-bar suppression")
+	}
+}

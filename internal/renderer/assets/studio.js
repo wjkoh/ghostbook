@@ -1020,6 +1020,20 @@ function initStudioEventBindings() {
   if (copyPermalinkBtn) {
     copyPermalinkBtn.addEventListener('click', copyChapterPermalink);
   }
+  const announcementDismissBtn = document.getElementById('announcementDismissBtn');
+  if (announcementDismissBtn) {
+    announcementDismissBtn.addEventListener('click', () => {
+      const bar = document.getElementById('announcementBar');
+      const annId = bar ? (bar.getAttribute('data-announcement-id') || '') : '';
+      if (annId) {
+        safeSetStudioStorage('ghostbook_announcement_dismissed', annId);
+      }
+      document.documentElement.setAttribute('data-announcement-dismissed', 'true');
+      if (bar) {
+        bar.hidden = true;
+      }
+    });
+  }
   document.querySelectorAll('[data-stop-propagation="true"]').forEach((el) => {
     el.addEventListener('click', (ev) => ev.stopPropagation());
   });

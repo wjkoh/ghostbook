@@ -329,3 +329,91 @@ func TestBookConfig_FirstTimeBootstrapLintAndRevert_UT_CFG_04_05_07(t *testing.T
 		t.Fatalf("unexpected revert outcome: out=%+v title=%q", revOut, eng.BookTitle())
 	}
 }
+
+func TestBookConfigAnnouncement_ParseValidateResolveAndFormat_UT_ANN_01(t *testing.T) {
+	base := engine.EngineConfig{BookTitle: "Atlas", BookKicker: "Living Book"}
+
+	// 1. Default without announcement omits announcement from formatted JSON
+	effEmpty, warn := engine.ResolveEffectiveBookConfig(base, []byte(`{"title":"Atlas"}`))
+	if warn != "" || effEmpty.Announcement.Active() {
+		t.Fatalf("expected inactive announcement without warning, got active=%v warn=%q", effEmpty.Announcement.Active(), warn)
+	}
+	if strings.Contains(engine.FormatEffectiveBookConfigJSON(effEmpty), `"announcement"`) {
+		t.Fatalf("expected inactive announcement to be omitted from formatted book.json")
+	}
+
+	// 2. Full explicit announcement config
+	fullJSON := []byte(`{
+		"announcement": {
+			"id": "proto-v0-1-0",
+			"text": "Interactive sandbox v0.1.0 is now live.",
+			"link_label": "Open Sandbox →",
+			"link_url": "https://sandbox.example.com",
+			"dismissible": false
+		}
+	}`)
+	effFull, warn := engine.ResolveEffectiveBookConfig(base, fullJSON)
+	if warn != "" {
+		t.Fatalf("unexpected warning: %q", warn)
+	}
+	if !effFull.Announcement.Active() ||
+		effFull.Announcement.ID != "proto-v0-1-0" ||
+		effFull.Announcement.Text != "Interactive sandbox v0.1.0 is now live." ||
+		effFull.Announcement.LinkLabel != "Open Sandbox →" ||
+		effFull.Announcement.LinkURL != "https://sandbox.example.com" ||
+		effFull.Announcement.Dismissible {
+		t.Fatalf("unexpected resolved announcement: %+v", effFull.Announcement)
+	}
+	formatted := engine.FormatEffectiveBookConfigJSON(effFull)
+	for _, want := range []string{`"announcement"`, `"id": "proto-v0-1-0"`, `"link_url": "https://sandbox.example.com"`, `"dismissible": false`} {
+		if !strings.Contains(formatted, want) {
+			t.Fatalf("formatted book.json missing %q:\n%s", want, formatted)
+		}
+	}
+
+	// 3. Minimal announcement defaults dismissible=true, default link label, and deterministic auto-ID
+	minA, warn := engine.ResolveEffectiveBookConfig(base, []byte(`{"announcement":{"text":"New release shipped.","link_url":"/chapters/01-intro"}}`))
+	if warn != "" {
+		t.Fatalf("unexpected warning: %q", warn)
+	}
+	if !minA.Announcement.Active() || !minA.Announcement.Dismissible || minA.Announcement.LinkLabel != engine.DefaultAnnouncementLinkLabel || len(minA.Announcement.ID) != 12 {
+		t.Fatalf("unexpected minimal announcement defaults: %+v", minA.Announcement)
+	}
+	minB, _ := engine.ResolveEffectiveBookConfig(base, []byte(`{"announcement":{"text":"New release shipped v2.","link_url":"/chapters/01-intro"}}`))
+	if minA.Announcement.ID == minB.Announcement.ID {
+		t.Fatalf("expected auto-derived announcement ID to change when text changes")
+	}
+
+	// 4. Empty text disables announcement
+	effCleared, warn := engine.ResolveEffectiveBookConfig(base, []byte(`{"announcement":{"text":"   "}}`))
+	if warn != "" || effCleared.Announcement.Active() {
+		t.Fatalf("expected blank announcement.text to disable bar, got active=%v warn=%q", effCleared.Announcement.Active(), warn)
+	}
+
+	// 5. Strict validation rejects unsafe URLs, multiline text, bad IDs, and orphan link_label
+	badCases := []struct {
+		name string
+		raw  string
+	}{
+		{"javascript_url", `{"announcement":{"text":"Hi","link_url":"javascript:alert(1)"}}`},
+		{"data_url", `{"announcement":{"text":"Hi","link_url":"data:text/html,<script>alert(1)</script>"}}`},
+		{"protocol_relative_url", `{"announcement":{"text":"Hi","link_url":"//evil.example.com/phish"}}`},
+		{"whitespace_in_url", `{"announcement":{"text":"Hi","link_url":"https://example.com/a b"}}`},
+		{"multiline_text", `{"announcement":{"text":"line1\nline2"}}`},
+		{"invalid_id_chars", `{"announcement":{"id":"bad id!","text":"Hi"}}`},
+		{"overlong_text", `{"announcement":{"text":"` + strings.Repeat("a", engine.MaxAnnouncementTextRunes+1) + `"}}`},
+		{"overlong_label", `{"announcement":{"text":"Hi","link_label":"` + strings.Repeat("b", engine.MaxAnnouncementLinkLabelRunes+1) + `","link_url":"/guide"}}`},
+		{"orphan_link_label", `{"announcement":{"text":"Hi","link_label":"Click here"}}`},
+	}
+	for _, tc := range badCases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := engine.ParseAndValidateBookConfig([]byte(tc.raw)); !errors.Is(err, engine.ErrInvalidArgument) {
+				t.Fatalf("%s: expected ErrInvalidArgument, got %v", tc.name, err)
+			}
+			effFallback, fbWarn := engine.ResolveEffectiveBookConfig(base, []byte(tc.raw))
+			if fbWarn == "" || effFallback.Announcement.Active() {
+				t.Fatalf("%s: expected safe fallback with warning, got active=%v warn=%q", tc.name, effFallback.Announcement.Active(), fbWarn)
+			}
+		})
+	}
+}

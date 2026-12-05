@@ -15,7 +15,24 @@
   <meta name="googlebot" content="noindex, nofollow, noarchive, noimageindex">
   <meta name="referrer" content="no-referrer">
   {{template "agent_discovery_links" .}}
+  {{if and .Book .Book.Announcement.Active .Book.Announcement.Dismissible}}<meta name="ghostbook-announcement-id" content="{{.Book.Announcement.ID}}">{{end}}
   <script src="{{themeInitJSURL}}"></script>
+{{end}}
+
+{{define "announcement_bar"}}
+  {{if and .Book .Book.Announcement.Active}}
+  <div class="announcement-bar" id="announcementBar" role="region" aria-label="Announcement" data-announcement-id="{{.Book.Announcement.ID}}">
+    <div class="announcement-bar-inner">
+      <span class="announcement-bar-text">{{.Book.Announcement.Text}}</span>
+      {{if .Book.Announcement.LinkURL}}
+      <a href="{{.Book.Announcement.LinkURL}}" class="announcement-bar-link"{{if .Book.Announcement.IsExternal}} target="_blank" rel="noopener noreferrer"{{end}}>{{.Book.Announcement.DisplayLinkLabel}}</a>
+      {{end}}
+    </div>
+    {{if .Book.Announcement.Dismissible}}
+    <button type="button" class="announcement-bar-dismiss" id="announcementDismissBtn" aria-label="Dismiss announcement" title="Dismiss announcement">✕</button>
+    {{end}}
+  </div>
+  {{end}}
 {{end}}
 
 {{define "skip_link"}}

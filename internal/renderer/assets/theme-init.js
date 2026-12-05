@@ -7,4 +7,12 @@
     ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
     : pref;
   document.documentElement.setAttribute('data-theme', resolved);
+
+  try {
+    var annMeta = document.querySelector('meta[name="ghostbook-announcement-id"]');
+    var annId = annMeta ? annMeta.getAttribute('content') : '';
+    if (annId && localStorage.getItem('ghostbook_announcement_dismissed') === annId) {
+      document.documentElement.setAttribute('data-announcement-dismissed', 'true');
+    }
+  } catch (_) {}
 })();

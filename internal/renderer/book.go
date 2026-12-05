@@ -207,6 +207,30 @@ type AuthorProfileView struct {
 	RoleBadge   string
 }
 
+type AnnouncementView struct {
+	ID          string
+	Text        string
+	LinkLabel   string
+	LinkURL     string
+	Dismissible bool
+}
+
+func (a AnnouncementView) Active() bool {
+	return strings.TrimSpace(a.Text) != ""
+}
+
+func (a AnnouncementView) DisplayLinkLabel() string {
+	if s := strings.TrimSpace(a.LinkLabel); s != "" {
+		return s
+	}
+	return "Learn more →"
+}
+
+func (a AnnouncementView) IsExternal() bool {
+	u := strings.ToLower(strings.TrimSpace(a.LinkURL))
+	return strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://")
+}
+
 type BookConfigView struct {
 	Language         string
 	MaxHeadingChars  int
@@ -215,6 +239,8 @@ type BookConfigView struct {
 	TimelineGuidance string
 	HasExtraLLMs     bool
 	HidePoweredBy    bool
+	HasAnnouncement  bool
+	AnnouncementID   string
 	FromRepoFile     bool
 	ConfigWarning    string
 }
@@ -225,6 +251,7 @@ type RenderedBook struct {
 	BookLanguage           string
 	MCPName                string
 	HidePoweredBy          bool
+	Announcement           AnnouncementView
 	BookConfig             BookConfigView
 	Authors                []AuthorProfileView
 	HeadCommitSHA          string

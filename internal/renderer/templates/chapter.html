@@ -149,6 +149,7 @@
         {{template "theme_select" .}}
       </div>
     </header>
+    {{template "announcement_bar" .}}
 
     <main class="chapter-container has-prose-grid" id="mainContent" tabindex="-1">
       {{if .ActiveChapter.IsPermalinkView}}
@@ -269,6 +270,10 @@
           <div class="book-config-cell">
             <span class="book-config-label">Sidebar Credit</span>
             <span class="book-config-val">{{if .Book.BookConfig.HidePoweredBy}}Hidden{{else}}Visible{{end}}</span>
+          </div>
+          <div class="book-config-cell">
+            <span class="book-config-label">Announcement</span>
+            <span class="book-config-val">{{if .Book.BookConfig.HasAnnouncement}}Active (<code>{{.Book.BookConfig.AnnouncementID}}</code>){{else}}None{{end}}</span>
           </div>
           {{if .Book.BookConfig.TimelineGuidance}}
           <div class="book-config-cell book-config-cell-wide">

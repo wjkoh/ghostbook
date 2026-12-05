@@ -2559,6 +2559,100 @@
       text-align: left;
     }
   }
+
+  /* Site-wide dismissible editorial announcement bar */
+  .announcement-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 34px;
+    padding: 6px 48px;
+    background: var(--bg-elevated);
+    border-bottom: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    position: relative;
+  }
+  .announcement-bar-inner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    text-align: center;
+    max-width: 960px;
+  }
+  .announcement-bar-text {
+    color: var(--text-secondary);
+  }
+  .announcement-bar-link {
+    color: var(--text-primary);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    text-decoration-color: var(--border-strong);
+    white-space: nowrap;
+  }
+  .announcement-bar-link:hover {
+    opacity: 0.78;
+  }
+  .announcement-bar-link:focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+  .announcement-bar-dismiss {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.12s ease, color 0.12s ease;
+  }
+  .announcement-bar-dismiss:hover {
+    background: var(--accent-soft);
+    color: var(--text-primary);
+  }
+  .announcement-bar-dismiss:focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 1px;
+  }
+  html[data-announcement-dismissed="true"] .announcement-bar,
+  .announcement-bar[hidden] {
+    display: none !important;
+  }
+  @media screen and (max-width: 900px) {
+    .announcement-bar {
+      justify-content: space-between;
+      padding: 6px 10px 6px 14px;
+    }
+    .announcement-bar-inner {
+      justify-content: flex-start;
+      text-align: left;
+      padding-right: 4px;
+    }
+    .announcement-bar-dismiss {
+      position: static;
+      transform: none;
+      flex-shrink: 0;
+      width: 34px;
+      height: 34px;
+    }
+  }
 }
 
 @layer syntax {
@@ -2659,6 +2753,7 @@
     .book-sidebar,
     .sidebar-backdrop,
     .studio-topbar,
+    .announcement-bar,
     .mermaid-expand-badge,
     .heading-anchor,
     .code-copy-btn,
