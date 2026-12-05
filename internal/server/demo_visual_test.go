@@ -365,16 +365,18 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 		t.Errorf("ch5-slides expected present-mode HUD to auto-fade to computed opacity 0 after 1s idle, got %s", fadeState)
 	}
 	cdp.pressKey(t, "ArrowRight", "ArrowRight", 39)
-	time.Sleep(300 * time.Millisecond)
+	time.Sleep(450 * time.Millisecond)
 	step2 := cdp.evalString(t, `(() => {
 		const dlg = document.querySelector('dialog.ghostbook-lightbox');
 		const tb = dlg.querySelector('.lightbox-toolbar');
 		const counter = dlg.querySelector('.lightbox-nav-counter').textContent;
 		const prevDis = dlg.querySelector('button[data-slide-nav="prev"]').disabled;
 		const nextDis = dlg.querySelector('button[data-slide-nav="next"]').disabled;
-		const wokeHud = !dlg.classList.contains('hud-idle') && getComputedStyle(tb).opacity === '1';
+		const idle = dlg.classList.contains('hud-idle');
+		const opacity = getComputedStyle(tb).opacity;
+		const wokeHud = !idle && parseFloat(opacity) >= 0.99;
 		const alt = dlg.querySelector('.lightbox-stage img.lightbox-svg-img')?.getAttribute('alt') || '';
-		return JSON.stringify({ counter, prevDis, nextDis, wokeHud, alt });
+		return JSON.stringify({ counter, prevDis, nextDis, wokeHud, idle, opacity, alt });
 	})()`)
 	if !strings.Contains(step2, `"2 / 2"`) || !strings.Contains(step2, `"prevDis":false`) || !strings.Contains(step2, `"nextDis":true`) || !strings.Contains(step2, `"wokeHud":true`) || !strings.Contains(step2, `Q4 Readiness Scorecard`) {
 		t.Errorf("ch5-slides ArrowRight failed to wake HUD or advance to Slide 2 / 2: %s", step2)

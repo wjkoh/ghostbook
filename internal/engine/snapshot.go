@@ -2,7 +2,9 @@ package engine
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
+	"html/template"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -76,21 +78,66 @@ func (e *BookEngine) buildCommitHistoryIndexLocked(recentLimit int) (*commitHist
 	}, nil
 }
 
+func ftsDocFingerprint(doc store.ChapterFTSDoc) [32]byte {
+	h := sha256.New()
+	_, _ = h.Write([]byte(doc.Title))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(doc.Headings))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(doc.BodyMarkdown))
+	var sum [32]byte
+	copy(sum[:], h.Sum(nil))
+	return sum
+}
+
 func (e *BookEngine) buildChapterViewLocked(
 	item renderer.SummaryEntry,
 	histIdx *commitHistoryIndex,
-) (*renderer.ChapterView, store.ChapterFTSDoc, error) {
+	nextCache map[string]cachedChapterRender,
+) (*renderer.ChapterView, store.ChapterFTSDoc, bool, error) {
 	slug := item.Slug
 	relPath := filepath.ToSlash(filepath.Join("src", slug+".md"))
 	rawBytes, err := e.readSrcFileSafe(slug + ".md")
 	if err != nil {
-		return nil, store.ChapterFTSDoc{}, err
+		return nil, store.ChapterFTSDoc{}, false, err
 	}
+	contentHash := sha256.Sum256(rawBytes)
 	mdText := string(rawBytes)
-	renderedHTML, title, headings, wordCount, err := renderer.RenderMarkdownToHTML(mdText)
-	if err != nil {
-		return nil, store.ChapterFTSDoc{}, err
+
+	var (
+		renderedHTML template.HTML
+		title        string
+		headings     []string
+		wordCount    int32
+		calloutCount int32
+		cacheHit     bool
+	)
+	if prev, ok := e.chapterRenderCache[slug]; ok && prev.contentHash == contentHash {
+		renderedHTML = prev.renderedHTML
+		title = prev.parsedTitle
+		headings = prev.headings
+		wordCount = prev.wordCount
+		calloutCount = prev.calloutCount
+		nextCache[slug] = prev
+		cacheHit = true
+		e.chapterRenderHits.Add(1)
+	} else {
+		renderedHTML, title, headings, wordCount, err = renderer.RenderMarkdownToHTML(mdText)
+		if err != nil {
+			return nil, store.ChapterFTSDoc{}, false, err
+		}
+		calloutCount = countChapterInlineCallouts(mdText)
+		nextCache[slug] = cachedChapterRender{
+			contentHash:  contentHash,
+			renderedHTML: renderedHTML,
+			parsedTitle:  title,
+			headings:     headings,
+			wordCount:    wordCount,
+			calloutCount: calloutCount,
+		}
+		e.chapterRenderMisses.Add(1)
 	}
+
 	if title == "" {
 		if item.SummaryTitle != "" {
 			title = item.SummaryTitle
@@ -111,7 +158,6 @@ func (e *BookEngine) buildChapterViewLocked(
 
 	liveURL := fmt.Sprintf("%s/chapters/%s", e.baseURL, slug)
 	permalinkURL := fmt.Sprintf("%s/chapters/%s/rev/%s", e.baseURL, slug, lastSHA)
-	calloutCount := countChapterInlineCallouts(mdText)
 
 	ftsDoc := store.ChapterFTSDoc{
 		Slug:         slug,
@@ -143,7 +189,7 @@ func (e *BookEngine) buildChapterViewLocked(
 		LatestRevisionNumber: revNum,
 		LatestLiveURL:        liveURL,
 	}
-	return cv, ftsDoc, nil
+	return cv, ftsDoc, cacheHit, nil
 }
 
 func linkChapterPagination(chapters []*renderer.ChapterView) {
@@ -188,28 +234,76 @@ func (e *BookEngine) rebuildSnapshotAndFTSLocked(ctx context.Context) error {
 		return err
 	}
 
+	renderStart := time.Now()
 	chapters := make([]*renderer.ChapterView, 0, len(summaryEntries))
 	bySlug := make(map[string]*renderer.ChapterView, len(summaryEntries))
 	ftsDocs := make([]store.ChapterFTSDoc, 0, len(summaryEntries))
-	var totalWords int32
+	nextRenderCache := make(map[string]cachedChapterRender, len(summaryEntries))
+	nextFTSHashes := make(map[string][32]byte, len(summaryEntries))
+	var (
+		totalWords       int32
+		chaptersRendered int
+		chaptersCached   int
+	)
 
 	for _, item := range summaryEntries {
-		cv, ftsDoc, err := e.buildChapterViewLocked(item, histIdx)
+		cv, ftsDoc, cacheHit, err := e.buildChapterViewLocked(item, histIdx, nextRenderCache)
 		if err != nil {
 			if os.IsNotExist(err) {
 				continue
 			}
 			return err
 		}
+		if cacheHit {
+			chaptersCached++
+		} else {
+			chaptersRendered++
+		}
 		chapters = append(chapters, cv)
 		bySlug[item.Slug] = cv
 		ftsDocs = append(ftsDocs, ftsDoc)
+		nextFTSHashes[item.Slug] = ftsDocFingerprint(ftsDoc)
 		totalWords += cv.WordCount
 	}
+	renderDur := time.Since(renderStart)
 
-	if err := e.store.ReplaceAllChaptersFTS(ctx, ftsDocs); err != nil {
-		return fmt.Errorf("replace chapters fts: %w", err)
+	ftsStart := time.Now()
+	var (
+		ftsUpdated int
+		ftsDeleted int
+	)
+	if !e.ftsInitialized {
+		if err := e.store.ReplaceAllChaptersFTS(ctx, ftsDocs); err != nil {
+			return fmt.Errorf("replace chapters fts: %w", err)
+		}
+		e.ftsInitialized = true
+		e.indexedFTSHashes = nextFTSHashes
+		ftsUpdated = len(ftsDocs)
+	} else {
+		var deleteSlugs []string
+		for oldSlug := range e.indexedFTSHashes {
+			if _, stillPresent := nextFTSHashes[oldSlug]; !stillPresent {
+				deleteSlugs = append(deleteSlugs, oldSlug)
+			}
+		}
+		var upsertDocs []store.ChapterFTSDoc
+		for _, doc := range ftsDocs {
+			newHash := nextFTSHashes[doc.Slug]
+			if oldHash, existed := e.indexedFTSHashes[doc.Slug]; !existed || oldHash != newHash {
+				upsertDocs = append(upsertDocs, doc)
+			}
+		}
+		if err := e.store.SyncChaptersFTS(ctx, deleteSlugs, upsertDocs); err != nil {
+			e.ftsInitialized = false
+			return fmt.Errorf("sync chapters fts: %w", err)
+		}
+		e.indexedFTSHashes = nextFTSHashes
+		ftsUpdated = len(upsertDocs)
+		ftsDeleted = len(deleteSlugs)
 	}
+	ftsDur := time.Since(ftsStart)
+	e.chapterRenderCache = nextRenderCache
+	e.chapterRenderEntries.Store(int64(len(nextRenderCache)))
 	linkChapterPagination(chapters)
 
 	recentAct, actErr := e.store.ListActivity(ctx, "", 30)
@@ -292,8 +386,14 @@ func (e *BookEngine) rebuildSnapshotAndFTSLocked(ctx context.Context) error {
 		"head_sha", headSHA,
 		"revision", fmt.Sprintf("r%d", histIdx.headRevNum),
 		"chapters", len(chapters),
+		"chapters_rendered", chaptersRendered,
+		"chapters_cached", chaptersCached,
+		"fts_updated", ftsUpdated,
+		"fts_deleted", ftsDeleted,
 		"total_words", totalWords,
 		"open_callouts", len(openCallouts),
+		"render_ms", renderDur.Milliseconds(),
+		"fts_ms", ftsDur.Milliseconds(),
 		"duration_ms", time.Since(start).Milliseconds(),
 	)
 	return nil

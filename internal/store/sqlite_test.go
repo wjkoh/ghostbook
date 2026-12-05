@@ -778,3 +778,56 @@ func TestEditorialTimelinePersistence_UT_TL_01(t *testing.T) {
 		t.Fatalf("unexpected timeline state after cosmetic batch: %+v (err=%v)", stAfter, err)
 	}
 }
+
+func TestSyncChaptersFTS_IncrementalUpsertDeleteAndNoop(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "sync_fts.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	seed := []store.ChapterFTSDoc{
+		{Slug: "00-preface", Title: "Preface", Headings: "Overview", BodyMarkdown: "alphaunique baseline text"},
+		{Slug: "01-arch", Title: "Architecture", Headings: "Design", BodyMarkdown: "betaunique original text"},
+		{Slug: "02-remove", Title: "Deprecated", Headings: "Legacy", BodyMarkdown: "gammaunique retired text"},
+	}
+	if err := st.ReplaceAllChaptersFTS(ctx, seed); err != nil {
+		t.Fatalf("ReplaceAllChaptersFTS: %v", err)
+	}
+
+	// No-op sync should return nil without altering indexed chapters.
+	if err := st.SyncChaptersFTS(ctx, nil, nil); err != nil {
+		t.Fatalf("SyncChaptersFTS noop: %v", err)
+	}
+
+	// Delete 02-remove, update 01-arch, add 03-new, leave 00-preface untouched.
+	err = st.SyncChaptersFTS(ctx, []string{"02-remove"}, []store.ChapterFTSDoc{
+		{Slug: "01-arch", Title: "Architecture Revised", Headings: "Design", BodyMarkdown: "betaupdated fresh text"},
+		{Slug: "03-new", Title: "Operations", Headings: "Runbook", BodyMarkdown: "deltaunique brand new text"},
+	})
+	if err != nil {
+		t.Fatalf("SyncChaptersFTS incremental: %v", err)
+	}
+
+	if hits, err := st.SearchFTS(ctx, "alphaunique", 5); err != nil || len(hits) != 1 || hits[0].Slug != "00-preface" {
+		t.Fatalf("expected untouched 00-preface hit, got %+v (err=%v)", hits, err)
+	}
+	if hits, err := st.SearchFTS(ctx, "betaunique", 5); err != nil || len(hits) != 0 {
+		t.Fatalf("expected old 01-arch text removed, got %+v (err=%v)", hits, err)
+	}
+	if hits, err := st.SearchFTS(ctx, "betaupdated", 5); err != nil || len(hits) != 1 || hits[0].Slug != "01-arch" {
+		t.Fatalf("expected updated 01-arch hit, got %+v (err=%v)", hits, err)
+	}
+	if hits, err := st.SearchFTS(ctx, "gammaunique", 5); err != nil || len(hits) != 0 {
+		t.Fatalf("expected deleted 02-remove gone, got %+v (err=%v)", hits, err)
+	}
+	if hits, err := st.SearchFTS(ctx, "deltaunique", 5); err != nil || len(hits) != 1 || hits[0].Slug != "03-new" {
+		t.Fatalf("expected newly added 03-new hit, got %+v (err=%v)", hits, err)
+	}
+
+	_ = st.Close()
+	if err := st.SyncChaptersFTS(ctx, []string{"00-preface"}, nil); err == nil {
+		t.Fatalf("expected error on closed DB SyncChaptersFTS")
+	}
+}

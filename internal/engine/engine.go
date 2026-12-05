@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html/template"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -124,6 +125,22 @@ type CommitCacheStats struct {
 	ChainRebuilds int64
 }
 
+// SnapshotCacheStats summarizes incremental per-chapter Markdown render and FTS5 sync cache activity.
+type SnapshotCacheStats struct {
+	RenderEntries int
+	RenderHits    int64
+	RenderMisses  int64
+}
+
+type cachedChapterRender struct {
+	contentHash  [32]byte
+	renderedHTML template.HTML
+	parsedTitle  string
+	headings     []string
+	wordCount    int32
+	calloutCount int32
+}
+
 type BookEngine struct {
 	repoDir                 string
 	baseURL                 string
@@ -146,6 +163,12 @@ type BookEngine struct {
 	commitFilesMisses       atomic.Int64
 	commitChainHits         atomic.Int64
 	commitChainRebuilds     atomic.Int64
+	chapterRenderCache      map[string]cachedChapterRender
+	indexedFTSHashes        map[string][32]byte
+	ftsInitialized          bool
+	chapterRenderEntries    atomic.Int64
+	chapterRenderHits       atomic.Int64
+	chapterRenderMisses     atomic.Int64
 	syncConsecutiveFailures atomic.Int64
 	commitClock             func() time.Time
 	syncCh                  chan struct{}
@@ -163,6 +186,15 @@ func (e *BookEngine) CommitCacheStats() CommitCacheStats {
 		FileMisses:    e.commitFilesMisses.Load(),
 		ChainHits:     e.commitChainHits.Load(),
 		ChainRebuilds: e.commitChainRebuilds.Load(),
+	}
+}
+
+// SnapshotCacheStats returns a thread-safe snapshot of incremental chapter render cache metrics.
+func (e *BookEngine) SnapshotCacheStats() SnapshotCacheStats {
+	return SnapshotCacheStats{
+		RenderEntries: int(e.chapterRenderEntries.Load()),
+		RenderHits:    e.chapterRenderHits.Load(),
+		RenderMisses:  e.chapterRenderMisses.Load(),
 	}
 }
 
@@ -216,14 +248,16 @@ func NewBookEngineWithConfig(repoDir string, st *store.Store, baseURL string, cf
 	}
 
 	eng := &BookEngine{
-		repoDir:          repoDir,
-		baseURL:          baseURL,
-		cfg:              cfg,
-		repo:             repo,
-		store:            st,
-		commitFilesCache: make(map[plumbing.Hash][]string),
-		syncCh:           make(chan struct{}, 1),
-		briefCh:          make(chan struct{}, 1),
+		repoDir:            repoDir,
+		baseURL:            baseURL,
+		cfg:                cfg,
+		repo:               repo,
+		store:              st,
+		commitFilesCache:   make(map[plumbing.Hash][]string),
+		chapterRenderCache: make(map[string]cachedChapterRender),
+		indexedFTSHashes:   make(map[string][32]byte),
+		syncCh:             make(chan struct{}, 1),
+		briefCh:            make(chan struct{}, 1),
 	}
 	baseEff := defaultEffectiveBookConfig(cfg)
 	eng.effectiveCfg.Store(&baseEff)

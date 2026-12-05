@@ -840,6 +840,72 @@ func (s *Store) ReplaceAllChaptersFTS(ctx context.Context, docs []ChapterFTSDoc)
 	return tx.Commit()
 }
 
+// SyncChaptersFTS incrementally applies FTS5 chapter deletions and upserts in a single transaction.
+// Every slug in deleteSlugs and every doc.Slug in upsertDocs is deleted before upsertDocs are inserted.
+func (s *Store) SyncChaptersFTS(ctx context.Context, deleteSlugs []string, upsertDocs []ChapterFTSDoc) error {
+	if len(deleteSlugs) == 0 && len(upsertDocs) == 0 {
+		return nil
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	delStmt, err := tx.PrepareContext(ctx, `DELETE FROM chapters_fts WHERE slug = ?`)
+	if err != nil {
+		return err
+	}
+	defer delStmt.Close()
+
+	deleted := make(map[string]struct{}, len(deleteSlugs)+len(upsertDocs))
+	for _, rawSlug := range deleteSlugs {
+		slug := strings.TrimSpace(rawSlug)
+		if slug == "" {
+			continue
+		}
+		if _, seen := deleted[slug]; seen {
+			continue
+		}
+		if _, err := delStmt.ExecContext(ctx, slug); err != nil {
+			return err
+		}
+		deleted[slug] = struct{}{}
+	}
+
+	if len(upsertDocs) > 0 {
+		insStmt, err := tx.PrepareContext(ctx, `
+			INSERT INTO chapters_fts (slug, title, headings, body_markdown)
+			VALUES (?, ?, ?, ?)
+		`)
+		if err != nil {
+			return err
+		}
+		defer insStmt.Close()
+
+		for _, doc := range upsertDocs {
+			slug := strings.TrimSpace(doc.Slug)
+			if slug == "" {
+				continue
+			}
+			if _, seen := deleted[slug]; !seen {
+				if _, err := delStmt.ExecContext(ctx, slug); err != nil {
+					return err
+				}
+				deleted[slug] = struct{}{}
+			}
+			if _, err := insStmt.ExecContext(ctx, slug, doc.Title, doc.Headings, doc.BodyMarkdown); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
+}
+
 func (s *Store) BackupToFile(ctx context.Context, destPath string) error {
 	destPath = strings.TrimSpace(destPath)
 	if destPath == "" {

@@ -1512,3 +1512,100 @@ func TestSyncWithRemote_AlertThresholdAndRecovery(t *testing.T) {
 		t.Fatalf("expected alert count to remain 1 after single post-recovery failure, got %d", got)
 	}
 }
+
+func TestIncrementalSnapshotCache_ReusesUnchangedChaptersAndSyncsFTS(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "inc_cache.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	eng, err := engine.NewBookEngine(filepath.Join(t.TempDir(), "repo"), st, "https://example.test")
+	if err != nil {
+		t.Fatalf("NewBookEngine: %v", err)
+	}
+
+	initialSnap := eng.CurrentSnapshot()
+	initialCount := len(initialSnap.Chapters)
+	if initialCount < 2 {
+		t.Fatalf("expected at least 2 seeded chapters, got %d", initialCount)
+	}
+	s0 := eng.SnapshotCacheStats()
+	if s0.RenderEntries != initialCount || s0.RenderMisses != int64(initialCount) || s0.RenderHits != 0 {
+		t.Fatalf("unexpected initial render cache stats: %+v (chapters=%d)", s0, initialCount)
+	}
+
+	// Create a new chapter without an H1 so its title comes from SUMMARY.md.
+	if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
+		Slug:            "09-cache-probe",
+		Title:           "Original Cache Probe",
+		InitialMarkdown: "Body without H1 containing probealpha token.\n",
+		CommitMessage:   "Add no-H1 cache probe chapter",
+	}); err != nil {
+		t.Fatalf("CreateChapter: %v", err)
+	}
+	s1 := eng.SnapshotCacheStats()
+	if s1.RenderEntries != initialCount+1 {
+		t.Fatalf("expected %d render cache entries after create, got %+v", initialCount+1, s1)
+	}
+	if s1.RenderHits != int64(initialCount) || s1.RenderMisses != int64(initialCount+1) {
+		t.Fatalf("expected CreateChapter to reuse all %d unchanged chapters and render only 1, got %+v", initialCount, s1)
+	}
+
+	// Strip the auto-prepended H1 so the chapter title falls back to SUMMARY.md.
+	if _, err := eng.PatchChapter(ctx, &engine.PatchChapterInput{
+		Slug:          "09-cache-probe",
+		OldText:       "*",
+		NewText:       "Body without H1 containing probebeta token.\n",
+		CommitMessage: "Remove H1 and update probe token",
+	}); err != nil {
+		t.Fatalf("PatchChapter: %v", err)
+	}
+	s2 := eng.SnapshotCacheStats()
+	if s2.RenderHits-s1.RenderHits != int64(initialCount) || s2.RenderMisses-s1.RenderMisses != 1 {
+		t.Fatalf("expected single-chapter patch to hit %d cached chapters and render 1, delta hits=%d misses=%d",
+			initialCount, s2.RenderHits-s1.RenderHits, s2.RenderMisses-s1.RenderMisses)
+	}
+	if res, err := eng.SearchBook(ctx, &engine.SearchBookInput{Query: "probealpha", Limit: 5}); err != nil || len(res.Matches) != 0 {
+		t.Fatalf("expected replaced token removed from FTS, got %+v (err=%v)", res, err)
+	}
+	if res, err := eng.SearchBook(ctx, &engine.SearchBookInput{Query: "probebeta", Limit: 5}); err != nil || len(res.Matches) != 1 || res.Matches[0].Slug != "09-cache-probe" {
+		t.Fatalf("expected patched token indexed in FTS, got %+v (err=%v)", res, err)
+	}
+
+	// Changing SUMMARY.md title for a no-H1 chapter must reuse all renders (0 misses) while still updating title + FTS.
+	if _, err := eng.PatchChapter(ctx, &engine.PatchChapterInput{
+		Slug:          "SUMMARY",
+		OldText:       "[Original Cache Probe](09-cache-probe.md)",
+		NewText:       "[Retitled Cache Probe](09-cache-probe.md)",
+		CommitMessage: "Retitle probe in SUMMARY.md",
+	}); err != nil {
+		t.Fatalf("PatchChapter SUMMARY: %v", err)
+	}
+	s3 := eng.SnapshotCacheStats()
+	if s3.RenderMisses != s2.RenderMisses || s3.RenderHits-s2.RenderHits != int64(initialCount+1) {
+		t.Fatalf("expected SUMMARY-only edit to reuse all %d renders with 0 misses, got s2=%+v s3=%+v", initialCount+1, s2, s3)
+	}
+	if cv := eng.CurrentSnapshot().BySlug["09-cache-probe"]; cv == nil || cv.Title != "Retitled Cache Probe" {
+		t.Fatalf("expected updated fallback title from SUMMARY.md, got %+v", cv)
+	}
+	if res, err := eng.SearchBook(ctx, &engine.SearchBookInput{Query: "Retitled", Limit: 5}); err != nil || len(res.Matches) != 1 || res.Matches[0].Slug != "09-cache-probe" {
+		t.Fatalf("expected updated SUMMARY fallback title searchable in FTS, got %+v (err=%v)", res, err)
+	}
+
+	// Delete the probe chapter and confirm both render cache and FTS prune it cleanly.
+	if _, err := eng.DeleteChapter(ctx, &engine.DeleteChapterInput{
+		Slug:   "09-cache-probe",
+		Reason: "Clean up probe chapter",
+	}); err != nil {
+		t.Fatalf("DeleteChapter: %v", err)
+	}
+	s4 := eng.SnapshotCacheStats()
+	if s4.RenderEntries != initialCount || s4.RenderMisses != s3.RenderMisses {
+		t.Fatalf("expected DeleteChapter to prune render cache to %d entries with 0 renders, got %+v", initialCount, s4)
+	}
+	if res, err := eng.SearchBook(ctx, &engine.SearchBookInput{Query: "probebeta", Limit: 5}); err != nil || len(res.Matches) != 0 {
+		t.Fatalf("expected deleted chapter removed from FTS, got %+v (err=%v)", res, err)
+	}
+}

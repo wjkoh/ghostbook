@@ -482,7 +482,10 @@ func StartRuntimeHeartbeat(ctx context.Context, eng *engine.BookEngine, version 
 			var ms runtime.MemStats
 			runtime.ReadMemStats(&ms)
 			headSHA, headRev, chapters := "", "", 0
-			var cacheStats engine.CommitCacheStats
+			var (
+				cacheStats engine.CommitCacheStats
+				snapStats  engine.SnapshotCacheStats
+			)
 			if eng != nil {
 				if snap := eng.CurrentSnapshot(); snap != nil {
 					headSHA = snap.HeadCommitSHA
@@ -492,6 +495,7 @@ func StartRuntimeHeartbeat(ctx context.Context, eng *engine.BookEngine, version 
 					chapters = len(snap.Chapters)
 				}
 				cacheStats = eng.CommitCacheStats()
+				snapStats = eng.SnapshotCacheStats()
 			}
 			slog.Info("runtime_heartbeat",
 				"version", ver,
@@ -512,6 +516,9 @@ func StartRuntimeHeartbeat(ctx context.Context, eng *engine.BookEngine, version 
 				"commit_cache_hits", cacheStats.FileHits,
 				"commit_cache_misses", cacheStats.FileMisses,
 				"commit_chain_hits", cacheStats.ChainHits,
+				"render_cache_entries", snapStats.RenderEntries,
+				"render_cache_hits", snapStats.RenderHits,
+				"render_cache_misses", snapStats.RenderMisses,
 			)
 		}
 	}
