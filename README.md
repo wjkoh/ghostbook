@@ -70,7 +70,7 @@ Author 16:9 presentation slides directly inside chapters with fenced `svg slide`
 
 ### Full-Viewport Slide Present Mode (Screen-Share Ready)
 
-Click any `svg slide` or press **Present** to open a distraction-free matte dark presentation stage with a minimal pill HUD (`← · 1 / 2 · → · ×`) that auto-fades after 1 second of inactivity and supports `←` / `→` arrow-key stepping (`Esc` to close). Pair it with your browser's native full-screen button to present live over Zoom or in a conference room directly from the canonical book without exporting slides.
+Click any `svg slide` or press **Present** to open a distraction-free matte dark presentation stage with a minimal pill HUD (`← · 1 / 2 · → · ×`) that auto-fades after 1 second of desktop inactivity (2.5 seconds on touchscreens with 44 px thumb targets and iOS safe-area insets) and supports `←` / `→` arrow keys on desktop plus left/right swipe on mobile (`Esc` to close). Pair it with your browser's native full-screen button to present live over Zoom or in a conference room directly from the canonical book without exporting slides.
 
 ![Ghostbook full-viewport slide Present mode rendering a 16:9 Atlas Systems executive slide on a matte dark stage with a minimal auto-fading navigation pill](docs/screenshots/07-present-mode.png)
 

@@ -362,6 +362,15 @@ let ghostbookLightboxSeq = 0;
 let ghostbookSlideDeckItems = [];
 let ghostbookSlideDeckIndex = -1;
 let ghostbookHudIdleTimer = null;
+let ghostbookSwipeStartX = 0;
+let ghostbookSwipeStartY = 0;
+let ghostbookSwipeStartTime = 0;
+let ghostbookSwipeMulti = false;
+let ghostbookSuppressBackdropCloseUntil = 0;
+
+function isCoarseTouchPointer() {
+  return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+}
 
 function clearSlideHudIdleTimer() {
   if (ghostbookHudIdleTimer) {
@@ -370,17 +379,18 @@ function clearSlideHudIdleTimer() {
   }
 }
 
-function wakeSlideHud() {
+function wakeSlideHud(delayMs) {
   if (!ghostbookLightboxDialog || !ghostbookLightboxDialog.open || !ghostbookLightboxDialog.classList.contains('is-slide-lightbox')) {
     return;
   }
+  const wait = (typeof delayMs === 'number' && delayMs > 0) ? delayMs : (isCoarseTouchPointer() ? 2500 : 1000);
   ghostbookLightboxDialog.classList.remove('hud-idle');
   clearSlideHudIdleTimer();
   ghostbookHudIdleTimer = setTimeout(() => {
     if (ghostbookLightboxDialog && ghostbookLightboxDialog.open && ghostbookLightboxDialog.classList.contains('is-slide-lightbox')) {
       ghostbookLightboxDialog.classList.add('hud-idle');
     }
-  }, 1000);
+  }, wait);
 }
 
 function ensureGhostbookLightbox() {
@@ -447,12 +457,61 @@ function ensureGhostbookLightbox() {
   dlg.appendChild(caption);
 
   dlg.addEventListener('click', (ev) => {
-    if (ev.target === dlg) dlg.close();
+    if (ev.target === dlg) {
+      if (Date.now() < ghostbookSuppressBackdropCloseUntil) return;
+      dlg.close();
+    }
   });
-  dlg.addEventListener('mousemove', wakeSlideHud);
-  dlg.addEventListener('touchstart', wakeSlideHud, { passive: true });
+  dlg.addEventListener('mousemove', () => { wakeSlideHud(1000); });
+  dlg.addEventListener('touchstart', (ev) => {
+    if (!dlg.open || !dlg.classList.contains('is-slide-lightbox')) return;
+    const wasIdle = dlg.classList.contains('hud-idle');
+    wakeSlideHud(2500);
+    const inToolbar = !!(ev.target && ev.target.closest && ev.target.closest('.lightbox-toolbar'));
+    if (wasIdle && !inToolbar) {
+      ghostbookSuppressBackdropCloseUntil = Date.now() + 400;
+    }
+    if (ev.touches && ev.touches.length === 1 && !inToolbar) {
+      ghostbookSwipeStartX = ev.touches[0].clientX;
+      ghostbookSwipeStartY = ev.touches[0].clientY;
+      ghostbookSwipeStartTime = Date.now();
+      ghostbookSwipeMulti = false;
+    } else {
+      ghostbookSwipeStartTime = 0;
+      ghostbookSwipeMulti = true;
+    }
+  }, { passive: true });
+  dlg.addEventListener('touchmove', (ev) => {
+    if (ev.touches && ev.touches.length > 1) {
+      ghostbookSwipeMulti = true;
+      ghostbookSwipeStartTime = 0;
+    }
+  }, { passive: true });
+  dlg.addEventListener('touchend', (ev) => {
+    if (!dlg.open || !dlg.classList.contains('is-slide-lightbox') || ghostbookSwipeMulti || ghostbookSwipeStartTime <= 0) {
+      ghostbookSwipeStartTime = 0;
+      return;
+    }
+    const elapsed = Date.now() - ghostbookSwipeStartTime;
+    ghostbookSwipeStartTime = 0;
+    if (elapsed > 800 || !ev.changedTouches || ev.changedTouches.length !== 1) return;
+    const dx = ev.changedTouches[0].clientX - ghostbookSwipeStartX;
+    const dy = ev.changedTouches[0].clientY - ghostbookSwipeStartY;
+    if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.4 && ghostbookSlideDeckItems.length > 1) {
+      ghostbookSuppressBackdropCloseUntil = Date.now() + 400;
+      stepGhostbookSlideDeck(dx < 0 ? 1 : -1);
+      wakeSlideHud(2500);
+    }
+  }, { passive: true });
+  dlg.addEventListener('touchcancel', () => {
+    ghostbookSwipeStartTime = 0;
+    ghostbookSwipeMulti = false;
+  }, { passive: true });
   dlg.addEventListener('close', () => {
     clearSlideHudIdleTimer();
+    ghostbookSwipeStartTime = 0;
+    ghostbookSwipeMulti = false;
+    ghostbookSuppressBackdropCloseUntil = 0;
     dlg.classList.remove('is-slide-lightbox', 'hud-idle');
     closeBtn.textContent = '× Close';
     stage.innerHTML = '';

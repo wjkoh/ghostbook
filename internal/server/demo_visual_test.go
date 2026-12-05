@@ -406,10 +406,73 @@ func TestDemoVisualAudit_AllPages(t *testing.T) {
 	time.Sleep(150 * time.Millisecond)
 	assertNoOverflow("ch5-slides-laptop-1180")
 	cdp.setViewport(t, 390, 844, true)
+	_, _ = cdp.call("Emulation.setTouchEmulationEnabled", map[string]any{"enabled": true, "maxTouchPoints": 5})
 	cdp.navigate(t, ts.URL+"/chapters/05-executive-slides")
 	time.Sleep(250 * time.Millisecond)
 	assertNoOverflow("ch5-slides-mobile")
 	cdp.screenshotWithOptions(t, shot("03d-chapter5-slides-mobile.png"), true)
+
+	// Mobile touch Present mode: coarse-pointer >=44x40px targets, horizontal swipe stepping, pinch-ignore
+	cdp.eval(t, `document.querySelector('#chapterProse figure.svg-figure-slide[data-svg-index="1"] button.svg-slide-present-btn').click()`)
+	time.Sleep(200 * time.Millisecond)
+	mobilePresentMetrics := cdp.evalString(t, `(() => {
+		const dlg = document.querySelector('dialog.ghostbook-lightbox');
+		const btns = Array.from(dlg.querySelectorAll('.lightbox-toolbar button')).map(b => {
+			const r = b.getBoundingClientRect();
+			return {w: Math.round(r.width), h: Math.round(r.height)};
+		});
+		const minW = Math.min(...btns.map(b => b.w));
+		const minH = Math.min(...btns.map(b => b.h));
+		return JSON.stringify({open: dlg.open, minW, minH, count: btns.length});
+	})()`)
+	var mpm struct {
+		Open  bool `json:"open"`
+		MinW  int  `json:"minW"`
+		MinH  int  `json:"minH"`
+		Count int  `json:"count"`
+	}
+	if err := json.Unmarshal([]byte(mobilePresentMetrics), &mpm); err != nil {
+		t.Fatalf("unmarshal mobilePresentMetrics: %v (%s)", err, mobilePresentMetrics)
+	}
+	if !mpm.Open || mpm.Count < 3 || mpm.MinW < 44 || mpm.MinH < 40 {
+		t.Errorf("ch5-slides-mobile Present touch targets too small or closed: %+v", mpm)
+	}
+	cdp.screenshotWithOptions(t, shot("03d-chapter5-slides-mobile-present.png"), false)
+
+	// Swipe left -> Slide 2 / 2, swipe right -> Slide 1 / 2, and 2-finger pinch must NOT step slides
+	swipeRes := cdp.evalString(t, `(() => {
+		const dlg = document.querySelector('dialog.ghostbook-lightbox');
+		const mkTouch = (id, x, y) => new Touch({identifier: id, target: dlg, clientX: x, clientY: y, pageX: x, pageY: y});
+		const fireSwipe = (x1, x2) => {
+			const t1 = mkTouch(1, x1, 420);
+			const t2 = mkTouch(1, x2, 422);
+			dlg.dispatchEvent(new TouchEvent('touchstart', {bubbles: true, touches: [t1], targetTouches: [t1], changedTouches: [t1]}));
+			dlg.dispatchEvent(new TouchEvent('touchmove', {bubbles: true, touches: [t2], targetTouches: [t2], changedTouches: [t2]}));
+			dlg.dispatchEvent(new TouchEvent('touchend', {bubbles: true, touches: [], targetTouches: [], changedTouches: [t2]}));
+		};
+		fireSwipe(310, 130);
+		const afterLeft = dlg.querySelector('.lightbox-nav-counter').textContent;
+		fireSwipe(130, 310);
+		const afterRight = dlg.querySelector('.lightbox-nav-counter').textContent;
+
+		// Multi-touch pinch must be ignored
+		const p1a = mkTouch(1, 260, 420), p2a = mkTouch(2, 140, 420);
+		const p1b = mkTouch(1, 110, 420), p2b = mkTouch(2, 160, 420);
+		dlg.dispatchEvent(new TouchEvent('touchstart', {bubbles: true, touches: [p1a, p2a], targetTouches: [p1a, p2a], changedTouches: [p1a, p2a]}));
+		dlg.dispatchEvent(new TouchEvent('touchmove', {bubbles: true, touches: [p1b, p2b], targetTouches: [p1b, p2b], changedTouches: [p1b, p2b]}));
+		dlg.dispatchEvent(new TouchEvent('touchend', {bubbles: true, touches: [], targetTouches: [], changedTouches: [p1b, p2b]}));
+		const afterPinch = dlg.querySelector('.lightbox-nav-counter').textContent;
+		return JSON.stringify({afterLeft, afterRight, afterPinch});
+	})()`)
+	if !strings.Contains(swipeRes, `"afterLeft":"2 / 2"`) ||
+		!strings.Contains(swipeRes, `"afterRight":"1 / 2"`) ||
+		!strings.Contains(swipeRes, `"afterPinch":"1 / 2"`) {
+		t.Errorf("ch5-slides-mobile swipe/pinch check failed: %s", swipeRes)
+	}
+
+	cdp.eval(t, `document.querySelector('dialog.ghostbook-lightbox .lightbox-close').click()`)
+	time.Sleep(120 * time.Millisecond)
+	_, _ = cdp.call("Emulation.setTouchEmulationEnabled", map[string]any{"enabled": false})
 
 	// 4. Outdated revision permalink (with diff expanded)
 	cdp.setViewport(t, 1440, 900, false)
