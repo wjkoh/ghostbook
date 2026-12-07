@@ -1063,33 +1063,23 @@ func TestBrowserEndToEnd_BT01_to_BT05(t *testing.T) {
 	})
 }
 
-// TestBrowserEndToEndSidebarScrollPersistence verifies that clicking left sidebar
-// items preserves visual scroll position (including when a tall active chapter
-// outline above the clicked item collapses on navigation), that pager/direct
-// navigations keep the active item visible, and that clicking the sidebar brand
-// title cleanly resets the sidebar to the top.
-func TestBrowserEndToEndSidebarScrollPersistence(t *testing.T) {
+// TestBrowserEndToEndSidebarActiveScroll verifies that rendering any page with an
+// off-screen active chapter scrolls #bookSidebar to reveal the active item and its
+// unfolded outline without using sessionStorage or shifting window.scrollY, while
+// leaving top-of-book chapters at scrollTop = 0.
+func TestBrowserEndToEndSidebarActiveScroll(t *testing.T) {
 	ts, eng, _ := setupTestServer(t)
 	ctx := context.Background()
-
-	var longSections strings.Builder
-	longSections.WriteString("# Chapter 03: Outline Heavy Chapter\n\n")
-	for s := 1; s <= 12; s++ {
-		fmt.Fprintf(&longSections, "## Section %02d Architecture Notes\n\nBody paragraph for section %02d.\n\n", s, s)
-	}
 
 	for i := 1; i <= 28; i++ {
 		slug := fmt.Sprintf("ch-%02d", i)
 		title := fmt.Sprintf("Chapter %02d: Sidebar Scroll Verification", i)
 		body := fmt.Sprintf("# %s\n\n## Overview\n\nContent for chapter %02d.\n\n## Implementation\n\nDetails for chapter %02d.\n", title, i, i)
-		if i == 3 {
-			body = longSections.String()
-		}
 		if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
 			Slug:            slug,
 			Title:           title,
 			InitialMarkdown: body,
-			CommitMessage:   fmt.Sprintf("Add %s for sidebar scroll persistence browser test", slug),
+			CommitMessage:   fmt.Sprintf("Add %s for sidebar active scroll browser test", slug),
 		}); err != nil {
 			t.Fatalf("CreateChapter %s: %v", slug, err)
 		}
@@ -1113,149 +1103,49 @@ func TestBrowserEndToEndSidebarScrollPersistence(t *testing.T) {
 		t.Fatalf("timed out waiting for %q|complete, got %q", wantPath, got)
 	}
 
-	// 1. Start on outline-heavy ch-03, scroll down to ch-22, click it, and verify
-	//    it lands at the exact same vertical offset inside #bookSidebar despite
-	//    ch-03's 12-section outline disappearing above it.
-	cdp.navigate(t, ts.URL+"/chapters/ch-03")
-	beforeJSON := cdp.evalString(t, `(() => {
-		const sb = document.getElementById('bookSidebar');
-		const target = sb.querySelector('a.toc-item[href="/chapters/ch-22"]');
-		if (!sb || !target) return JSON.stringify({ error: 'missing-elements' });
-		const sbRect = sb.getBoundingClientRect();
-		const targetRect = target.getBoundingClientRect();
-		const desiredOffset = 280;
-		sb.scrollTop = Math.max(0, sb.scrollTop + (targetRect.top - sbRect.top) - desiredOffset);
-		const finalSbRect = sb.getBoundingClientRect();
-		const finalTargetRect = target.getBoundingClientRect();
-		return JSON.stringify({
-			scrollTop: sb.scrollTop,
-			anchorOffset: finalTargetRect.top - finalSbRect.top,
-			maxScroll: sb.scrollHeight - sb.clientHeight
-		});
-	})()`)
-	var before struct {
-		Error        string  `json:"error"`
-		ScrollTop    float64 `json:"scrollTop"`
-		AnchorOffset float64 `json:"anchorOffset"`
-		MaxScroll    float64 `json:"maxScroll"`
-	}
-	if err := json.Unmarshal([]byte(beforeJSON), &before); err != nil {
-		t.Fatalf("unmarshal before state: %v (%s)", err, beforeJSON)
-	}
-	if before.Error != "" || before.ScrollTop < 200 || before.MaxScroll < 300 {
-		t.Fatalf("sidebar did not scroll sufficiently before click: %+v", before)
-	}
-
+	// 1. Clicking a deep sidebar chapter scrolls it into the upper third of #bookSidebar
+	//    with its unfolded outline visible, zero window.scrollY shift, and zero sessionStorage.
+	cdp.navigate(t, ts.URL+"/chapters/ch-01")
 	cdp.evalWithUserGesture(t, `document.querySelector('#bookSidebar a.toc-item[href="/chapters/ch-22"]').click()`)
 	waitForPath(t, "/chapters/ch-22")
 
-	afterJSON := cdp.evalString(t, `(() => {
+	deepCheck := cdp.evalString(t, `(() => {
 		const sb = document.getElementById('bookSidebar');
 		const active = sb.querySelector('.toc-item.active');
-		if (!sb || !active) return JSON.stringify({ error: 'missing-active' });
+		const outline = document.getElementById('activeChapterOutline');
+		if (!sb || !active || !outline) return 'missing-elements';
+		if (active.getAttribute('href') !== '/chapters/ch-22') return 'bad-active:' + active.getAttribute('href');
+		if (sb.scrollTop < 200) return 'not-scrolled:' + sb.scrollTop;
+		if (window.scrollY !== 0) return 'window-shifted:' + window.scrollY;
+		if (sessionStorage.length !== 0) return 'unexpected-session-storage:' + sessionStorage.length;
 		const sbRect = sb.getBoundingClientRect();
 		const activeRect = active.getBoundingClientRect();
-		return JSON.stringify({
-			href: active.getAttribute('href'),
-			scrollTop: sb.scrollTop,
-			anchorOffset: activeRect.top - sbRect.top,
-			visible: activeRect.top >= sbRect.top && activeRect.bottom <= sbRect.bottom
-		});
+		const outlineRect = outline.getBoundingClientRect();
+		if (activeRect.top < sbRect.top || activeRect.bottom > sbRect.bottom) return 'active-out-of-view';
+		if (outlineRect.bottom > sbRect.bottom) return 'outline-clipped';
+		return 'ok';
 	})()`)
-	var after struct {
-		Error        string  `json:"error"`
-		Href         string  `json:"href"`
-		ScrollTop    float64 `json:"scrollTop"`
-		AnchorOffset float64 `json:"anchorOffset"`
-		Visible      bool    `json:"visible"`
-	}
-	if err := json.Unmarshal([]byte(afterJSON), &after); err != nil {
-		t.Fatalf("unmarshal after state: %v (%s)", err, afterJSON)
-	}
-	if after.Error != "" || after.Href != "/chapters/ch-22" {
-		t.Fatalf("unexpected active state after click: %+v", after)
-	}
-	if after.ScrollTop < 100 {
-		t.Fatalf("sidebar scroll reset near top after clicking ch-22: scrollTop=%.1f (before=%.1f)", after.ScrollTop, before.ScrollTop)
-	}
-	if diff := after.AnchorOffset - before.AnchorOffset; diff < -3 || diff > 3 {
-		t.Fatalf("clicked sidebar item drifted vertically: before=%.1fpx after=%.1fpx (diff=%.1fpx)", before.AnchorOffset, after.AnchorOffset, diff)
-	}
-	if !after.Visible {
-		t.Fatalf("active sidebar item ch-22 not visible inside sidebar viewport: %+v", after)
+	if deepCheck != "ok" {
+		t.Fatalf("deep sidebar click check failed: %s", deepCheck)
 	}
 
-	// 2. Click an item ABOVE ch-22 (ch-18) and confirm it also preserves its visual offset.
-	upBeforeJSON := cdp.evalString(t, `(() => {
-		const sb = document.getElementById('bookSidebar');
-		const target = sb.querySelector('a.toc-item[href="/chapters/ch-18"]');
-		const sbRect = sb.getBoundingClientRect();
-		const targetRect = target.getBoundingClientRect();
-		return JSON.stringify({
-			scrollTop: sb.scrollTop,
-			anchorOffset: targetRect.top - sbRect.top
-		});
-	})()`)
-	var upBefore struct {
-		ScrollTop    float64 `json:"scrollTop"`
-		AnchorOffset float64 `json:"anchorOffset"`
-	}
-	if err := json.Unmarshal([]byte(upBeforeJSON), &upBefore); err != nil {
-		t.Fatalf("unmarshal upBefore: %v", err)
-	}
-	cdp.evalWithUserGesture(t, `document.querySelector('#bookSidebar a.toc-item[href="/chapters/ch-18"]').click()`)
-	waitForPath(t, "/chapters/ch-18")
-
-	upAfterJSON := cdp.evalString(t, `(() => {
-		const sb = document.getElementById('bookSidebar');
-		const active = sb.querySelector('.toc-item.active');
-		const sbRect = sb.getBoundingClientRect();
-		const activeRect = active.getBoundingClientRect();
-		return JSON.stringify({
-			scrollTop: sb.scrollTop,
-			anchorOffset: activeRect.top - sbRect.top
-		});
-	})()`)
-	var upAfter struct {
-		ScrollTop    float64 `json:"scrollTop"`
-		AnchorOffset float64 `json:"anchorOffset"`
-	}
-	if err := json.Unmarshal([]byte(upAfterJSON), &upAfter); err != nil {
-		t.Fatalf("unmarshal upAfter: %v", err)
-	}
-	if upAfter.ScrollTop < 100 {
-		t.Fatalf("sidebar scroll reset after clicking upward item ch-18: scrollTop=%.1f", upAfter.ScrollTop)
-	}
-	if diff := upAfter.AnchorOffset - upBefore.AnchorOffset; diff < -3 || diff > 3 {
-		t.Fatalf("upward sidebar click drifted vertically: before=%.1fpx after=%.1fpx", upBefore.AnchorOffset, upAfter.AnchorOffset)
-	}
-
-	// 3. Non-sidebar navigation (Next Chapter pager) preserves sidebar scroll and keeps active item visible.
-	cdp.evalWithUserGesture(t, `document.querySelector('.chapter-pager a[href="/chapters/ch-19"]').click()`)
-	waitForPath(t, "/chapters/ch-19")
+	// 2. Pager navigation to the next deep chapter keeps the new active chapter visible.
+	cdp.evalWithUserGesture(t, `document.querySelector('.chapter-pager a[href="/chapters/ch-23"]').click()`)
+	waitForPath(t, "/chapters/ch-23")
 	pagerCheck := cdp.evalString(t, `(() => {
 		const sb = document.getElementById('bookSidebar');
 		const active = sb.querySelector('.toc-item.active');
 		const sbRect = sb.getBoundingClientRect();
 		const activeRect = active.getBoundingClientRect();
-		if (sb.scrollTop < 100) return 'scroll-reset:' + sb.scrollTop;
-		if (activeRect.top < sbRect.top || activeRect.bottom > sbRect.bottom) return 'active-not-visible';
+		if (sb.scrollTop < 200) return 'not-scrolled:' + sb.scrollTop;
+		if (activeRect.top < sbRect.top || activeRect.bottom > sbRect.bottom) return 'active-out-of-view';
 		return 'ok';
 	})()`)
 	if pagerCheck != "ok" {
-		t.Fatalf("pager navigation sidebar scroll check failed: %s", pagerCheck)
+		t.Fatalf("pager navigation check failed: %s", pagerCheck)
 	}
 
-	// 4. Clicking sidebar brand title resets sidebar scroll cleanly to 0.
-	cdp.evalWithUserGesture(t, `document.querySelector('#bookSidebar a.sidebar-title').click()`)
-	waitForPath(t, "/")
-	brandScrollTop := cdp.evalString(t, `String(Math.round(document.getElementById('bookSidebar').scrollTop))`)
-	if brandScrollTop != "0" {
-		t.Fatalf("expected sidebar scrollTop=0 after clicking brand title, got %s", brandScrollTop)
-	}
-
-	// 5. Fresh tab / direct URL load to a deep chapter scrolls active item into view.
-	cdp.eval(t, `sessionStorage.clear()`)
+	// 3. Direct URL load to a deep chapter scrolls it into view cleanly.
 	cdp.navigate(t, ts.URL+"/chapters/ch-26")
 	directCheck := cdp.evalString(t, `(() => {
 		const sb = document.getElementById('bookSidebar');
@@ -1267,7 +1157,20 @@ func TestBrowserEndToEndSidebarScrollPersistence(t *testing.T) {
 		return 'ok';
 	})()`)
 	if directCheck != "ok" {
-		t.Fatalf("direct deep-chapter navigation sidebar check failed: %s", directCheck)
+		t.Fatalf("direct deep-chapter navigation check failed: %s", directCheck)
+	}
+
+	// 4. Top-of-book pages (/ and early chapters) stay at scrollTop = 0 so brand header and search stay visible.
+	cdp.navigate(t, ts.URL+"/chapters/ch-01")
+	topScroll := cdp.evalString(t, `String(Math.round(document.getElementById('bookSidebar').scrollTop))`)
+	if topScroll != "0" {
+		t.Fatalf("expected scrollTop=0 on early chapter ch-01, got %s", topScroll)
+	}
+
+	cdp.navigate(t, ts.URL+"/")
+	homeScroll := cdp.evalString(t, `String(Math.round(document.getElementById('bookSidebar').scrollTop))`)
+	if homeScroll != "0" {
+		t.Fatalf("expected scrollTop=0 on /, got %s", homeScroll)
 	}
 
 	cdp.assertNoBrowserErrors(t, ts.URL)

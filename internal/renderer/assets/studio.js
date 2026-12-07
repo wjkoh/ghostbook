@@ -1,7 +1,4 @@
 const ACTIVE_SLUG = document.body.getAttribute('data-active-slug');
-const SIDEBAR_NAV_STORAGE_KEY = 'ghostbook_sidebar_nav';
-const SIDEBAR_SCROLL_STORAGE_KEY = 'ghostbook_sidebar_scroll';
-const SIDEBAR_NAV_MAX_AGE_MS = 15000;
 
 function resolveSystemTheme() {
   if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
@@ -22,36 +19,6 @@ function safeSetStudioStorage(key, val) {
   try {
     localStorage.setItem(key, val);
   } catch (_) {}
-}
-
-function safeGetSessionStorage(key) {
-  try {
-    return sessionStorage.getItem(key) || '';
-  } catch (_) {
-    return '';
-  }
-}
-
-function safeSetSessionStorage(key, val) {
-  try {
-    sessionStorage.setItem(key, val);
-  } catch (_) {}
-}
-
-function safeRemoveSessionStorage(key) {
-  try {
-    sessionStorage.removeItem(key);
-  } catch (_) {}
-}
-
-function parseStoredJSON(raw) {
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : null;
-  } catch (_) {
-    return null;
-  }
 }
 
 function setReaderTheme(themePref) {
@@ -247,106 +214,17 @@ function initTocFolding() {
   initActiveChapterSectionOutline();
 }
 
-function ensureActiveSidebarItemVisible(sb, activeItem) {
+function scrollActiveSidebarItemIntoView() {
+  const sb = document.getElementById('bookSidebar');
+  const activeItem = sb ? sb.querySelector('.toc-item.active') : null;
   if (!sb || !activeItem) return;
   const sbRect = sb.getBoundingClientRect();
   const itemRect = activeItem.getBoundingClientRect();
   if (sbRect.height <= 0 || itemRect.height <= 0) return;
   const margin = Math.min(24, Math.floor(sbRect.height * 0.15));
-  if (itemRect.top < sbRect.top + margin) {
-    sb.scrollTop = Math.max(0, sb.scrollTop + (itemRect.top - sbRect.top) - margin);
-  } else if (itemRect.bottom > sbRect.bottom - margin) {
-    sb.scrollTop = Math.max(0, sb.scrollTop + (itemRect.bottom - sbRect.bottom) + margin);
+  if (itemRect.top < sbRect.top + margin || itemRect.bottom > sbRect.bottom - margin) {
+    sb.scrollTop = Math.max(0, sb.scrollTop + (itemRect.top - sbRect.top) - Math.round(sbRect.height * 0.33));
   }
-}
-
-function restoreSidebarScrollPosition() {
-  const sb = document.getElementById('bookSidebar');
-  if (!sb) return;
-
-  const activeItem = sb.querySelector('.toc-item.active');
-  const rawNav = safeGetSessionStorage(SIDEBAR_NAV_STORAGE_KEY);
-  safeRemoveSessionStorage(SIDEBAR_NAV_STORAGE_KEY);
-  const nav = parseStoredJSON(rawNav);
-  const navFresh = !!(nav && typeof nav.ts === 'number' && Number.isFinite(nav.ts) && Math.abs(Date.now() - nav.ts) <= SIDEBAR_NAV_MAX_AGE_MS);
-
-  if (navFresh && nav.resetTop) {
-    sb.scrollTop = 0;
-    return;
-  }
-
-  if (navFresh && activeItem && nav.href && activeItem.getAttribute('href') === nav.href && typeof nav.anchorOffset === 'number' && Number.isFinite(nav.anchorOffset)) {
-    const sbRect = sb.getBoundingClientRect();
-    const itemRect = activeItem.getBoundingClientRect();
-    if (sbRect.height > 0 && itemRect.height > 0) {
-      const currentOffset = itemRect.top - sbRect.top;
-      sb.scrollTop = Math.max(0, sb.scrollTop + currentOffset - nav.anchorOffset);
-      ensureActiveSidebarItemVisible(sb, activeItem);
-      return;
-    }
-  }
-
-  if (navFresh && typeof nav.scrollTop === 'number' && Number.isFinite(nav.scrollTop)) {
-    sb.scrollTop = Math.max(0, nav.scrollTop);
-    ensureActiveSidebarItemVisible(sb, activeItem);
-    return;
-  }
-
-  const savedScroll = parseStoredJSON(safeGetSessionStorage(SIDEBAR_SCROLL_STORAGE_KEY));
-  if (savedScroll && typeof savedScroll.scrollTop === 'number' && Number.isFinite(savedScroll.scrollTop)) {
-    sb.scrollTop = Math.max(0, savedScroll.scrollTop);
-    ensureActiveSidebarItemVisible(sb, activeItem);
-    return;
-  }
-
-  if (activeItem) {
-    const sbRect = sb.getBoundingClientRect();
-    const itemRect = activeItem.getBoundingClientRect();
-    if (sbRect.height > 0 && itemRect.height > 0) {
-      const margin = Math.min(24, Math.floor(sbRect.height * 0.15));
-      if (itemRect.top < sbRect.top + margin || itemRect.bottom > sbRect.bottom - margin) {
-        const desiredOffset = Math.round(sbRect.height * 0.33);
-        sb.scrollTop = Math.max(0, sb.scrollTop + (itemRect.top - sbRect.top) - desiredOffset);
-      }
-    }
-  }
-}
-
-function initSidebarScrollPersistence() {
-  const sb = document.getElementById('bookSidebar');
-  if (!sb) return;
-
-  sb.addEventListener('click', (ev) => {
-    if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) {
-      return;
-    }
-    const brandLink = ev.target && ev.target.closest ? ev.target.closest('a.sidebar-title') : null;
-    if (brandLink) {
-      safeSetSessionStorage(SIDEBAR_NAV_STORAGE_KEY, JSON.stringify({
-        resetTop: true,
-        ts: Date.now()
-      }));
-      return;
-    }
-    const item = ev.target && ev.target.closest ? ev.target.closest('a.toc-item') : null;
-    if (!item) return;
-    const href = item.getAttribute('href') || '';
-    if (!href || href.charAt(0) === '#') return;
-    const sbRect = sb.getBoundingClientRect();
-    const itemRect = item.getBoundingClientRect();
-    safeSetSessionStorage(SIDEBAR_NAV_STORAGE_KEY, JSON.stringify({
-      href,
-      anchorOffset: itemRect.top - sbRect.top,
-      scrollTop: sb.scrollTop,
-      ts: Date.now()
-    }));
-  });
-
-  window.addEventListener('pagehide', () => {
-    safeSetSessionStorage(SIDEBAR_SCROLL_STORAGE_KEY, JSON.stringify({
-      scrollTop: sb.scrollTop
-    }));
-  });
 }
 
 function copyTextToClipboard(text, onSuccess) {
@@ -1176,9 +1054,8 @@ function initStudioEventBindings() {
 
 document.addEventListener('DOMContentLoaded', async () => {
   initStudioEventBindings();
-  initSidebarScrollPersistence();
   initTocFolding();
-  restoreSidebarScrollPosition();
+  scrollActiveSidebarItemIntoView();
   initHeadingAnchors();
   initCodeCopyButtons();
   attachSVGFigureAffordances();
