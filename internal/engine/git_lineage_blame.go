@@ -320,9 +320,13 @@ func (e *BookEngine) resolveTargetCommitForPermalinkLocked(
 		return targetCommit, targetIdx, md, nil
 	}
 	if foundInChain {
-		for i := targetIdx; i >= 0; i-- {
-			if md, ok := readFileAtCommit(chronological[i], relPath); ok {
-				return chronological[i], i, md, nil
+		for i := targetIdx; i >= 1; i-- {
+			files, fErr := e.commitModifiedFilesCached(chronological[i])
+			if fErr == nil && !containsString(files, relPath) {
+				continue
+			}
+			if md, ok := readFileAtCommit(chronological[i-1], relPath); ok {
+				return chronological[i-1], i - 1, md, nil
 			}
 		}
 	}

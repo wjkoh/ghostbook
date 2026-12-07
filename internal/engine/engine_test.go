@@ -1609,3 +1609,96 @@ func TestIncrementalSnapshotCache_ReusesUnchangedChaptersAndSyncsFTS(t *testing.
 		t.Fatalf("expected deleted chapter removed from FTS, got %+v (err=%v)", res, err)
 	}
 }
+
+func TestResolveMissingChapter_UsesCachedDiffsAndPreservesDeletedLineage(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "missing_slug.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	eng, err := engine.NewBookEngine(filepath.Join(t.TempDir(), "repo"), st, "https://example.test")
+	if err != nil {
+		t.Fatalf("NewBookEngine: %v", err)
+	}
+
+	// Create, patch, delete, re-create, and delete a chapter so multiple deletion boundaries exist.
+	if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
+		Slug:            "12-ephemeral",
+		Title:           "Ephemeral V1",
+		InitialMarkdown: "# Ephemeral V1\n\nFirst incarnation.\n",
+		CommitMessage:   "Add ephemeral v1",
+	}); err != nil {
+		t.Fatalf("CreateChapter v1: %v", err)
+	}
+	if _, err := eng.DeleteChapter(ctx, &engine.DeleteChapterInput{
+		Slug:   "12-ephemeral",
+		Reason: "Retire v1",
+	}); err != nil {
+		t.Fatalf("DeleteChapter v1: %v", err)
+	}
+	if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
+		Slug:            "12-ephemeral",
+		Title:           "Ephemeral V2",
+		InitialMarkdown: "# Ephemeral V2\n\nSecond incarnation.\n",
+		CommitMessage:   "Re-add ephemeral v2",
+	}); err != nil {
+		t.Fatalf("CreateChapter v2: %v", err)
+	}
+	if _, err := eng.DeleteChapter(ctx, &engine.DeleteChapterInput{
+		Slug:   "12-ephemeral",
+		Reason: "Retire v2",
+	}); err != nil {
+		t.Fatalf("DeleteChapter v2: %v", err)
+	}
+
+	// Also rename a chapter and add a trailing commit on another chapter.
+	if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
+		Slug:            "13-old-name",
+		Title:           "Old Name",
+		InitialMarkdown: "# Old Name\n\nMoved body.\n",
+		CommitMessage:   "Add old name",
+	}); err != nil {
+		t.Fatalf("CreateChapter 13-old-name: %v", err)
+	}
+	if _, err := eng.RenameChapter(ctx, &engine.RenameChapterInput{
+		OldSlug:       "13-old-name",
+		NewSlug:       "13-new-name",
+		NewTitle:      "New Name",
+		CommitMessage: "Rename 13-old-name to 13-new-name",
+	}); err != nil {
+		t.Fatalf("RenameChapter: %v", err)
+	}
+
+	// Nonexistent valid-slug lookup must fail cleanly via cached diff filter with zero cache misses.
+	before := eng.CommitCacheStats()
+	if _, err := eng.RenderChapterAtRevision(ctx, "admin-login-probe", "", false); !errors.Is(err, engine.ErrNotFound) {
+		t.Fatalf("expected ErrNotFound for nonexistent slug, got %v", err)
+	}
+	after := eng.CommitCacheStats()
+	if after.FileMisses != before.FileMisses {
+		t.Fatalf("expected 0 new commit diff cache misses on missing slug probe, before=%+v after=%+v", before, after)
+	}
+	if after.FileHits <= before.FileHits {
+		t.Fatalf("expected missing slug probe to consult cached commit diffs, before=%+v after=%+v", before, after)
+	}
+
+	// Deleted chapter must resolve its latest pre-deletion incarnation (V2).
+	delCV, err := eng.RenderChapterAtRevision(ctx, "12-ephemeral", "", false)
+	if err != nil {
+		t.Fatalf("RenderChapterAtRevision deleted 12-ephemeral: %v", err)
+	}
+	if delCV.LifecycleStatus != "deleted" || !strings.Contains(delCV.Markdown, "Second incarnation.") {
+		t.Fatalf("expected deleted V2 incarnation, got status=%q md=%q", delCV.LifecycleStatus, delCV.Markdown)
+	}
+
+	// Renamed chapter old slug must still resolve its moved lineage to 13-new-name.
+	movedCV, err := eng.RenderChapterAtRevision(ctx, "13-old-name", "", false)
+	if err != nil {
+		t.Fatalf("RenderChapterAtRevision moved 13-old-name: %v", err)
+	}
+	if movedCV.LifecycleStatus != "moved" || movedCV.MovedToSlug != "13-new-name" {
+		t.Fatalf("expected moved lineage to 13-new-name, got status=%q movedTo=%q", movedCV.LifecycleStatus, movedCV.MovedToSlug)
+	}
+}
