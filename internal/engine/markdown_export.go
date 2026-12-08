@@ -471,9 +471,159 @@ func (e *BookEngine) AssembleLLMsIndex(_ context.Context, revSpec string) (*Mark
 	}, nil
 }
 
+func parseMarkdownFenceMarker(rawLine string) (ch byte, run int, rest string, ok bool) {
+	// CommonMark allows up to 3 leading spaces before a fenced code block delimiter.
+	spaces := 0
+	for spaces < len(rawLine) && rawLine[spaces] == ' ' && spaces < 4 {
+		spaces++
+	}
+	if spaces >= 4 {
+		return 0, 0, "", false
+	}
+	trimmed := strings.TrimRight(rawLine[spaces:], " \t\r")
+	if len(trimmed) < 3 {
+		return 0, 0, "", false
+	}
+	c := trimmed[0]
+	if c != '`' && c != '~' {
+		return 0, 0, "", false
+	}
+	n := 0
+	for n < len(trimmed) && trimmed[n] == c {
+		n++
+	}
+	if n < 3 {
+		return 0, 0, "", false
+	}
+	return c, n, trimmed[n:], true
+}
+
+func sanitizeMarkdownAltText(s string) string {
+	collapsed := strings.Join(strings.Fields(s), " ")
+	if collapsed == "" {
+		return "Vector figure"
+	}
+	return strings.NewReplacer("[", `\[`, "]", `\]`).Replace(collapsed)
+}
+
+func formatCollapsedSVGReference(baseURL, permRev, slug string, figIdx, slideIdx int, variant, rawSVG string) string {
+	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	figURL := fmt.Sprintf("%s/chapters/%s/figures/%d.svg", base, slug, figIdx)
+	if rev := strings.TrimSpace(permRev); rev != "" {
+		figURL = fmt.Sprintf("%s/rev/%s/chapters/%s/figures/%d.svg", base, rev, slug, figIdx)
+	}
+
+	alt := fmt.Sprintf("Vector figure %d", figIdx)
+	desc := ""
+	if fig, err := renderer.SanitizeSVG(rawSVG); err == nil && fig != nil {
+		if t := strings.TrimSpace(fig.Title); t != "" {
+			alt = t
+		} else if a := strings.TrimSpace(fig.AltText); a != "" {
+			alt = a
+		}
+		desc = strings.Join(strings.Fields(fig.Description), " ")
+	}
+	alt = sanitizeMarkdownAltText(alt)
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "![%s](%s)", alt, figURL)
+	if desc != "" {
+		label := fmt.Sprintf("Figure %d Description", figIdx)
+		if variant == "slide" && slideIdx > 0 {
+			label = fmt.Sprintf("Slide %d Description", slideIdx)
+		}
+		fmt.Fprintf(&b, "\n*%s: %s*", label, desc)
+	}
+	return b.String()
+}
+
+// collapseSVGFencesForExport replaces top-level rendered fenced `svg` and `svg slide` blocks
+// with revision-pinned Markdown image references plus extracted `<title>` and `<desc>` metadata
+// so whole-book AI exports (/llms-full.txt, /book.md) avoid multi-thousand-token XML bloat.
+// Non-rendered fences (`svg raw`, `svg code`, `svg source`), nested fences inside longer outer
+// fences, and unclosed fences at EOF are preserved verbatim.
+func collapseSVGFencesForExport(md, baseURL, permRev, slug string) string {
+	lines := strings.Split(md, "\n")
+	out := make([]string, 0, len(lines))
+
+	var (
+		outerChar        byte
+		outerLen         int
+		inSVG            bool
+		svgChar          byte
+		svgLen           int
+		svgVariant       string
+		svgBodyLines     []string
+		svgRawFenceLines []string
+		figIdx           int
+		slideIdx         int
+	)
+
+	for _, rawLine := range lines {
+		ch, run, rest, isFence := parseMarkdownFenceMarker(rawLine)
+		if inSVG {
+			if isFence && ch == svgChar && run >= svgLen && strings.TrimSpace(rest) == "" {
+				figIdx++
+				if svgVariant == "slide" {
+					slideIdx++
+				}
+				out = append(out, formatCollapsedSVGReference(baseURL, permRev, slug, figIdx, slideIdx, svgVariant, strings.Join(svgBodyLines, "\n")))
+				inSVG = false
+				svgChar = 0
+				svgLen = 0
+				svgVariant = ""
+				svgBodyLines = nil
+				svgRawFenceLines = nil
+			} else {
+				svgBodyLines = append(svgBodyLines, rawLine)
+				svgRawFenceLines = append(svgRawFenceLines, rawLine)
+			}
+			continue
+		}
+		if outerChar != 0 {
+			out = append(out, rawLine)
+			if isFence && ch == outerChar && run >= outerLen && strings.TrimSpace(rest) == "" {
+				outerChar = 0
+				outerLen = 0
+			}
+			continue
+		}
+		if isFence && !(ch == '`' && strings.ContainsRune(rest, '`')) {
+			if okRender, variant := renderer.ParseSVGFenceInfo(rest); okRender {
+				inSVG = true
+				svgChar = ch
+				svgLen = run
+				svgVariant = variant
+				svgBodyLines = nil
+				svgRawFenceLines = []string{rawLine}
+				continue
+			}
+			outerChar = ch
+			outerLen = run
+			out = append(out, rawLine)
+			continue
+		}
+		out = append(out, rawLine)
+	}
+
+	if inSVG {
+		out = append(out, svgRawFenceLines...)
+	}
+	return strings.Join(out, "\n")
+}
+
 // AssembleFullBookMarkdown concatenates the entire book in Table of Contents order into
-// a single zero-HTML Markdown document (/llms-full.txt, /book.md, /print.md, /rev/{rev}/book.md).
-func (e *BookEngine) AssembleFullBookMarkdown(_ context.Context, revSpec string) (*MarkdownExportResult, error) {
+// a single zero-HTML Markdown document (/llms-full.txt, /book.md, /print.md, /rev/{rev}/book.md),
+// collapsing rendered fenced SVG blocks into revision-pinned image references with descriptions.
+func (e *BookEngine) AssembleFullBookMarkdown(ctx context.Context, revSpec string) (*MarkdownExportResult, error) {
+	return e.AssembleFullBookMarkdownWithOptions(ctx, revSpec, false)
+}
+
+// AssembleFullBookMarkdownWithOptions concatenates the entire book in Table of Contents order.
+// When rawExact is false (default), rendered fenced `svg` and `svg slide` blocks are collapsed
+// to revision-pinned Markdown image URLs with `<title>` and `<desc>` metadata. When rawExact is
+// true (?raw=exact), raw fenced SVG XML is preserved verbatim.
+func (e *BookEngine) AssembleFullBookMarkdownWithOptions(_ context.Context, revSpec string, rawExact bool) (*MarkdownExportResult, error) {
 	book, err := e.collectBookAtRevision(revSpec)
 	if err != nil {
 		return nil, err
@@ -522,7 +672,7 @@ func (e *BookEngine) AssembleFullBookMarkdown(_ context.Context, revSpec string)
 			fmt.Fprintf(&b, "# %s\n\n", ch.PartTitle)
 		}
 		permRev := ch.LastCommitSHA
-		if !book.IsLatest {
+		if !book.IsLatest || strings.TrimSpace(permRev) == "" {
 			permRev = book.RevisionSHA
 		}
 		fmt.Fprintf(&b, "> **Chapter Slug:** %s · **Revision:** r%d (%s) · **Last Author:** %s · **Updated:** %s  \n",
@@ -530,7 +680,11 @@ func (e *BookEngine) AssembleFullBookMarkdown(_ context.Context, revSpec string)
 		fmt.Fprintf(&b, "> **Live Markdown:** %s/chapters/%s.md · **Permalink Markdown:** %s/rev/%s/chapters/%s.md\n\n",
 			base, ch.Slug, base, permRev, ch.Slug)
 
-		b.WriteString(ensureBalancedCodeFences(ch.Markdown))
+		chapterMD := ch.Markdown
+		if !rawExact {
+			chapterMD = collapseSVGFencesForExport(chapterMD, base, permRev, ch.Slug)
+		}
+		b.WriteString(ensureBalancedCodeFences(chapterMD))
 		b.WriteString("\n")
 	}
 
@@ -888,7 +1042,7 @@ func (e *BookEngine) AssembleGuideMarkdown(_ context.Context) (*MarkdownExportRe
 	b.WriteString("## 1. Zero-HTML HTTP Raw Markdown & Content Negotiation (Read-Only Agents)\n\n")
 	b.WriteString("Any AI web-fetching agent can read individual chapters, pinned permalinks, or the entire book without parsing HTML:\n\n")
 	fmt.Fprintf(&b, "- **Book Discovery Index:** %s/llms.txt (or GET %s/ with header Accept: text/markdown)\n", base, base)
-	fmt.Fprintf(&b, "- **Full Book in One Request:** %s/llms-full.txt or %s/book.md (historical snapshot: %s/rev/r1/book.md)\n", base, base, base)
+	fmt.Fprintf(&b, "- **Full Book in One Request:** %s/llms-full.txt or %s/book.md (collapses rendered SVGs to revision-pinned figure URLs with alt text and descriptions; append ?raw=exact for verbatim inline SVG XML; historical snapshot: %s/rev/r1/book.md)\n", base, base, base)
 	fmt.Fprintf(&b, "- **Live Chapter Raw Markdown:** %s/chapters/{slug}.md (or GET %s/chapters/{slug} with Accept: text/markdown)\n", base, base)
 	fmt.Fprintf(&b, "- **Pinned Permalink Raw Markdown:** %s/rev/{rev}/chapters/{slug}.md or %s/chapters/{slug}/rev/{rev}.md (append ?raw=exact to omit lineage banner)\n", base, base)
 	fmt.Fprintf(&b, "- **Meta & Audit Documents:** %s/timeline.md · %s/SUMMARY.md · %s/STYLE_GUIDE.md · %s/book.json · %s/changelog.md\n", base, base, base, base, base)

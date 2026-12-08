@@ -1367,25 +1367,29 @@ func serveChapterHistory(eng *engine.BookEngine, cache *studioRenderCache, snap 
 	writeHTMLResponse(w, r, pageBytes, err, mdPath)
 }
 
-func fullBookCacheKey(baseURL, headSHA, rev string) string {
+func fullBookCacheKey(baseURL, headSHA, rev string, rawExact bool) string {
 	rev = strings.TrimSpace(rev)
+	suffix := ""
+	if rawExact {
+		suffix = "|raw"
+	}
 	if rev == "" {
 		if headSHA == "" {
 			return ""
 		}
-		return baseURL + "|head|" + headSHA
+		return baseURL + "|head|" + headSHA + suffix
 	}
 	if isImmutableRevisionSpec(rev) {
-		return baseURL + "|rev|" + strings.ToLower(rev)
+		return baseURL + "|rev|" + strings.ToLower(rev) + suffix
 	}
 	if headSHA == "" {
 		return ""
 	}
-	return baseURL + "|ref|" + headSHA + "|" + rev
+	return baseURL + "|ref|" + headSHA + "|" + rev + suffix
 }
 
 func serveFullBookMarkdownCached(eng *engine.BookEngine, cache *studioRenderCache, snap *renderer.RenderedBook, rev string, rawExact bool, altHTMLPath string, w http.ResponseWriter, r *http.Request) {
-	cacheKey := fullBookCacheKey(eng.BaseURL(), snap.HeadCommitSHA, rev)
+	cacheKey := fullBookCacheKey(eng.BaseURL(), snap.HeadCommitSHA, rev, rawExact)
 	var (
 		res *engine.MarkdownExportResult
 		err error
@@ -1395,7 +1399,7 @@ func serveFullBookMarkdownCached(eng *engine.BookEngine, cache *studioRenderCach
 			res = cached
 		} else {
 			res, err = cache.fullMDGroup.Do(cacheKey, func() (*engine.MarkdownExportResult, error) {
-				out, genErr := eng.AssembleFullBookMarkdown(context.WithoutCancel(r.Context()), rev)
+				out, genErr := eng.AssembleFullBookMarkdownWithOptions(context.WithoutCancel(r.Context()), rev, rawExact)
 				if genErr == nil && out != nil {
 					cache.fullMDCache.Put(cacheKey, out)
 				}
@@ -1403,7 +1407,7 @@ func serveFullBookMarkdownCached(eng *engine.BookEngine, cache *studioRenderCach
 			})
 		}
 	} else {
-		res, err = eng.AssembleFullBookMarkdown(r.Context(), rev)
+		res, err = eng.AssembleFullBookMarkdownWithOptions(r.Context(), rev, rawExact)
 	}
 	if err != nil {
 		writeEngineHTTPError(w, r, err)
@@ -1422,7 +1426,7 @@ func serveFullBookMarkdownCached(eng *engine.BookEngine, cache *studioRenderCach
 
 func servePrintPageCached(eng *engine.BookEngine, cache *studioRenderCache, snap *renderer.RenderedBook, rev string, w http.ResponseWriter, r *http.Request) {
 	rev = strings.TrimSpace(rev)
-	cacheKey := fullBookCacheKey(eng.BaseURL(), snap.HeadCommitSHA, rev)
+	cacheKey := fullBookCacheKey(eng.BaseURL(), snap.HeadCommitSHA, rev, false)
 	mdPath := "/llms-full.txt"
 	if rev != "" {
 		mdPath = "/rev/" + url.PathEscape(rev) + "/book.md"

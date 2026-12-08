@@ -678,7 +678,10 @@ func (t *mermaidASTTransformer) Transform(doc *ast.Document, reader text.Reader,
 	}
 }
 
-func parseSVGFenceInfo(info string) (bool, string) {
+// ParseSVGFenceInfo classifies a Markdown code fence info string as a rendered
+// Ghostbook SVG figure (default or "slide" variant) versus literal code ("svg raw",
+// "svg code", "svg source", or any non-SVG language).
+func ParseSVGFenceInfo(info string) (bool, string) {
 	fields := strings.Fields(strings.TrimSpace(info))
 	if len(fields) == 0 || !strings.EqualFold(fields[0], "svg") {
 		return false, ""
@@ -716,7 +719,7 @@ func (t *svgASTTransformer) Transform(doc *ast.Document, reader text.Reader, pc 
 			} else {
 				info = string(cb.Language(source))
 			}
-			if okRender, variant := parseSVGFenceInfo(info); okRender {
+			if okRender, variant := ParseSVGFenceInfo(info); okRender {
 				toReplace = append(toReplace, svgReplacement{cb: cb, variant: variant})
 			}
 		}
