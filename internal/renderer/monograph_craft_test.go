@@ -217,12 +217,16 @@ fmt.Println("<script>safe</script>")
 		`<div class="callout callout-caution" role="note"><p class="callout-title">Caution</p>`,
 		`<blockquote>`,
 		`Plain standard blockquote should remain a blockquote.`,
-		`<blockquote class="editorial-callout editorial-callout-comment" data-callout="comment">`,
-		`<blockquote class="editorial-callout editorial-callout-todo" data-callout="todo">`,
-		`<blockquote class="editorial-callout editorial-callout-update" data-callout="update">`,
-		`<blockquote class="editorial-callout editorial-callout-decision" data-callout="decision">`,
+		`<blockquote class="editorial-callout editorial-callout-comment" data-callout="comment" data-callout-date="2026-11-29">`,
+		`<blockquote class="editorial-callout editorial-callout-todo" data-callout="todo" data-callout-date="2026-11-29">`,
+		`<blockquote class="editorial-callout editorial-callout-update" data-callout="update" data-callout-date="2026-11-29">`,
+		`<blockquote class="editorial-callout editorial-callout-decision" data-callout="decision" data-callout-date="2026-11-29">`,
 		`<blockquote class="editorial-callout editorial-callout-question" data-callout="question">`,
-		`<blockquote class="editorial-callout editorial-callout-archive" data-callout="archive">`,
+		`<blockquote class="editorial-callout editorial-callout-archive" data-callout="archive" data-callout-date="2026-11-29">`,
+		`<span class="editorial-callout-badge">Comment</span><span class="editorial-callout-author">Alice Chen</span>`,
+		`<span class="editorial-callout-badge">TODO</span><span class="editorial-callout-author">Bob Rivera</span>`,
+		`<span class="editorial-callout-date" title="2026-11-29">Nov 29, 2026</span>`,
+		`<div class="editorial-callout-body">`,
 		`Editorial inline comment stays untouched.`,
 		`Editorial inline todo stays untouched.`,
 	} {
@@ -231,8 +235,8 @@ fmt.Println("<script>safe</script>")
 		}
 	}
 
-	// Marker text must be stripped from converted alert bodies
-	for _, forbiddenMarker := range []string{"> [!TIP]", "[!IMPORTANT]", "[!CAUTION]"} {
+	// Marker text must be stripped from converted alert and editorial callout bodies
+	for _, forbiddenMarker := range []string{"> [!TIP]", "[!IMPORTANT]", "[!CAUTION]", "[TODO · Bob Rivera · 2026-11-29]:", "[Comment · Alice Chen · 2026-11-29]:"} {
 		if strings.Contains(s, forbiddenMarker) {
 			t.Errorf("expected alert marker %q to be stripped from rendered HTML", forbiddenMarker)
 		}

@@ -227,6 +227,34 @@ function scrollActiveSidebarItemIntoView() {
   }
 }
 
+function annotateStaleEditorialCallouts() {
+  const now = new Date();
+  const todayUTC = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  document.querySelectorAll('blockquote.editorial-callout[data-callout-date]').forEach((card) => {
+    const kind = (card.getAttribute('data-callout') || '').toLowerCase();
+    if (kind !== 'todo' && kind !== 'comment' && kind !== 'question') return;
+    const iso = (card.getAttribute('data-callout-date') || '').trim();
+    const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+    if (!parts) return;
+    const dateUTC = Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
+    const ageDays = Math.floor((todayUTC - dateUTC) / 86400000);
+    if (ageDays <= 14) return;
+    const right = card.querySelector('.editorial-callout-header-right');
+    if (!right || right.querySelector('.editorial-callout-stale')) return;
+    const badge = document.createElement('span');
+    badge.className = 'editorial-callout-stale';
+    badge.textContent = ageDays + 'd · overdue';
+    badge.title = 'Open for more than 14 days (Book Gardening TTL)';
+    right.insertBefore(badge, right.firstChild);
+  });
+}
+
+window.addEventListener('pageshow', (ev) => {
+  if (!ev.persisted) return;
+  closeMobileSidebar();
+  requestAnimationFrame(scrollActiveSidebarItemIntoView);
+});
+
 function copyTextToClipboard(text, onSuccess) {
   const fallbackCopy = () => {
     try {
@@ -1056,6 +1084,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   initStudioEventBindings();
   initTocFolding();
   scrollActiveSidebarItemIntoView();
+  annotateStaleEditorialCallouts();
   initHeadingAnchors();
   initCodeCopyButtons();
   attachSVGFigureAffordances();

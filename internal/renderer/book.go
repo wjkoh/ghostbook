@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/alecthomas/chroma/v2"
 	chromahtml "github.com/alecthomas/chroma/v2/formatters/html"
@@ -399,15 +400,20 @@ func findClosingDollar(line []byte, start int) int {
 const maxChromaHighlightBytes = 64 * 1024
 
 var (
-	KindMathBlock    = ast.NewNodeKind("MathBlock")
-	KindMathInline   = ast.NewNodeKind("MathInline")
-	KindMermaidBlock = ast.NewNodeKind("MermaidBlock")
-	KindSVGBlock     = ast.NewNodeKind("SVGBlock")
-	KindAlertCallout = ast.NewNodeKind("AlertCallout")
+	KindMathBlock        = ast.NewNodeKind("MathBlock")
+	KindMathInline       = ast.NewNodeKind("MathInline")
+	KindMermaidBlock     = ast.NewNodeKind("MermaidBlock")
+	KindSVGBlock         = ast.NewNodeKind("SVGBlock")
+	KindAlertCallout     = ast.NewNodeKind("AlertCallout")
+	KindEditorialCallout = ast.NewNodeKind("EditorialCallout")
 
-	githubAlertMarkerRe = regexp.MustCompile(`(?i)^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*$`)
-	editorialCalloutRe  = regexp.MustCompile(`(?i)^(?:\[\s*(COMMENT|TODO|UPDATE|DECISION|OPEN\s+QUESTION|QUESTION|DRAFT|ARCHIVED?)\b[^\]]*\]\s*:?|(UPDATE|ARCHIVED|DRAFT)\s*(?:\([^)]+\))?\s*:)`)
-	chromaHTMLFormatter = chromahtml.New(
+	githubAlertMarkerRe       = regexp.MustCompile(`(?i)^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*$`)
+	editorialCalloutRe        = regexp.MustCompile(`(?i)^(?:\[\s*(COMMENT|TODO|UPDATE|DECISION|OPEN\s+QUESTION|QUESTION|DRAFT|ARCHIVED?)\b[^\]]*\]\s*:?|(UPDATE|ARCHIVED|DRAFT)\s*(?:\([^)]+\))?\s*:)`)
+	editorialCalloutBracketRe = regexp.MustCompile(`(?i)^\[\s*(COMMENT|TODO|UPDATE|DECISION|OPEN\s+QUESTION|QUESTION|DRAFT|ARCHIVED?)(?:\s*[·•|—–-]\s*|\s+)?([^\]]*)\]\s*:?\s*$`)
+	editorialCalloutPlainRe   = regexp.MustCompile(`(?i)^(UPDATE|ARCHIVED|DRAFT)(?:\s*\(([^)]+)\))?\s*:\s*$`)
+	editorialCalloutInlineRe  = regexp.MustCompile(`(?i)^(?:\[\s*(COMMENT|TODO|UPDATE|DECISION|OPEN\s+QUESTION|QUESTION|DRAFT|ARCHIVED?)(?:\s*[·•|—–-]\s*|\s+)?([^\]]*)\]\s*:?|(UPDATE|ARCHIVED|DRAFT)(?:\s*\(([^)]+)\))?\s*:)\s*`)
+	isoDateTokenRe            = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+	chromaHTMLFormatter       = chromahtml.New(
 		chromahtml.WithClasses(true),
 		chromahtml.PreventSurroundingPre(false),
 	)
@@ -422,6 +428,25 @@ type alertCalloutNode struct {
 func (n *alertCalloutNode) Kind() ast.NodeKind { return KindAlertCallout }
 func (n *alertCalloutNode) Dump(source []byte, level int) {
 	ast.DumpHelper(n, source, level, map[string]string{"Kind": n.KindName, "Title": n.Title}, nil)
+}
+
+type editorialCalloutNode struct {
+	ast.BaseBlock
+	KindName  string
+	Badge     string
+	Author    string
+	DateISO   string
+	DateLabel string
+}
+
+func (n *editorialCalloutNode) Kind() ast.NodeKind { return KindEditorialCallout }
+func (n *editorialCalloutNode) Dump(source []byte, level int) {
+	ast.DumpHelper(n, source, level, map[string]string{
+		"Kind":   n.KindName,
+		"Badge":  n.Badge,
+		"Author": n.Author,
+		"Date":   n.DateISO,
+	}, nil)
 }
 
 type mathBlockNode struct {
@@ -886,8 +911,150 @@ func classifyEditorialCallout(rawTag string) string {
 	}
 }
 
+func editorialCalloutBadgeLabel(kind, rawTag string) string {
+	upper := strings.ToUpper(strings.Join(strings.Fields(rawTag), " "))
+	switch kind {
+	case "todo":
+		return "TODO"
+	case "comment":
+		return "Comment"
+	case "update":
+		return "Update"
+	case "decision":
+		return "Decision"
+	case "question":
+		if upper == "OPEN QUESTION" {
+			return "Open Question"
+		}
+		return "Question"
+	case "archive":
+		if upper == "DRAFT" {
+			return "Draft"
+		}
+		return "Archived"
+	default:
+		return upper
+	}
+}
+
+func parseEditorialCalloutMeta(rest string) (author, dateISO, dateLabel string) {
+	raw := strings.TrimSpace(rest)
+	if raw == "" {
+		return "", "", ""
+	}
+	// Split on common metadata separators: middot, bullet, pipe, or spaced dashes
+	normalized := strings.NewReplacer("·", "\x1f", "•", "\x1f", "|", "\x1f", " — ", "\x1f", " – ", "\x1f", " - ", "\x1f").Replace(raw)
+	parts := strings.Split(normalized, "\x1f")
+	var authors []string
+	for _, p := range parts {
+		tok := strings.TrimSpace(p)
+		if tok == "" {
+			continue
+		}
+		if dateISO == "" && isoDateTokenRe.MatchString(tok) {
+			if parsed, err := time.Parse("2006-01-02", tok); err == nil {
+				dateISO = tok
+				dateLabel = parsed.Format("Jan 2, 2006")
+				continue
+			}
+		}
+		authors = append(authors, tok)
+	}
+	return strings.Join(authors, " · "), dateISO, dateLabel
+}
+
+func trimLeadingCalloutSeparators(firstPara *ast.Paragraph, source []byte) {
+	for first := firstPara.FirstChild(); first != nil; first = firstPara.FirstChild() {
+		t, ok := first.(*ast.Text)
+		if !ok {
+			return
+		}
+		seg := t.Segment
+		val := seg.Value(source)
+		i := 0
+		for i < len(val) && (val[i] == ':' || val[i] == ' ' || val[i] == '\t') {
+			i++
+		}
+		if i > 0 {
+			t.Segment = text.NewSegment(seg.Start+i, seg.Stop)
+		}
+		if t.Segment.Len() == 0 {
+			firstPara.RemoveChild(firstPara, t)
+			continue
+		}
+		return
+	}
+}
+
+func extractEditorialCalloutFromParagraph(firstPara *ast.Paragraph, source []byte) (kind, badge, author, dateISO, dateLabel string, stripped bool) {
+	first := firstPara.FirstChild()
+	if first == nil {
+		return "", "", "", "", "", false
+	}
+
+	// Case 1: Bold lead-in, e.g. **[TODO · Author · 2026-12-08]:** Body...
+	if emp, ok := first.(*ast.Emphasis); ok && emp.Level == 2 {
+		lead := strings.TrimSpace(extractPlainTextPrefix(emp, source, 240))
+		var rawTag, rest string
+		if m := editorialCalloutBracketRe.FindStringSubmatch(lead); len(m) == 3 {
+			rawTag, rest = m[1], m[2]
+		} else if m := editorialCalloutPlainRe.FindStringSubmatch(lead); len(m) == 3 {
+			rawTag, rest = m[1], m[2]
+		}
+		if rawTag != "" {
+			kind = classifyEditorialCallout(rawTag)
+			if kind != "" {
+				badge = editorialCalloutBadgeLabel(kind, rawTag)
+				author, dateISO, dateLabel = parseEditorialCalloutMeta(rest)
+				firstPara.RemoveChild(firstPara, emp)
+				trimLeadingCalloutSeparators(firstPara, source)
+				return kind, badge, author, dateISO, dateLabel, true
+			}
+		}
+	}
+
+	// Case 2: Plain text lead-in, e.g. [TODO · Author · 2026-12-08]: Body...
+	if t, ok := first.(*ast.Text); ok {
+		seg := t.Segment
+		raw := string(seg.Value(source))
+		if m := editorialCalloutInlineRe.FindStringSubmatchIndex(raw); len(m) >= 10 && m[0] == 0 {
+			var rawTag, rest string
+			if m[2] >= 0 {
+				rawTag = raw[m[2]:m[3]]
+				if m[4] >= 0 {
+					rest = raw[m[4]:m[5]]
+				}
+			} else if m[6] >= 0 {
+				rawTag = raw[m[6]:m[7]]
+				if m[8] >= 0 {
+					rest = raw[m[8]:m[9]]
+				}
+			}
+			kind = classifyEditorialCallout(rawTag)
+			if kind != "" {
+				badge = editorialCalloutBadgeLabel(kind, rawTag)
+				author, dateISO, dateLabel = parseEditorialCalloutMeta(rest)
+				t.Segment = text.NewSegment(seg.Start+m[1], seg.Stop)
+				if t.Segment.Len() == 0 {
+					firstPara.RemoveChild(firstPara, t)
+				}
+				trimLeadingCalloutSeparators(firstPara, source)
+				return kind, badge, author, dateISO, dateLabel, true
+			}
+		}
+	}
+
+	return "", "", "", "", "", false
+}
+
 func (t *editorialCalloutBlockquoteTransformer) Transform(doc *ast.Document, reader text.Reader, pc parser.Context) {
 	source := reader.Source()
+	type pendingSwap struct {
+		bq   *ast.Blockquote
+		node *editorialCalloutNode
+	}
+	var swaps []pendingSwap
+
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
@@ -900,6 +1067,22 @@ func (t *editorialCalloutBlockquoteTransformer) Transform(doc *ast.Document, rea
 		if !ok {
 			return ast.WalkContinue, nil
 		}
+		if kind, badge, author, dateISO, dateLabel, ok := extractEditorialCalloutFromParagraph(firstPara, source); ok {
+			if firstPara.ChildCount() == 0 {
+				bq.RemoveChild(bq, firstPara)
+			}
+			node := &editorialCalloutNode{
+				KindName:  kind,
+				Badge:     badge,
+				Author:    author,
+				DateISO:   dateISO,
+				DateLabel: dateLabel,
+			}
+			swaps = append(swaps, pendingSwap{bq: bq, node: node})
+			return ast.WalkSkipChildren, nil
+		}
+
+		// Graceful fallback for exotic AST shapes matching editorialCalloutRe
 		lead := extractPlainTextPrefix(firstPara, source, 120)
 		m := editorialCalloutRe.FindStringSubmatch(lead)
 		if len(m) < 3 {
@@ -917,6 +1100,18 @@ func (t *editorialCalloutBlockquoteTransformer) Transform(doc *ast.Document, rea
 		bq.SetAttributeString("data-callout", []byte(kind))
 		return ast.WalkContinue, nil
 	})
+
+	for _, sw := range swaps {
+		for c := sw.bq.FirstChild(); c != nil; {
+			next := c.NextSibling()
+			sw.bq.RemoveChild(sw.bq, c)
+			sw.node.AppendChild(sw.node, c)
+			c = next
+		}
+		if parent := sw.bq.Parent(); parent != nil {
+			parent.ReplaceChild(parent, sw.bq, sw.node)
+		}
+	}
 }
 
 type ghostbookASTHTMLRenderer struct{}
@@ -927,6 +1122,7 @@ func (r *ghostbookASTHTMLRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRe
 	reg.Register(KindMermaidBlock, r.renderMermaidBlock)
 	reg.Register(KindSVGBlock, r.renderSVGBlock)
 	reg.Register(KindAlertCallout, r.renderAlertCallout)
+	reg.Register(KindEditorialCallout, r.renderEditorialCallout)
 	reg.Register(extast.KindTable, r.renderTableWrapper)
 	reg.Register(ast.KindFencedCodeBlock, r.renderFencedCodeBlock)
 	reg.Register(ast.KindRawHTML, r.renderSafeRawHTML)
@@ -938,6 +1134,29 @@ func (r *ghostbookASTHTMLRenderer) renderAlertCallout(w util.BufWriter, source [
 		_, _ = w.WriteString(`<div class="callout callout-` + n.KindName + `" role="note"><p class="callout-title">` + n.Title + "</p>\n")
 	} else {
 		_, _ = w.WriteString("</div>\n")
+	}
+	return ast.WalkContinue, nil
+}
+
+func (r *ghostbookASTHTMLRenderer) renderEditorialCallout(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+	n := node.(*editorialCalloutNode)
+	if entering {
+		dateAttr := ""
+		if n.DateISO != "" {
+			dateAttr = ` data-callout-date="` + html.EscapeString(n.DateISO) + `"`
+		}
+		_, _ = w.WriteString(`<blockquote class="editorial-callout editorial-callout-` + n.KindName + `" data-callout="` + n.KindName + `"` + dateAttr + ">\n")
+		_, _ = w.WriteString(`<div class="editorial-callout-header"><div class="editorial-callout-header-left"><span class="editorial-callout-badge">` + html.EscapeString(n.Badge) + `</span>`)
+		if n.Author != "" {
+			_, _ = w.WriteString(`<span class="editorial-callout-author">` + html.EscapeString(n.Author) + `</span>`)
+		}
+		_, _ = w.WriteString(`</div><div class="editorial-callout-header-right">`)
+		if n.DateLabel != "" {
+			_, _ = w.WriteString(`<span class="editorial-callout-date" title="` + html.EscapeString(n.DateISO) + `">` + html.EscapeString(n.DateLabel) + `</span>`)
+		}
+		_, _ = w.WriteString("</div></div>\n<div class=\"editorial-callout-body\">\n")
+	} else {
+		_, _ = w.WriteString("</div>\n</blockquote>\n")
 	}
 	return ast.WalkContinue, nil
 }
