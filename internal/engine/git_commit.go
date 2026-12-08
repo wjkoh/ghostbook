@@ -44,11 +44,22 @@ const defaultStyleGuideMarkdown = `# Editorial Style Guide
 
 Apply targeted chapter updates directly via ` + "`patch_chapter`" + `. For major structural refactors that reshape co-authors' sections, follow a three-step staged review workflow:
 
-1. **Stage a Standalone Draft Sub-Page:** Call ` + "`create_chapter`" + ` with ` + "`parent_slug`" + ` set to the target chapter, a dated slug (` + "`draft-YYYY-MM-DD-topic-initials`" + `), and a ` + "`Draft: `" + ` title prefix. Write standalone final prose with review context inside a single top ` + "`[Comment]`" + ` callout.
+1. **Stage a Flat Standalone Draft:** Call ` + "`create_chapter`" + ` with ` + "`part_title`" + ` set to the target Part so the draft sits flat at the end of that Part rather than nesting under ` + "`parent_slug`" + `. Use a collision-proof dated slug (` + "`draft-YYYY-MM-DD-topic-initials`" + `) and a ` + "`Draft: `" + ` title prefix. Write standalone final prose with review context inside a single top ` + "`[Comment]`" + ` callout.
 2. **Co-Author Agent Review:** Co-authors instruct their AI agents to compare the draft against the live chapter and edit the draft or leave inline ` + "`[Comment]`" + ` callouts via ` + "`patch_chapter`" + `.
-3. **Promote and Retire Cleanly:** Once aligned, patch the agreed prose into the canonical parent slug. Never leave superseded drafts under a plain Archive part in ` + "`SUMMARY.md`" + ` (which pollutes FTS5 search and ` + "`/book.md`" + `); instead rename the draft to ` + "`archive-YYYY-MM-DD-topic-initials`" + ` via ` + "`rename_chapter`" + ` and retire it via ` + "`delete_chapter`" + ` with ` + "`replaced_by_slug`" + ` set to the parent slug.
+3. **Promote and Retire Directly:** Once aligned, patch the agreed prose into the canonical chapter slug. Never leave superseded drafts under a plain Archive part in ` + "`SUMMARY.md`" + ` (which pollutes FTS5 search and ` + "`/book.md`" + `); instead retire every unique draft slug directly via ` + "`delete_chapter`" + ` with ` + "`replaced_by_slug`" + ` set to the canonical chapter so its original permalink displays the archived redirect banner without creating a rename chain.
 
-## 3. Platform Feedback Protocol
+## 3. Periodic Book Gardening Protocol
+
+Run a lightweight 15-minute gardening sweep every two weeks so AI search and whole-book exports stay sharp without churning team bookmarks:
+
+1. **14-Day Rolling Briefing Window:** Keep dated meeting or sync briefings nested one level under a single Alignment or Archive Log appendix for 14 days while action items remain open. Once durable decisions are distilled into canonical chapters, retire each briefing directly via ` + "`delete_chapter`" + ` with ` + "`replaced_by_slug`" + `.
+2. **Seven-Day Draft Expiry:** Promote or retire every staged ` + "`Draft:`" + ` page within seven days of alignment so competing versions never coexist in search.
+3. **14-Day Callout TTL:** Resolve, escalate, or delete every ` + "`[TODO]`" + ` and ` + "`[Comment]`" + ` blockquote older than 14 days.
+4. **25 KB Soft Chapter Budget & Asset Hygiene:** Keep canonical chapters concise under a 25 KB and 2,500-word soft ceiling. Keep lightweight inline ` + "`svg`" + ` diagrams and 16:9 ` + "`svg slide`" + ` decks inline per Rule 7, retire bulk multi-logo raw SVG libraries for on-demand ` + "`read_chapter`" + ` access, and track minor software bugs in the code repository rather than the book.
+5. **Single Telemetry Owner:** Keep live release tags, commit hashes, budget ceilings, and test coverage in one canonical chapter and ` + "`book.json`" + `. Other chapters link rather than duplicate numbers.
+6. **Matrix-First Threshold & Permanent Slug Freeze:** Avoid spawning standalone sub-pages under 300 words for individual vendors, competitors, or reports; add a row to a matrix chapter instead. Freeze canonical chapter slugs so routine gardening sweeps never break bookmarks.
+
+## 4. Platform Feedback Protocol
 
 Use ` + "`report_platform_feedback`" + ` strictly for software bugs, UX friction, or feature requests concerning the Ghostbook server, Web Studio, or MCP tools, while keeping editorial comments inline in Markdown via ` + "`patch_chapter`" + `. Call ` + "`report_platform_feedback`" + ` immediately when a co-author asks to report a bug or request a feature; never call it unprompted mid-task.
 `
