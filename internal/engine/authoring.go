@@ -15,7 +15,153 @@ import (
 	"github.com/wjkoh/ghostbook/internal/renderer"
 )
 
-var headingPrefixLintRe = regexp.MustCompile(`(?i)^(?:(?:chapter|section|appendix)\s+[a-z0-9]+(?:\.[a-z0-9]+)*\s*[:.\-—]\s*|(?:introduction|preface|foreword|prologue|epilogue)\s*:\s*|\d+(?:\.\d+)*\s*[:.\-—]\s*)`)
+// RecommendedMaxSVGBytes is the lean-context soft target for fenced SVG figures
+// (hard sanitizer cap remains renderer.MaxSVGBytes = 128 KiB).
+const RecommendedMaxSVGBytes = 15 * 1024
+
+var (
+	headingPrefixLintRe = regexp.MustCompile(`(?i)^(?:(?:chapter|section|appendix)\s+[a-z0-9]+(?:\.[a-z0-9]+)*\s*[:.\-—]\s*|(?:introduction|preface|foreword|prologue|epilogue)\s*:\s*|\d+(?:\.\d+)*\s*[:.\-—]\s*)`)
+	mdLinkTargetRe      = regexp.MustCompile(`!?\[[^\]]*\]\(\s*(?:<([^>\n]+)>|([^)\s]+))`)
+	mdRefLinkTargetRe   = regexp.MustCompile(`^\s*\[[^\]]+\]:\s*(?:<([^>\n]+)>|(\S+))`)
+	htmlSrcHrefRe       = regexp.MustCompile(`(?i)\b(?:src|href)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>"']+))`)
+)
+
+func stripInlineCodeSpans(line string) string {
+	if !strings.Contains(line, "`") {
+		return line
+	}
+	var b strings.Builder
+	b.Grow(len(line))
+	for i := 0; i < len(line); {
+		if line[i] != '`' {
+			b.WriteByte(line[i])
+			i++
+			continue
+		}
+		tickCount := 0
+		for i+tickCount < len(line) && line[i+tickCount] == '`' {
+			tickCount++
+		}
+		delim := strings.Repeat("`", tickCount)
+		closeIdx := strings.Index(line[i+tickCount:], delim)
+		if closeIdx < 0 {
+			b.WriteString(delim)
+			i += tickCount
+			continue
+		}
+		i += tickCount + closeIdx + tickCount
+	}
+	return b.String()
+}
+
+func isForbiddenBinaryOrLocalTarget(raw string) bool {
+	t := strings.TrimSpace(strings.Trim(raw, `<>'"`))
+	if t == "" || strings.HasPrefix(t, "#") || strings.HasPrefix(t, "?") {
+		return false
+	}
+	lower := strings.ToLower(t)
+	if strings.HasPrefix(lower, "https://") ||
+		strings.HasPrefix(lower, "http://") ||
+		strings.HasPrefix(lower, "mailto:") ||
+		strings.HasPrefix(lower, "/static/") {
+		return false
+	}
+	if strings.HasPrefix(lower, "data:image/") ||
+		strings.HasPrefix(lower, "data:application/pdf") ||
+		strings.HasPrefix(lower, "file://") {
+		return true
+	}
+	for _, prefix := range []string{"/users/", "/home/", "/tmp/", "/var/", "/private/", "/volumes/"} {
+		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+	if len(t) >= 3 && ((t[0] >= 'A' && t[0] <= 'Z') || (t[0] >= 'a' && t[0] <= 'z')) && t[1] == ':' && (t[2] == '\\' || t[2] == '/') {
+		return true
+	}
+	pathOnly := lower
+	if idx := strings.IndexAny(pathOnly, "?#"); idx >= 0 {
+		pathOnly = pathOnly[:idx]
+	}
+	for _, ext := range []string{".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".heic", ".pdf"} {
+		if strings.HasSuffix(pathOnly, ext) {
+			return true
+		}
+	}
+	return false
+}
+
+func extractForbiddenBinaryTargets(md string) []string {
+	var found []string
+	inFence := false
+	for _, line := range strings.Split(md, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if isMarkdownCodeFence(trimmed) {
+			inFence = !inFence
+			continue
+		}
+		if inFence || trimmed == "" {
+			continue
+		}
+		cleaned := stripInlineCodeSpans(line)
+		for _, m := range mdLinkTargetRe.FindAllStringSubmatch(cleaned, -1) {
+			target := m[1]
+			if target == "" {
+				target = m[2]
+			}
+			if isForbiddenBinaryOrLocalTarget(target) {
+				found = append(found, strings.TrimSpace(target))
+			}
+		}
+		if m := mdRefLinkTargetRe.FindStringSubmatch(cleaned); m != nil {
+			target := m[1]
+			if target == "" {
+				target = m[2]
+			}
+			if isForbiddenBinaryOrLocalTarget(target) {
+				found = append(found, strings.TrimSpace(target))
+			}
+		}
+		for _, m := range htmlSrcHrefRe.FindAllStringSubmatch(cleaned, -1) {
+			target := m[1]
+			if target == "" {
+				target = m[2]
+			}
+			if target == "" {
+				target = m[3]
+			}
+			if isForbiddenBinaryOrLocalTarget(target) {
+				found = append(found, strings.TrimSpace(target))
+			}
+		}
+	}
+	return found
+}
+
+// ValidateMarkdownBinaryEmbedsDelta rejects newly introduced base64 binary data URIs,
+// local workstation paths, and unhosted relative image/PDF embeds or links outside code blocks,
+// wrapping ErrInvalidArgument so MCP surfaces the actionable reconstruction guide to AI agents.
+func ValidateMarkdownBinaryEmbedsDelta(slug, currentContent, updatedContent string) error {
+	if strings.EqualFold(slug, "STYLE_GUIDE") || strings.EqualFold(slug, "SUMMARY") || strings.EqualFold(slug, "BOOK_CONFIG") {
+		return nil
+	}
+	prevCounts := make(map[string]int)
+	for _, target := range extractForbiddenBinaryTargets(currentContent) {
+		prevCounts[target]++
+	}
+	seenCounts := make(map[string]int)
+	for _, target := range extractForbiddenBinaryTargets(updatedContent) {
+		seenCounts[target]++
+		if seenCounts[target] > prevCounts[target] {
+			return fmt.Errorf(
+				"%w: embedded base64 binaries and local or unhosted image/PDF paths (%s) are not supported. Ghostbook is text-native: reconstruct tables as Markdown, flows as fenced mermaid, charts as clean fenced svg targeting under 15 KB with real <text> labels, <title>, and <desc>, and photos as factual text captions or external https:// links, then retry",
+				ErrInvalidArgument,
+				truncateUTF8(target, 64),
+			)
+		}
+	}
+	return nil
+}
 
 func isMarkdownH1ToH3Line(trimmed string) bool {
 	return strings.HasPrefix(trimmed, "# ") || strings.HasPrefix(trimmed, "## ") || strings.HasPrefix(trimmed, "### ")
@@ -100,6 +246,9 @@ func LintChapterMarkdownWithConfig(slug, md string, cfg EffectiveLintConfig) []s
 		}
 		if fig.Title == "" && fig.AltText == "Vector figure" {
 			warnings = append(warnings, fmt.Sprintf("SVG Figure %d: add a <title> or aria-label for accessibility and AI search", figNum))
+		}
+		if len(rawSVG) > RecommendedMaxSVGBytes {
+			warnings = append(warnings, fmt.Sprintf("SVG Figure %d: %d KiB exceeds 15 KiB lean-context target (hard cap 128 KiB); prefer real <text> elements over outlined paths", figNum, (len(rawSVG)+1023)/1024))
 		}
 	}
 	return warnings
@@ -296,6 +445,11 @@ func (e *BookEngine) PatchChapter(ctx context.Context, in *PatchChapterInput) (*
 			return nil, valErr
 		}
 	}
+	if !isMeta {
+		if valErr := ValidateMarkdownBinaryEmbedsDelta(slug, currentContent, updatedContent); valErr != nil {
+			return nil, valErr
+		}
+	}
 	if err := e.writeSrcFileSafe(filename, []byte(updatedContent)); err != nil {
 		return nil, err
 	}
@@ -364,6 +518,9 @@ func (e *BookEngine) CreateChapter(ctx context.Context, in *CreateChapterInput) 
 		return nil, fmt.Errorf("%w: title is required", ErrInvalidArgument)
 	}
 	body := formatInitialChapterBody(title, in.InitialMarkdown)
+	if valErr := ValidateMarkdownBinaryEmbedsDelta(slug, "", body); valErr != nil {
+		return nil, valErr
+	}
 	author := e.resolveEffectiveAuthor(ctx, in.AuthorName)
 
 	e.mu.Lock()

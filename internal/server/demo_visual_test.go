@@ -735,7 +735,7 @@ func TestDemoVisualAudit_StressAndInteractions(t *testing.T) {
 		t.Fatalf("resolve alice: %v", err)
 	}
 
-	const tinyPNGDataURI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAADklEQVQI12NgQAX4+fkADy4BAx3e4b4AAAAASUVORK5CYII="
+	const stressImgURL = "/chapters/01-system-architecture/figures/1.svg"
 	stressMD := `# Chapter 5: Wide Layout & Craft Stress
 
 ## 1. Eight-Column Financial Matrix
@@ -799,7 +799,7 @@ func ComputeNetProceeds(grossCents int64, feeBps int64) int64 {
 {"endpoint":"https://atlas-example.invalid/v1/settlement/reconciliation/batches/2026-11-29/immutable-audit-checkpoint-verification-payload","status":"verified","checksum":"sha256:9f86d081884c7d659a2feaa0c55ad015"}
 ` + "```" + `
 
-![Settlement Reference Diagram](` + tinyPNGDataURI + `)
+![Settlement Reference Diagram](` + stressImgURL + `)
 `
 
 	if _, err := eng.CreateChapter(engine.WithAuthor(ctx, alice), &engine.CreateChapterInput{
@@ -1012,10 +1012,10 @@ func ComputeNetProceeds(grossCents int64, feeBps int64) int64 {
 	restoredMermaid := cdp.evalString(t, `(() => {
 		const dlg = document.querySelector('dialog.ghostbook-lightbox');
 		const link = document.querySelector('.mermaid-container a.mermaid-diagram-link');
-		return String(!dlg.open && document.activeElement === link);
+		return JSON.stringify({ open: dlg.open, restored: document.activeElement === link, active: document.activeElement ? document.activeElement.tagName + '.' + document.activeElement.className : 'null' });
 	})()`)
-	if restoredMermaid != "true" {
-		t.Errorf("E2E-INTERACT-01: expected Escape to close Mermaid lightbox and restore focus to trigger")
+	if !strings.Contains(restoredMermaid, `"open":false`) || !strings.Contains(restoredMermaid, `"restored":true`) {
+		t.Errorf("E2E-INTERACT-01: expected Escape to close Mermaid lightbox and restore focus to trigger, got %s", restoredMermaid)
 	}
 
 	// Verify modifier click (metaKey) does NOT open lightbox (prevents hijacking Cmd+click)

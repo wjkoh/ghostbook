@@ -906,8 +906,8 @@ func (e *BookEngine) AssembleGuideMarkdown(_ context.Context) (*MarkdownExportRe
 	b.WriteString("| **get_table_of_contents** | Returns SUMMARY.md, chapter word counts, last author, and live + permalink URLs. |\n")
 	b.WriteString("| **read_chapter** | Reads full raw Markdown or JSON, revision SHA/number (r1..rN), and lineage status of any chapter, SUMMARY, STYLE_GUIDE, or BOOK_CONFIG. |\n")
 	b.WriteString("| **search_book** | Searches chapters via SQLite FTS5 BM25 ranking plus 1-based exact line matching. |\n")
-	b.WriteString("| **patch_chapter** | Applies surgical search-and-replace edits (or multi-hunk patches) to chapters, SUMMARY, STYLE_GUIDE, or BOOK_CONFIG, auto-syncs H1 titles to SUMMARY.md, and commits to Git. |\n")
-	b.WriteString("| **create_chapter** | Creates a new chapter file, registers it in SUMMARY.md, commits to Git, and indexes in FTS5. |\n")
+	b.WriteString("| **patch_chapter** | Applies surgical search-and-replace edits (or multi-hunk patches) to chapters, SUMMARY, STYLE_GUIDE, or BOOK_CONFIG, auto-syncs H1 titles to SUMMARY.md, and commits to Git. Reconstruct PDFs, decks, and screenshots natively per STYLE_GUIDE rather than embedding binaries. |\n")
+	b.WriteString("| **create_chapter** | Creates a new chapter file, registers it in SUMMARY.md, commits to Git, and indexes in FTS5. Reconstruct PDFs, decks, and screenshots natively per STYLE_GUIDE rather than embedding binaries. |\n")
 	b.WriteString("| **rename_chapter** | Renames or moves a chapter slug and/or H1 title and updates SUMMARY.md and cross-chapter links. |\n")
 	b.WriteString("| **delete_chapter** | Removes a chapter from SUMMARY.md while preserving historical revision permalinks and optional replacement link. |\n")
 	b.WriteString("| **list_recent_changes** | Lists chronological Git commits across the book or filtered to a single chapter. |\n")
@@ -921,7 +921,11 @@ func (e *BookEngine) AssembleGuideMarkdown(_ context.Context) (*MarkdownExportRe
 	fmt.Fprintf(&b, "Use **report_platform_feedback** strictly for software bugs, UX friction, or feature requests concerning the %s server, Web Studio, or MCP tools (editorial chapter comments belong inline in Markdown via **patch_chapter**):\n\n", e.BookTitle())
 	b.WriteString("- **Report a Bug:** \"Report a platform bug: [what happened]\"\n")
 	b.WriteString("- **Request a Feature:** \"Request a platform feature: [what would make editing easier]\"\n")
-	b.WriteString("- **Schema Refresh Note:** Open a fresh chat session once after server tool updates so your AI client refreshes its 13-tool MCP schema.\n")
+	b.WriteString("- **Schema Refresh Note:** Open a fresh chat session once after server tool updates so your AI client refreshes its 13-tool MCP schema.\n\n")
+
+	b.WriteString("## 5. Adding PDFs, Slide Decks & Screenshots\n\n")
+	fmt.Fprintf(&b, "%s is text-native and does not host binary PDFs or local image uploads. Attach a PDF or deck in Claude, ChatGPT, or Gemini and ask your AI assistant:\n\n", e.BookTitle())
+	b.WriteString("> \"Reconstruct this PDF into the right existing chapter using Markdown tables for numbers, fenced mermaid for flows, clean fenced svg under 15 KB for key charts, and factual text captions for photos. Sanitize any confidential third-party terms.\"\n")
 
 	md := b.String()
 	return &MarkdownExportResult{

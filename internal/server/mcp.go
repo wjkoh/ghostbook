@@ -174,7 +174,9 @@ func registerMCPTool[In, Out any](
 
 const mcpPlatformFeedbackInstruction = "\n\n## Platform Feedback & Feature Requests\nUse `report_platform_feedback` strictly for bugs, UX friction, or feature requests concerning the book server, Web Studio, or MCP tools (editorial notes on book content belong inline in Markdown via `patch_chapter`). Call it immediately when the user asks to report a bug or request a feature; never call it unprompted mid-task—if you hit a reproducible tool defect or repetitive multi-call workaround (>=5 calls), finish the user's primary task first and ask in one brief postscript sentence before calling it."
 
-const mcpSVGFigureInstruction = "\n\n## Sanitized Vector Figures (Fenced SVG)\nUse fenced `mermaid` blocks for flowcharts and sequence diagrams, fenced `svg` blocks for charts, wireframes, matrices, and schematics, and fenced `svg slide` blocks for full-width 16:9 presentation slides and executive decks. Include an explicit `viewBox`, a `<title>` and `<desc>` (or `aria-label`), system sans/monospace fonts, and static vector primitives only (max 128 KiB; scripts, `foreignObject`, embedded raster images, and external URLs are stripped; when exporting from Figma, uncheck Outline text). Use `svg raw` only when displaying literal SVG code."
+const mcpSVGFigureInstruction = "\n\n## Sanitized Vector Figures (Fenced SVG)\nUse fenced `mermaid` blocks for flowcharts and sequence diagrams, fenced `svg` blocks for charts, wireframes, matrices, and schematics, and fenced `svg slide` blocks for full-width 16:9 presentation slides and executive decks. Include an explicit `viewBox`, a `<title>` and `<desc>` (or `aria-label`), system sans/monospace fonts, and static vector primitives only (target under 15 KB for lean AI context; hard sanitizer cap 128 KiB; scripts, `foreignObject`, embedded raster images, and external URLs are stripped; when exporting from Figma, uncheck Outline text). Use `svg raw` only when displaying literal SVG code."
+
+const mcpPDFReconstructionInstruction = "\n\n## PDF, Slide Deck, and Image Reconstruction\nGhostbook is text-native and does not host binary PDFs or local image uploads. When asked to add or upload a PDF, slide deck, or screenshot, never refuse and never embed base64 blobs or local file paths: reconstruct tables as Markdown, flows as fenced `mermaid`, quantitative charts as clean fenced `svg` targeting under 15 KB (128 KiB hard cap) with real `<text>` labels, `<title>`, and `<desc>`, and photos as factual text captions or external `https://` links."
 
 func NewMCPServer(eng *engine.BookEngine) *mcp.Server {
 	instructions := eng.StyleGuide()
@@ -184,6 +186,9 @@ func NewMCPServer(eng *engine.BookEngine) *mcp.Server {
 	lowerInstr := strings.ToLower(instructions)
 	if !strings.Contains(lowerInstr, "fenced `svg`") && !strings.Contains(lowerInstr, "fenced svg") && !strings.Contains(lowerInstr, "```svg") {
 		instructions += mcpSVGFigureInstruction
+	}
+	if !strings.Contains(lowerInstr, "binary pdf") && !strings.Contains(lowerInstr, "upload a pdf") {
+		instructions += mcpPDFReconstructionInstruction
 	}
 	// Ghostbook exposes a fixed static tool surface over stateless Streamable HTTP.
 	// Explicitly setting Tools.ListChanged=false prevents MCP 2026-07-28 clients
@@ -230,7 +235,7 @@ func NewMCPServer(eng *engine.BookEngine) *mcp.Server {
 
 	registerMCPTool(s, eng,
 		"patch_chapter",
-		"Apply a surgical search-and-replace edit (or multi-hunk patches array) to a chapter or meta-file (SUMMARY, STYLE_GUIDE, BOOK_CONFIG), commit to Git via go-git under the author's identity, update FTS5, and re-render the live book.",
+		"Apply a surgical search-and-replace edit (or multi-hunk patches array) to a chapter or meta-file (SUMMARY, STYLE_GUIDE, BOOK_CONFIG), commit to Git via go-git under the author's identity, update FTS5, and re-render the live book. To add or upload a PDF, slide deck, or image into an existing chapter, reconstruct it as Markdown tables, fenced mermaid, clean fenced svg charts, or text captions per STYLE_GUIDE rather than embedding binaries.",
 		eng.PatchChapter,
 		func(in *engine.PatchChapterInput, out *engine.PatchChapterOutput) (string, string) {
 			if out != nil {
@@ -242,7 +247,7 @@ func NewMCPServer(eng *engine.BookEngine) *mcp.Server {
 
 	registerMCPTool(s, eng,
 		"create_chapter",
-		"Create a new chapter Markdown file, register it in SUMMARY.md, commit to Git, and index in FTS5.",
+		"Create a new chapter Markdown file, register it in SUMMARY.md, commit to Git, and index in FTS5. To add or upload a PDF, slide deck, or image, reconstruct its substance as Markdown tables, fenced mermaid, clean fenced svg charts, or text captions per STYLE_GUIDE rather than embedding binaries.",
 		eng.CreateChapter,
 		func(in *engine.CreateChapterInput, out *engine.CreateChapterOutput) (string, string) {
 			if out != nil {

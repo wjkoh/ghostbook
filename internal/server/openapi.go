@@ -96,7 +96,7 @@ func buildOpenAPISpecDocument(baseURL, bookTitle string) map[string]any {
 		"Surgical Authoring",
 		"PatchChapter",
 		"Apply surgical search-and-replace or multi-hunk edits to a chapter",
-		"Applies old_text -> new_text or an atomic patches[] array, commits to Git via go-git under the authenticated author, updates FTS5, and returns style_warnings.",
+		"Applies old_text -> new_text or an atomic patches[] array, commits to Git via go-git under the authenticated author, updates FTS5, and returns style_warnings. To add or upload a PDF, slide deck, or image into an existing chapter, reconstruct it as Markdown tables, fenced mermaid, clean fenced svg charts, or text captions per STYLE_GUIDE rather than embedding binaries.",
 		map[string]any{
 			"slug":                  prop{"type": "string", "description": "Target chapter or meta slug (or SUMMARY / STYLE_GUIDE / BOOK_CONFIG)", "example": "01-system-architecture"},
 			"old_text":              prop{"type": "string", "description": "Exact contiguous Markdown text to replace (optional when patches is provided)"},
@@ -114,7 +114,7 @@ func buildOpenAPISpecDocument(baseURL, bookTitle string) map[string]any {
 		"Surgical Authoring",
 		"CreateChapter",
 		"Create a new chapter and register in SUMMARY.md",
-		"Creates a new Markdown chapter file, adds it to SUMMARY.md, commits to Git, indexes in FTS5, and returns style_warnings.",
+		"Creates a new Markdown chapter file, adds it to SUMMARY.md, commits to Git, indexes in FTS5, and returns style_warnings. To add or upload a PDF, slide deck, or image, reconstruct its substance as Markdown tables, fenced mermaid, clean fenced svg charts, or text captions per STYLE_GUIDE rather than embedding binaries.",
 		map[string]any{
 			"slug":             prop{"type": "string", "description": "New chapter slug", "example": "08-deployment-guide"},
 			"title":            prop{"type": "string", "description": "Chapter title", "example": "Chapter 8: Deployment & Operations Guide"},
