@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/pem"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -274,5 +275,62 @@ func TestStartupOrRemainingDebounceDelayAndStartBriefingSynthesizer(t *testing.T
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatalf("StartBriefingSynthesizer did not exit cleanly on context cancellation")
+	}
+}
+
+func TestGeminiRetryAfterAndExponentialBackoff(t *testing.T) {
+	now := time.Date(2026, 12, 9, 17, 0, 0, 0, time.UTC)
+
+	// 1. parseRetryAfter: delta seconds, HTTP-date, and invalid/non-positive inputs
+	if d, ok := parseRetryAfter("12", now); !ok || d != 12*time.Second {
+		t.Fatalf("parseRetryAfter(12) = (%v, %v), want (12s, true)", d, ok)
+	}
+	futureDate := now.Add(9 * time.Second).Format(http.TimeFormat)
+	if d, ok := parseRetryAfter(futureDate, now); !ok || d != 9*time.Second {
+		t.Fatalf("parseRetryAfter(futureDate) = (%v, %v), want (9s, true)", d, ok)
+	}
+	pastDate := now.Add(-5 * time.Second).Format(http.TimeFormat)
+	for _, invalid := range []string{"", "   ", "0", "-5", "abc", pastDate} {
+		if d, ok := parseRetryAfter(invalid, now); ok || d != 0 {
+			t.Fatalf("parseRetryAfter(%q) = (%v, %v), want (0, false)", invalid, d, ok)
+		}
+	}
+
+	// 2. computeRetryBackoff: exponential progression, jitter bounds, maxDelay cap, and Retry-After precedence + cap
+	base := 2 * time.Second
+	maxDelay := 30 * time.Second
+	maxRA := 45 * time.Second
+
+	// Midpoint jitter (0.5 -> 1.0x multiplier): 2s, 4s, 8s, 16s, 30s (capped)
+	expected := []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second, 30 * time.Second}
+	for attempt, want := range expected {
+		if got := computeRetryBackoff(attempt, base, maxDelay, 0, maxRA, 0.5); got != want {
+			t.Fatalf("attempt %d midpoint backoff = %v, want %v", attempt, got, want)
+		}
+	}
+	// Jitter bounds at attempt 1 (4s nominal -> [3.2s, 4.8s])
+	if got := computeRetryBackoff(1, base, maxDelay, 0, maxRA, 0.0); got != 3200*time.Millisecond {
+		t.Fatalf("min jitter backoff = %v, want 3.2s", got)
+	}
+	if got := computeRetryBackoff(1, base, maxDelay, 0, maxRA, 1.0); got != 4800*time.Millisecond {
+		t.Fatalf("max jitter backoff = %v, want 4.8s", got)
+	}
+	// Retry-After overrides smaller exponential backoff and respects maxRetryAfter cap
+	if got := computeRetryBackoff(0, base, maxDelay, 12*time.Second, maxRA, 0.5); got != 12*time.Second {
+		t.Fatalf("Retry-After override = %v, want 12s", got)
+	}
+	if got := computeRetryBackoff(0, base, maxDelay, 120*time.Second, maxRA, 0.5); got != 45*time.Second {
+		t.Fatalf("Retry-After cap = %v, want 45s", got)
+	}
+	// Smaller Retry-After does not shorten exponential backoff
+	if got := computeRetryBackoff(2, base, maxDelay, 3*time.Second, maxRA, 0.5); got != 8*time.Second {
+		t.Fatalf("smaller Retry-After shortened backoff: got %v, want 8s", got)
+	}
+
+	// 3. sleepWithContext returns promptly on cancelled context
+	cctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := sleepWithContext(cctx, 5*time.Second); !errors.Is(err, context.Canceled) {
+		t.Fatalf("sleepWithContext on cancelled ctx = %v, want context.Canceled", err)
 	}
 }

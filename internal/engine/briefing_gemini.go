@@ -14,12 +14,14 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	mathrand "math/rand/v2"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -28,12 +30,16 @@ import (
 )
 
 const (
-	DefaultGeminiEndpoint    = "https://generativelanguage.googleapis.com"
-	DefaultVertexEndpoint    = "https://aiplatform.googleapis.com"
-	DefaultVertexLocation    = "global"
-	DefaultGeminiModel       = "gemini-2.5-flash"
-	defaultGoogleTokenURI    = "https://oauth2.googleapis.com/token"
-	googleCloudPlatformScope = "https://www.googleapis.com/auth/cloud-platform"
+	DefaultGeminiEndpoint      = "https://generativelanguage.googleapis.com"
+	DefaultVertexEndpoint      = "https://aiplatform.googleapis.com"
+	DefaultVertexLocation      = "global"
+	DefaultGeminiModel         = "gemini-2.5-flash"
+	defaultGoogleTokenURI      = "https://oauth2.googleapis.com/token"
+	googleCloudPlatformScope   = "https://www.googleapis.com/auth/cloud-platform"
+	defaultGeminiMaxAttempts   = 5
+	defaultGeminiBaseBackoff   = 2 * time.Second
+	defaultGeminiMaxBackoff    = 30 * time.Second
+	defaultGeminiMaxRetryAfter = 45 * time.Second
 )
 
 var validVertexLocationRe = regexp.MustCompile(`^[a-z0-9-]+$`)
@@ -109,6 +115,8 @@ type BriefSynthesizerConfig struct {
 	VertexProject         string
 	VertexLocation        string
 	VertexCredentialsFile string
+	RetryBaseDelay        time.Duration
+	MaxAttempts           int
 }
 
 type BriefSynthesizer struct {
@@ -120,6 +128,9 @@ type BriefSynthesizer struct {
 	saCreds        *serviceAccountCreds
 	httpClient     *http.Client
 	retryDelay     time.Duration
+	maxRetryDelay  time.Duration
+	maxRetryAfter  time.Duration
+	maxAttempts    int
 
 	tokenMu     sync.Mutex
 	cachedToken string
@@ -215,6 +226,23 @@ func NewBriefSynthesizerWithConfig(cfg BriefSynthesizerConfig) *BriefSynthesizer
 		}
 	}
 
+	retryBase := cfg.RetryBaseDelay
+	if retryBase <= 0 {
+		if testing.Testing() {
+			retryBase = 20 * time.Millisecond
+		} else {
+			retryBase = defaultGeminiBaseBackoff
+		}
+	}
+	maxAttempts := cfg.MaxAttempts
+	if maxAttempts <= 0 {
+		maxAttempts = defaultGeminiMaxAttempts
+	}
+	maxBackoff := defaultGeminiMaxBackoff
+	if retryBase > maxBackoff {
+		maxBackoff = retryBase
+	}
+
 	return &BriefSynthesizer{
 		apiKey:         key,
 		model:          mdl,
@@ -223,7 +251,10 @@ func NewBriefSynthesizerWithConfig(cfg BriefSynthesizerConfig) *BriefSynthesizer
 		vertexLocation: loc,
 		saCreds:        sa,
 		httpClient:     &http.Client{Timeout: 120 * time.Second, CheckRedirect: rejectGeminiRedirects},
-		retryDelay:     600 * time.Millisecond,
+		retryDelay:     retryBase,
+		maxRetryDelay:  maxBackoff,
+		maxRetryAfter:  defaultGeminiMaxRetryAfter,
+		maxAttempts:    maxAttempts,
 	}
 }
 
@@ -531,30 +562,65 @@ func (s *BriefSynthesizer) SynthesizeTimeline(ctx context.Context, in TimelineCl
 	var parsed rawTimelinePayload
 	var lastErr error
 
-	for attempt := 0; attempt < 2; attempt++ {
-		if attempt > 0 {
-			select {
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			case <-time.After(s.retryDelay):
-			}
-		}
-		respBytes, retryable, callErr := s.doGenerateRequest(ctx, genURL, bodyBytes)
+	maxAttempts := s.maxAttempts
+	if maxAttempts < 1 {
+		maxAttempts = 1
+	}
+
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		respBytes, retryable, retryAfter, callErr := s.doGenerateRequest(ctx, genURL, bodyBytes)
 		if callErr != nil {
 			lastErr = callErr
-			if !retryable {
+			if !retryable || attempt+1 >= maxAttempts {
 				break
+			}
+			waitDur := computeRetryBackoff(attempt, s.retryDelay, s.maxRetryDelay, retryAfter, s.maxRetryAfter, mathrand.Float64())
+			slog.Warn("editorial_timeline_gemini_retry",
+				"attempt", attempt+1,
+				"max_attempts", maxAttempts,
+				"backoff_ms", waitDur.Milliseconds(),
+				"retry_after_ms", retryAfter.Milliseconds(),
+				"error", callErr.Error(),
+			)
+			if err := sleepWithContext(ctx, waitDur); err != nil {
+				return nil, err
 			}
 			continue
 		}
 		jsonText, jErr := extractGeminiJSONText(respBytes)
 		if jErr != nil {
 			lastErr = jErr
+			if attempt+1 >= maxAttempts {
+				break
+			}
+			waitDur := computeRetryBackoff(attempt, s.retryDelay, s.maxRetryDelay, 0, s.maxRetryAfter, mathrand.Float64())
+			slog.Warn("editorial_timeline_gemini_retry",
+				"attempt", attempt+1,
+				"max_attempts", maxAttempts,
+				"backoff_ms", waitDur.Milliseconds(),
+				"error", jErr.Error(),
+			)
+			if err := sleepWithContext(ctx, waitDur); err != nil {
+				return nil, err
+			}
 			continue
 		}
 		var candidate rawTimelinePayload
 		if uErr := json.Unmarshal([]byte(jsonText), &candidate); uErr != nil {
 			lastErr = fmt.Errorf("decode gemini timeline json: %w (raw: %s)", uErr, truncateUTF8(jsonText, 240))
+			if attempt+1 >= maxAttempts {
+				break
+			}
+			waitDur := computeRetryBackoff(attempt, s.retryDelay, s.maxRetryDelay, 0, s.maxRetryAfter, mathrand.Float64())
+			slog.Warn("editorial_timeline_gemini_retry",
+				"attempt", attempt+1,
+				"max_attempts", maxAttempts,
+				"backoff_ms", waitDur.Milliseconds(),
+				"error", lastErr.Error(),
+			)
+			if err := sleepWithContext(ctx, waitDur); err != nil {
+				return nil, err
+			}
 			continue
 		}
 		parsed = candidate
@@ -582,16 +648,91 @@ func (s *BriefSynthesizer) SynthesizeTimeline(ctx context.Context, in TimelineCl
 	return sanitized, nil
 }
 
-func (s *BriefSynthesizer) doGenerateRequest(ctx context.Context, genURL string, bodyBytes []byte) ([]byte, bool, error) {
+func parseRetryAfter(raw string, now time.Time) (time.Duration, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 0, false
+	}
+	if secs, err := strconv.Atoi(trimmed); err == nil {
+		if secs <= 0 {
+			return 0, false
+		}
+		return time.Duration(secs) * time.Second, true
+	}
+	if t, err := http.ParseTime(trimmed); err == nil {
+		d := t.Sub(now)
+		if d <= 0 {
+			return 0, false
+		}
+		return d, true
+	}
+	return 0, false
+}
+
+func computeRetryBackoff(attempt int, baseDelay, maxDelay, retryAfter, maxRetryAfter time.Duration, jitterUnit float64) time.Duration {
+	if baseDelay <= 0 {
+		baseDelay = defaultGeminiBaseBackoff
+	}
+	if maxDelay < baseDelay {
+		maxDelay = baseDelay
+	}
+	if attempt < 0 {
+		attempt = 0
+	}
+	shift := attempt
+	if shift > 10 {
+		shift = 10
+	}
+	backoff := baseDelay << shift
+	if backoff <= 0 || backoff > maxDelay {
+		backoff = maxDelay
+	}
+	if jitterUnit < 0 {
+		jitterUnit = 0
+	}
+	if jitterUnit > 1 {
+		jitterUnit = 1
+	}
+	// Apply ±20% jitter so retries spread cleanly without thundering herds.
+	jittered := time.Duration(float64(backoff) * (0.8 + 0.4*jitterUnit))
+	if jittered > maxDelay {
+		jittered = maxDelay
+	}
+	if retryAfter > 0 {
+		if maxRetryAfter > 0 && retryAfter > maxRetryAfter {
+			retryAfter = maxRetryAfter
+		}
+		if retryAfter > jittered {
+			return retryAfter
+		}
+	}
+	return jittered
+}
+
+func sleepWithContext(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		return ctx.Err()
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+func (s *BriefSynthesizer) doGenerateRequest(ctx context.Context, genURL string, bodyBytes []byte) ([]byte, bool, time.Duration, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, genURL, bytes.NewReader(bodyBytes))
 	if err != nil {
-		return nil, false, fmt.Errorf("build gemini request: %w", err)
+		return nil, false, 0, fmt.Errorf("build gemini request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if s.isVertexMode() {
 		tok, tokErr := s.vertexAccessToken(ctx)
 		if tokErr != nil {
-			return nil, true, tokErr
+			return nil, true, 0, tokErr
 		}
 		req.Header.Set("Authorization", "Bearer "+tok)
 	} else {
@@ -600,28 +741,29 @@ func (s *BriefSynthesizer) doGenerateRequest(ctx context.Context, genURL string,
 
 	resp, err := s.httpClient.Do(req)
 	if err != nil {
-		return nil, true, fmt.Errorf("call gemini endpoint: %w", err)
+		return nil, true, 0, fmt.Errorf("call gemini endpoint: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	respBytes, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 	if err != nil {
-		return nil, true, fmt.Errorf("read gemini response: %w", err)
+		return nil, true, 0, fmt.Errorf("read gemini response: %w", err)
 	}
 	if resp.StatusCode == http.StatusUnauthorized && s.isVertexMode() {
 		s.tokenMu.Lock()
 		s.cachedToken = ""
 		s.tokenExpiry = time.Time{}
 		s.tokenMu.Unlock()
-		return nil, true, fmt.Errorf("gemini vertex http 401 (cleared cached token): %s", truncateUTF8(strings.TrimSpace(string(respBytes)), 240))
+		return nil, true, 0, fmt.Errorf("gemini vertex http 401 (cleared cached token): %s", truncateUTF8(strings.TrimSpace(string(respBytes)), 240))
 	}
 	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
-		return nil, true, fmt.Errorf("gemini http %d: %s", resp.StatusCode, truncateUTF8(strings.TrimSpace(string(respBytes)), 240))
+		retryAfter, _ := parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())
+		return nil, true, retryAfter, fmt.Errorf("gemini http %d: %s", resp.StatusCode, truncateUTF8(strings.TrimSpace(string(respBytes)), 240))
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, false, fmt.Errorf("gemini http %d: %s", resp.StatusCode, truncateUTF8(strings.TrimSpace(string(respBytes)), 240))
+		return nil, false, 0, fmt.Errorf("gemini http %d: %s", resp.StatusCode, truncateUTF8(strings.TrimSpace(string(respBytes)), 240))
 	}
-	return respBytes, false, nil
+	return respBytes, false, 0, nil
 }
 
 func extractGeminiJSONText(rawResp []byte) (string, error) {

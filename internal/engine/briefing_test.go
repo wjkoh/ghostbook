@@ -446,3 +446,126 @@ func TestBriefingPromptGuidanceFromBookConfig_UT_CFG_08(t *testing.T) {
 		t.Fatalf("expected src/book.json diff omitted from timeline commit excerpts:\n%s", capturedPrompt)
 	}
 }
+
+func TestTimelineGemini429ExponentialBackoffAndRecovery_UT_TL_05(t *testing.T) {
+	ctx := context.Background()
+
+	// 1. Transient HTTP 429 RESOURCE_EXHAUSTED across 3 consecutive attempts recovers on attempt 4 with exponential backoff
+	var attempts atomic.Int32
+	var mu sync.Mutex
+	var callTimes []time.Time
+	srv429 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		n := attempts.Add(1)
+		mu.Lock()
+		callTimes = append(callTimes, time.Now())
+		mu.Unlock()
+		if n <= 3 {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error":{"code":429,"message":"Resource exhausted. Please try again later.","status":"RESOURCE_EXHAUSTED"}}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"{\"milestones\":[{\"revisions\":[2],\"title\":\"Recovered After 429 Backoff\",\"summary\":\"Synthesized cleanly after three transient 429 responses.\",\"chapter_slugs\":[\"01-system-architecture\"],\"authors\":[\"Bob Rivera\"]}]}"}]}}]}`))
+	}))
+	defer srv429.Close()
+
+	eng, _ := setupTestEngine(t)
+	eng.SetBriefSynthesizer(engine.NewBriefSynthesizerWithConfig(engine.BriefSynthesizerConfig{
+		APIKey:         "gm_429_test_key",
+		Model:          "gemini-2.5-flash",
+		Endpoint:       srv429.URL,
+		RetryBaseDelay: 25 * time.Millisecond,
+		MaxAttempts:    5,
+	}))
+	if _, err := eng.PatchChapter(ctx, &engine.PatchChapterInput{
+		Slug:          "01-system-architecture",
+		OldText:       "Goldmark SSR rendering",
+		NewText:       "Goldmark SSR HTML rendering",
+		CommitMessage: "Trigger 429 backoff test",
+	}); err != nil {
+		t.Fatalf("PatchChapter: %v", err)
+	}
+
+	entries, err := eng.SynthesizeBriefingIfNeeded(ctx)
+	if err != nil {
+		t.Fatalf("expected recovery after 3 transient 429s, got err=%v", err)
+	}
+	if attempts.Load() != 4 || len(entries) != 1 || entries[0].Title != "Recovered After 429 Backoff" {
+		t.Fatalf("unexpected recovery result: attempts=%d entries=%+v", attempts.Load(), entries)
+	}
+
+	mu.Lock()
+	if len(callTimes) != 4 {
+		mu.Unlock()
+		t.Fatalf("expected 4 timestamps, got %d", len(callTimes))
+	}
+	gap1 := callTimes[1].Sub(callTimes[0])
+	gap3 := callTimes[3].Sub(callTimes[2])
+	mu.Unlock()
+	if gap1 < 15*time.Millisecond || gap3 <= gap1 {
+		t.Fatalf("expected exponential backoff growth across 429 retries, got gap1=%v gap3=%v", gap1, gap3)
+	}
+
+	// 2. Non-retryable HTTP 400 fails immediately after 1 attempt without retrying
+	var badReqAttempts atomic.Int32
+	srv400 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		badReqAttempts.Add(1)
+		http.Error(w, `{"error":{"code":400,"status":"INVALID_ARGUMENT"}}`, http.StatusBadRequest)
+	}))
+	defer srv400.Close()
+
+	eng400, _ := setupTestEngine(t)
+	eng400.SetBriefSynthesizer(engine.NewBriefSynthesizerWithConfig(engine.BriefSynthesizerConfig{
+		APIKey:         "gm_400_test_key",
+		Model:          "gemini-2.5-flash",
+		Endpoint:       srv400.URL,
+		RetryBaseDelay: 25 * time.Millisecond,
+		MaxAttempts:    5,
+	}))
+	_, _ = eng400.PatchChapter(ctx, &engine.PatchChapterInput{
+		Slug:          "01-system-architecture",
+		OldText:       "Goldmark SSR rendering",
+		NewText:       "Goldmark SSR HTML rendering",
+		CommitMessage: "Trigger 400 non-retryable test",
+	})
+	if _, err := eng400.SynthesizeBriefingIfNeeded(ctx); err == nil || badReqAttempts.Load() != 1 {
+		t.Fatalf("expected immediate failure on HTTP 400 after 1 attempt, got attempts=%d err=%v", badReqAttempts.Load(), err)
+	}
+
+	// 3. Context cancellation aborts Retry-After wait promptly instead of hanging
+	var raAttempts atomic.Int32
+	srvRA := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		raAttempts.Add(1)
+		w.Header().Set("Retry-After", "30")
+		http.Error(w, "rate limited", http.StatusTooManyRequests)
+	}))
+	defer srvRA.Close()
+
+	engRA, _ := setupTestEngine(t)
+	engRA.SetBriefSynthesizer(engine.NewBriefSynthesizerWithConfig(engine.BriefSynthesizerConfig{
+		APIKey:         "gm_ra_test_key",
+		Model:          "gemini-2.5-flash",
+		Endpoint:       srvRA.URL,
+		RetryBaseDelay: 25 * time.Millisecond,
+		MaxAttempts:    5,
+	}))
+	_, _ = engRA.PatchChapter(ctx, &engine.PatchChapterInput{
+		Slug:          "01-system-architecture",
+		OldText:       "Goldmark SSR rendering",
+		NewText:       "Goldmark SSR HTML rendering",
+		CommitMessage: "Trigger Retry-After cancel test",
+	})
+	cancelCtx, cancel := context.WithTimeout(ctx, 120*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if _, err := engRA.SynthesizeBriefingIfNeeded(cancelCtx); err == nil {
+		t.Fatalf("expected error on cancelled Retry-After wait")
+	}
+	if elapsed := time.Since(start); elapsed > 1*time.Second {
+		t.Fatalf("Retry-After wait did not abort promptly on ctx cancel: elapsed=%v", elapsed)
+	}
+	if raAttempts.Load() != 1 {
+		t.Fatalf("expected 1 attempt before ctx cancelled Retry-After sleep, got %d", raAttempts.Load())
+	}
+}
