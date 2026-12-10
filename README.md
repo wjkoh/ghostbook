@@ -80,6 +80,20 @@ Configure an optional `announcement` block in `src/book.json` (`BOOK_CONFIG`) to
 
 ![Ghostbook chapter view with a full-width dismissible top announcement bar above the sidebar and Contents menu bar](docs/screenshots/08-announcement-bar.png)
 
+### Read-Only Action Board (`/board`, Light Mode)
+
+Open `TODO`, `Comment`, and `Question` editorial callouts across every chapter surface in a filterable Kanban and table system view (`/board` and `/board.md`) alongside `Recently Resolved (14d)` items derived from Git commit diffs. Filter by owner, chapter, text, or `14d+` overdue status with shareable URLs and hand any card straight to an AI agent via **Copy AI Prompt**.
+
+![Ghostbook Action Board aggregating open TODOs, review comments, open questions, overdue flags, and owner filters](docs/screenshots/09-action-board.png)
+
+### Operator Custom CSS (`--custom-css-file`) & Korean UI Localization (`language: "ko"`)
+
+Pass `--custom-css-file deploy/examples/workspace.css` to reskin Ghostbook into a sans-serif Confluence-style workspace without forking templates, and set `"language": "ko"` in `src/book.json` to localize reader chrome, dates, **Save PDF** (`PDF로 저장`), and the Action Board (`작업 보드`) with zero restart.
+
+![Ghostbook Action Board with deploy/examples/workspace.css and Korean UI chrome localization](docs/screenshots/10-workspace-css-ko.png)
+
+![Ghostbook chapter view with deploy/examples/workspace.css, Korean topbar controls, and Save PDF button](docs/screenshots/11-chapter-workspace-css-ko.png)
+
 ### Section-Level Git Blame & Unified Diffs (Dark Mode)
 
 ![Ghostbook chapter history showing multi-author Git blame attribution and commit unified diffs](docs/screenshots/03-history-blame.png)
