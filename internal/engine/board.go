@@ -456,4 +456,3 @@ func (e *BookEngine) AssembleBoardMarkdown() (*MarkdownExportResult, error) {
 		WordCount:          -1,
 	}, nil
 }
-
