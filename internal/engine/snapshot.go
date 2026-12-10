@@ -20,6 +20,7 @@ import (
 type commitHistoryIndex struct {
 	headCommit    *object.Commit
 	headRevNum    int32
+	chronological []*object.Commit
 	revMap        map[string]int32
 	latestByPath  map[string]*object.Commit
 	recentCommits []CommitEntryItem
@@ -72,6 +73,7 @@ func (e *BookEngine) buildCommitHistoryIndexLocked(recentLimit int) (*commitHist
 	return &commitHistoryIndex{
 		headCommit:    head,
 		headRevNum:    headRev,
+		chronological: chronological,
 		revMap:        revMap,
 		latestByPath:  latestByPath,
 		recentCommits: recent,
@@ -319,7 +321,11 @@ func (e *BookEngine) rebuildSnapshotAndFTSLocked(ctx context.Context) error {
 		slog.Warn("snapshot_get_timeline_state_failed", "error", stErr)
 	}
 	pendingCount, pStart, pEnd := computePendingTimelineWindow(histIdx.headRevNum, timelineState)
-	openCallouts := extractOpenCallouts(chapters)
+	nowUTC := time.Now().UTC()
+	boardOpenItems, liveCalloutFPs := extractAllBoardOpenItems(chapters, nowUTC)
+	boardResolvedItems := e.extractRecentlyResolvedBoardItemsLocked(histIdx.chronological, histIdx.revMap, bySlug, liveCalloutFPs, nowUTC)
+	boardOwners := summarizeBoardOwners(boardOpenItems)
+	openCallouts := toFrontPageOpenCallouts(boardOpenItems)
 	headSHA := shortSHA(histIdx.headCommit.Hash.String())
 
 	var authorViews []renderer.AuthorProfileView
@@ -390,6 +396,10 @@ func (e *BookEngine) rebuildSnapshotAndFTSLocked(ctx context.Context) error {
 		PendingStartRevision:   pStart,
 		PendingEndRevision:     pEnd,
 		OpenCallouts:           openCallouts,
+		BoardOpenItems:         boardOpenItems,
+		BoardResolvedItems:     boardResolvedItems,
+		BoardOwners:            boardOwners,
+		CustomCSSURL:           strings.TrimSpace(e.cfg.CustomCSSURL),
 	})
 	slog.Info("snapshot_rebuilt",
 		"head_sha", headSHA,

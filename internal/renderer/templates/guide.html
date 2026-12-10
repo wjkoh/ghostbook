@@ -9,6 +9,7 @@
   <meta name="markdown-url" content="{{.MarkdownPath}}">
   {{.JSONLDDiscovery}}
   <link rel="stylesheet" href="{{studioCSSURL}}">
+  {{template "custom_css_link" .}}
 </head>
 <body data-base-url="{{.BaseURL}}" data-mcp-name="{{.Book.DisplayMCPName}}" data-markdown-url="{{.MarkdownPath}}"{{if .AuthDisplayName}} data-auth-name="{{.AuthDisplayName}}"{{end}}>
 {{template "skip_link" .}}

@@ -214,6 +214,7 @@ Every option can be passed as a CLI flag or set through an environment variable.
 | --allowed-hosts | GHOSTBOOK_ALLOWED_HOSTS | empty | Comma-separated Host header allowlist for reverse-proxy deployments. |
 | --url-prefix-strip | GHOSTBOOK_URL_PREFIX_STRIP | empty | Optional subpath prefix stripped before routing. |
 | --extra-llms-file | GHOSTBOOK_EXTRA_LLMS_FILE | empty | Optional Markdown file appended to /llms.txt. |
+| --custom-css-file | GHOSTBOOK_CUSTOM_CSS_FILE | empty | Optional operator-controlled additive CSS file (max 256 KiB) served after studio.css; see deploy/examples/workspace.css. |
 | --banned-words | GHOSTBOOK_BANNED_WORDS | empty | Comma-separated custom terms flagged by the authoring linter. |
 | --remote-url | GITHUB_REMOTE_URL | empty | Optional Git remote URL for periodic background sync; authenticate with GITHUB_SSH_KEY_PATH or GITHUB_PAT. |
 | --sync-interval | GHOSTBOOK_SYNC_INTERVAL | 60s | Interval between background Git remote syncs. |
@@ -236,8 +237,10 @@ To accept GitHub push webhooks at /webhooks/github, set GITHUB_WEBHOOK_SECRET in
 Editorial rules and book-level settings live inside the Git repository alongside chapters so co-authors can inspect and update them via MCP (`read_chapter` / `patch_chapter`) with full commit history and immediate hot-reload:
 
 - **Style Guide & Live MCP Instructions (`src/STYLE_GUIDE.md`):** Viewable at `/STYLE_GUIDE` (linked in the sidebar) and `/STYLE_GUIDE.md`. Every new MCP connection receives `src/STYLE_GUIDE.md` as its live server `Instructions`.
-- **Optional Book Configuration (`src/book.json`):** Viewable at `/book.json` and editable via slug `BOOK_CONFIG` (strictly validated before committing). Supports `title`, `kicker`, `language`, `hide_powered_by`, `lint` (`max_heading_chars`, `forbid_em_dash`, `banned_words`), `timeline.prompt_guidance`, `announcement` (`id`, `text`, `link_label`, `link_url`, `dismissible`), and `extra_llms_markdown`. Omitted fields inherit server CLI/env defaults.
-- **Admin Security Boundary:** Infrastructure settings (`--allowed-hosts`, `--base-url`, API keys, SSH `known_hosts`) and co-author provisioning (`ghostbook authors add|list|revoke|rotate-key`) remain strictly server-side outside the Git repository.
+- **Optional Book Configuration (`src/book.json`):** Viewable at `/book.json` and editable via slug `BOOK_CONFIG` (strictly validated before committing). Supports `title`, `kicker`, `language` (sets `<html lang>` and built-in reader UI chrome localization for `en` and `ko`), `hide_powered_by`, `lint` (`max_heading_chars`, `forbid_em_dash`, `banned_words`), `timeline.prompt_guidance`, `announcement` (`id`, `text`, `link_label`, `link_url`, `dismissible`), and `extra_llms_markdown`. Omitted fields inherit server CLI/env defaults.
+- **Read-Only Action Board (`/board` and `/board.md`):** Automatically indexes every open `TODO`, `Comment`, and `Question` editorial callout across chapters plus `Recently Resolved (14d)` items derived from Git commit diffs into a filterable Kanban and table system view (shareable filter URLs, `14d+` overdue flags, and one-click `Copy AI Prompt` buttons). Per-chapter **Save PDF** sits alongside **History & Blame** in every chapter topbar.
+- **Operator Additive Styling (`--custom-css-file`):** Load an optional server-side stylesheet after `studio.css` (capped at 256 KiB, cache-busted under strict `style-src 'self'` CSP, never MCP-writable). Because `studio.css` uses CSS `@layer`, unlayered `:root` token overrides cleanly reskin fonts, palette, and tables without forking templates (see `deploy/examples/workspace.css`).
+- **Admin Security Boundary:** Infrastructure settings (`--allowed-hosts`, `--base-url`, `--custom-css-file`, API keys, SSH `known_hosts`) and co-author provisioning (`ghostbook authors add|list|revoke|rotate-key`) remain strictly server-side outside the Git repository.
 
 Example `announcement` block in `src/book.json` (accepts `https://`, `http://`, or root-relative `/...` links; omit `id` to auto-derive a content hash that re-shows whenever the text or link changes):
 

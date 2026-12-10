@@ -48,6 +48,14 @@ func assetVersionedURL(staticName, content string) string {
 	return "/static/" + staticName + "?v=" + hex.EncodeToString(sum[:])[:12]
 }
 
+// CustomCSSVersionedURL returns the cache-busted static URL for an operator-supplied custom CSS file.
+func CustomCSSVersionedURL(raw []byte) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	return assetVersionedURL("custom.css", string(raw))
+}
+
 var (
 	studioCSSURLValue     = assetVersionedURL("studio.css", rawStudioCSS)
 	studioJSURLValue      = assetVersionedURL("studio.js", rawStudioJS)
@@ -632,6 +640,99 @@ func (d ChapterHistoryPageData) JSONLDDiscovery() template.HTML {
 	return renderJSONLDScriptTag(doc)
 }
 
+type BoardChapterOptionView struct {
+	Slug  string
+	Label string
+	Count int
+}
+
+type BoardPageData struct {
+	Book           *RenderedBook
+	BaseURL        string
+	OpenItems      []BoardItemView
+	TodoItems      []BoardItemView
+	CommentItems   []BoardItemView
+	QuestionItems  []BoardItemView
+	ResolvedItems  []BoardResolvedItemView
+	Owners         []BoardOwnerFilterView
+	ChapterOptions []BoardChapterOptionView
+	OverdueCount   int
+}
+
+func (d BoardPageData) ActiveChapterSlug() string {
+	return ""
+}
+
+func (d BoardPageData) ActiveStudioPage() string {
+	return "board"
+}
+
+func (d BoardPageData) MarkdownPath() string {
+	return "/board.md"
+}
+
+func (d BoardPageData) JSONLDDiscovery() template.HTML {
+	base := cleanDiscoveryBaseURL(d.BaseURL)
+	doc := map[string]any{
+		"@context": "https://schema.org",
+		"@type":    "CollectionPage",
+		"name":     "Action Board · " + d.Book.DisplayTitle(),
+		"url":      base + "/board",
+		"encoding": []map[string]any{
+			{
+				"@type":          "MediaObject",
+				"encodingFormat": "text/markdown",
+				"contentUrl":     base + "/board.md",
+				"description":    "Open editorial callouts and recently resolved items in Markdown",
+			},
+		},
+		"isPartOf": buildBookPartOfJSONLD(base, d.Book),
+	}
+	return renderJSONLDScriptTag(doc)
+}
+
+func BuildBoardPageData(book *RenderedBook, baseURL string) BoardPageData {
+	d := BoardPageData{
+		Book:    book,
+		BaseURL: baseURL,
+	}
+	if book == nil {
+		return d
+	}
+	d.OpenItems = book.BoardOpenItems
+	d.ResolvedItems = book.BoardResolvedItems
+	d.Owners = book.BoardOwners
+	chapCounts := make(map[string]int)
+	chapLabels := make(map[string]string)
+	var chapOrder []string
+	for _, it := range book.BoardOpenItems {
+		if it.IsOverdue {
+			d.OverdueCount++
+		}
+		switch it.Kind {
+		case "TODO":
+			d.TodoItems = append(d.TodoItems, it)
+		case "Question":
+			d.QuestionItems = append(d.QuestionItems, it)
+		default:
+			d.CommentItems = append(d.CommentItems, it)
+		}
+		if _, seen := chapCounts[it.ChapterSlug]; !seen {
+			chapOrder = append(chapOrder, it.ChapterSlug)
+			chapLabels[it.ChapterSlug] = it.ChapterName
+		}
+		chapCounts[it.ChapterSlug]++
+	}
+	for _, slug := range chapOrder {
+		d.ChapterOptions = append(d.ChapterOptions, BoardChapterOptionView{
+			Slug:  slug,
+			Label: chapLabels[slug],
+			Count: chapCounts[slug],
+		})
+	}
+	return d
+}
+
 type ActivityPageData struct {
 	Book         *RenderedBook
 	BaseURL      string
@@ -886,6 +987,34 @@ var templateFuncs = template.FuncMap{
 	"sidebarChapterTitle":   FormatSidebarChapterTitle,
 	"formatUnifiedDiffHTML": FormatUnifiedDiffHTML,
 	"formatSearchSnippet":   FormatSearchSnippetHTML,
+	"ui":                    UIText,
+	"uiDate":                FormatLocalizedDate,
+	"lower":                 strings.ToLower,
+	"visibleOwners": func(owners []string) []string {
+		if len(owners) <= 3 {
+			return owners
+		}
+		return owners[:3]
+	},
+	"extraOwnersCount": func(owners []string) int {
+		if len(owners) <= 3 {
+			return 0
+		}
+		return len(owners) - 3
+	},
+	"joinOwnersTitle": func(owners []string) string {
+		return strings.Join(owners, ", ")
+	},
+	"joinOwnersLower": func(owners []string) string {
+		if len(owners) == 0 {
+			return ""
+		}
+		parts := make([]string, len(owners))
+		for i, o := range owners {
+			parts[i] = strings.ToLower(strings.TrimSpace(o))
+		}
+		return "|" + strings.Join(parts, "|") + "|"
+	},
 	"formatNumber": func(n int32) string {
 		neg := n < 0
 		v := int64(n)
@@ -957,6 +1086,7 @@ var (
 	searchTmpl    = mustParseTemplate("search.html")
 	historyTmpl   = mustParseTemplate("history.html")
 	activityTmpl  = mustParseTemplate("activity.html")
+	boardTmpl     = mustParseTemplate("board.html")
 )
 
 func mustParseTemplate(fileName string) *template.Template {
@@ -1119,6 +1249,14 @@ func RenderChapterHistoryPage(data ChapterHistoryPageData) ([]byte, error) {
 func RenderActivityPage(data ActivityPageData) ([]byte, error) {
 	var buf bytes.Buffer
 	if err := activityTmpl.Execute(&buf, data); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func RenderBoardPage(data BoardPageData) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := boardTmpl.Execute(&buf, data); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil

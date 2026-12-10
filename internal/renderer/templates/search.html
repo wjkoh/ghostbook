@@ -9,8 +9,10 @@
   <meta name="markdown-url" content="{{.MarkdownPath}}">
   {{.JSONLDDiscovery}}
   <link rel="stylesheet" href="{{studioCSSURL}}">
+  {{template "custom_css_link" .}}
 </head>
 <body data-markdown-url="{{.MarkdownPath}}">
+{{$lang := .Book.DisplayLanguage}}
 {{template "skip_link" .}}
 {{template "announcement_bar" .}}
 <div class="layout-shell">
@@ -18,8 +20,8 @@
   <div class="main-column">
     <header class="studio-topbar">
       <div class="topbar-left">
-        <button class="icon-btn" id="sidebarToggleBtn" title="Toggle Table of Contents">☰ Contents</button>
-        <a href="/timeline" class="studio-btn">← Timeline</a>
+        <button class="icon-btn" id="sidebarToggleBtn" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
+        <a href="/timeline" class="studio-btn">{{ui $lang "back_timeline"}}</a>
       </div>
       <div class="topbar-right">
         {{template "theme_select" .}}
@@ -28,16 +30,16 @@
 
     <main class="chapter-container" id="mainContent" tabindex="-1">
       <article class="book-prose" id="ssrSearchRoot">
-        <h1>Search Book</h1>
+        <h1>{{ui $lang "search_book"}}</h1>
         <form action="/search" method="GET" class="ssr-search-bar" id="ssrSearchForm" role="search">
-          <input type="search" name="q" id="searchPageInput" class="form-input ssr-search-main-input" value="{{.Query}}" placeholder="Search across all chapters (e.g. architecture, [TODO, MCP)…" autofocus>
-          <select name="slug" class="form-input ssr-search-slug-select" aria-label="Filter by chapter">
-            <option value="">All chapters</option>
+          <input type="search" name="q" id="searchPageInput" class="form-input ssr-search-main-input" value="{{.Query}}" placeholder="{{ui $lang "search_input_ph"}}" autofocus>
+          <select name="slug" class="form-input ssr-search-slug-select" aria-label="{{ui $lang "search_all_chapters"}}">
+            <option value="">{{ui $lang "search_all_chapters"}}</option>
             {{range .Book.Chapters}}
             <option value="{{.Slug}}" {{if eq .Slug $.SlugFilter}}selected{{end}}>{{sidebarChapterTitle .Title}}</option>
             {{end}}
           </select>
-          <button type="submit" class="studio-btn primary">Search</button>
+          <button type="submit" class="studio-btn primary">{{ui $lang "search_btn"}}</button>
         </form>
 
         {{if .Query}}

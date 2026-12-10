@@ -515,6 +515,7 @@ func TestSidebarAndTopbarParity_AcrossAllStudioPages(t *testing.T) {
 
 	expectedItems := []navItem{
 		{Href: "/timeline", Label: "Timeline"},
+		{Href: "/board", Label: "Board"},
 		{Href: "/chapters/01-system-architecture", Label: "1. MFO Stack Teardown"},
 		{Href: "/chapters/01a-legacy-bottlenecks", Label: "1.1 Legacy Bottlenecks"},
 		{Href: "/guide", Label: "Co-Author AI Setup Guide"},

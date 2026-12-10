@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/wjkoh/ghostbook/internal/engine"
+	"github.com/wjkoh/ghostbook/internal/renderer"
 	"github.com/wjkoh/ghostbook/internal/server"
 	"github.com/wjkoh/ghostbook/internal/store"
 )
@@ -116,6 +117,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		allowedHosts     = fs.String("allowed-hosts", "", "Comma-separated list of allowed HTTP Host headers (defaults to GHOSTBOOK_ALLOWED_HOSTS)")
 		urlPrefixStrip   = fs.String("url-prefix-strip", "", "Optional reverse-proxy URL path prefix to strip before routing (defaults to GHOSTBOOK_URL_PREFIX_STRIP)")
 		extraLLMsFile    = fs.String("extra-llms-file", "", "Optional Markdown file appended to /llms.txt (defaults to GHOSTBOOK_EXTRA_LLMS_FILE)")
+		customCSSFile    = fs.String("custom-css-file", "", "Optional additive CSS override file served after studio.css (defaults to GHOSTBOOK_CUSTOM_CSS_FILE)")
 		bannedWords      = fs.String("banned-words", "", "Optional comma-separated editorial lint banned words (defaults to GHOSTBOOK_BANNED_WORDS)")
 		remoteURL        = fs.String("remote-url", "", "Optional Git remote URL for periodic go-git sync (defaults to GHOSTBOOK_REMOTE_URL or GITHUB_REMOTE_URL)")
 		syncInterval     = fs.Duration("sync-interval", parseEnvDuration("GHOSTBOOK_SYNC_INTERVAL", 60*time.Second), "Periodic Git remote sync interval")
@@ -156,6 +158,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	effectiveAllowedHosts := splitCSV(firstNonEmpty(*allowedHosts, os.Getenv("GHOSTBOOK_ALLOWED_HOSTS")))
 	effectivePrefixStrip := firstNonEmpty(*urlPrefixStrip, os.Getenv("GHOSTBOOK_URL_PREFIX_STRIP"))
 	effectiveExtraLLMsFile := firstNonEmpty(*extraLLMsFile, os.Getenv("GHOSTBOOK_EXTRA_LLMS_FILE"))
+	effectiveCustomCSSFile := firstNonEmpty(*customCSSFile, os.Getenv("GHOSTBOOK_CUSTOM_CSS_FILE"))
 	effectiveBannedWords := splitCSV(firstNonEmpty(*bannedWords, os.Getenv("GHOSTBOOK_BANNED_WORDS")))
 	effectiveRemoteURL := firstNonEmpty(*remoteURL, firstNonEmptyEnv("GHOSTBOOK_REMOTE_URL", "GITHUB_REMOTE_URL"))
 	effectiveResendKey := firstNonEmpty(*resendAPIKey, os.Getenv("RESEND_API_KEY"))
@@ -181,6 +184,20 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			return fmt.Errorf("read extra-llms-file %s: %w", effectiveExtraLLMsFile, err)
 		}
 		extraLLMsMD = strings.TrimSpace(string(raw))
+	}
+
+	var customCSSBytes []byte
+	var customCSSURL string
+	if effectiveCustomCSSFile != "" {
+		raw, err := os.ReadFile(effectiveCustomCSSFile)
+		if err != nil {
+			return fmt.Errorf("read custom-css-file %s: %w", effectiveCustomCSSFile, err)
+		}
+		if len(raw) > 256*1024 {
+			return fmt.Errorf("custom-css-file %s exceeds 256 KiB limit (%d bytes)", effectiveCustomCSSFile, len(raw))
+		}
+		customCSSBytes = raw
+		customCSSURL = renderer.CustomCSSVersionedURL(customCSSBytes)
 	}
 
 	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
@@ -242,6 +259,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		HidePoweredBy:     *hidePoweredBy,
 		ExtraLLMsMarkdown: extraLLMsMD,
 		BannedWords:       effectiveBannedWords,
+		CustomCSSURL:      customCSSURL,
 	}, effectiveRemoteURL)
 	if err != nil {
 		alerter.NotifyError(ctx, "startup_engine_error", err.Error(), "Failed to initialize BookEngine at "+repoDir)
@@ -332,6 +350,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		URLPrefixStrip: effectivePrefixStrip,
 		Version:        version,
 		Telemetry:      telemetry,
+		CustomCSS:      customCSSBytes,
 	})
 	httpSrv := &http.Server{
 		Handler:           handler,

@@ -529,6 +529,7 @@ type HTTPHandlerOptions struct {
 	URLPrefixStrip string
 	Version        string
 	Telemetry      *RequestTelemetry
+	CustomCSS      []byte
 }
 
 const faviconSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#141413"/><path d="M8 10.5c0-.8.7-1.5 1.5-1.5h4.2c1.2 0 2.3.5 2.3 1.7V23c-.5-.8-1.4-1.2-2.5-1.2H9.5c-.8 0-1.5-.7-1.5-1.5v-9.8zm16 0c0-.8-.7-1.5-1.5-1.5h-4.2c-1.2 0-2.3.5-2.3 1.7V23c.5-.8 1.4-1.2 2.5-1.2h4c.8 0 1.5-.7 1.5-1.5v-9.8z" fill="none" stroke="#fcfcfa" stroke-width="1.8" stroke-linejoin="round"/></svg>`
@@ -691,6 +692,35 @@ func NewHTTPHandler(eng *engine.BookEngine, opts ...HTTPHandlerOptions) http.Han
 	mux.HandleFunc("/openapi.json", ServeOpenAPISpecWithTitleFn(eng.BaseURL(), eng.BookTitle, cfg.AllowedHosts...))
 	mux.HandleFunc("/api-docs", ServeOpenAPIDocs(eng))
 	mux.HandleFunc("/docs", ServeOpenAPIDocs(eng))
+	if len(cfg.CustomCSS) > 0 {
+		customCSSBytes := append([]byte(nil), cfg.CustomCSS...)
+		customCSSETag := computeStrongETag(customCSSBytes)
+		mux.HandleFunc("/static/custom.css", func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet && r.Method != http.MethodHead {
+				w.Header().Set("Allow", "GET, HEAD")
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			w.Header().Set("Content-Type", "text/css; charset=utf-8")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			if strings.TrimSpace(r.URL.Query().Get("v")) != "" {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			} else {
+				w.Header().Set("Cache-Control", "public, max-age=3600")
+			}
+			w.Header().Set("ETag", customCSSETag)
+			if etagMatches(r.Header.Get("If-None-Match"), customCSSETag) {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			w.Header().Set("Content-Length", strconv.Itoa(len(customCSSBytes)))
+			if r.Method == http.MethodHead {
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+			_, _ = w.Write(customCSSBytes)
+		})
+	}
 	mux.Handle("/static/", http.StripPrefix("/static/", renderer.StaticAssetsHandler()))
 	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
@@ -2063,6 +2093,27 @@ func serveWebStudio(eng *engine.BookEngine, cache *studioRenderCache, urlPrefixS
 		}
 		pageBytes, err := renderer.RenderHomePage(homeData)
 		writeHTMLResponse(w, r, pageBytes, err, homeData.MarkdownPath())
+
+	case basePath == "/board":
+		if wantsMarkdown {
+			res, err := eng.AssembleBoardMarkdown()
+			if err != nil {
+				slog.Error("assemble_board_markdown_failed", "error", err)
+				http.Error(w, "internal server error", http.StatusInternalServerError)
+				return
+			}
+			writeMarkdownExportResult(w, r, res, false, "/board", "/board.md")
+			return
+		}
+		if snap.HeadCommitSHA != "" {
+			w.Header().Set("X-Book-Head-Revision", snap.HeadCommitSHA)
+		}
+		if snap.HeadRevisionNumber > 0 {
+			w.Header().Set("X-Book-Head-Revision-Number", fmt.Sprintf("r%d", snap.HeadRevisionNumber))
+		}
+		boardData := renderer.BuildBoardPageData(snap, eng.BaseURL())
+		pageBytes, err := renderer.RenderBoardPage(boardData)
+		writeHTMLResponse(w, r, pageBytes, err, boardData.MarkdownPath())
 
 	case basePath == "/search":
 		q := strings.TrimSpace(r.URL.Query().Get("q"))

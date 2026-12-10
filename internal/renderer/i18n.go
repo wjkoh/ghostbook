@@ -1,0 +1,225 @@
+package renderer
+
+import (
+	"fmt"
+	"strings"
+	"time"
+)
+
+// NormalizeUILocale resolves a book language tag to a supported UI chrome locale ("en" or "ko").
+func NormalizeUILocale(lang string) string {
+	l := strings.ToLower(strings.TrimSpace(lang))
+	if strings.HasPrefix(l, "ko") {
+		return "ko"
+	}
+	return "en"
+}
+
+var uiStrings = map[string]map[string]string{
+	"en": {
+		"skip_to_main":          "Skip to main content",
+		"close_toc":             "Close Table of Contents",
+		"toggle_toc":            "Toggle Table of Contents",
+		"contents":              "Contents",
+		"search_placeholder":    "Search chapters & concepts…",
+		"search_aria":           "Search chapters and concepts",
+		"timeline":              "Timeline",
+		"board":                 "Board",
+		"toc":                   "Table of Contents",
+		"studio_export":         "Editorial Studio & Export",
+		"setup_guide":           "Co-Author AI Setup Guide",
+		"style_guide":           "Style Guide & Rules",
+		"commit_log":            "Git Commit Log",
+		"full_print":            "US-Letter Full Book Print View",
+		"full_pdf_short":        "Full PDF",
+		"history_blame":         "History & Blame",
+		"save_pdf":              "Save PDF",
+		"theme_system":          "◐ System",
+		"theme_light":           "☀ Light",
+		"theme_sepia":           "📖 Sepia",
+		"theme_dark":            "☾ Dark",
+		"theme_label":           "Color Theme",
+		"open_callouts":         "Open Callouts",
+		"view_all_board":        "Open Action Board →",
+		"board_title":           "Action Board",
+		"board_lead":            "Live work-tracking board derived from editorial callouts across chapters and Git-resolved history. Humans filter and inspect here; AI agents update chapters via MCP.",
+		"board_stat_open":       "Open",
+		"board_stat_todos":      "TODOs",
+		"board_stat_comments":   "Comments",
+		"board_stat_questions":  "Questions",
+		"board_stat_overdue":    "Overdue 14d+",
+		"board_stat_resolved":   "Resolved (14d)",
+		"board_col_todos":       "Open TODOs",
+		"board_col_comments":    "Review Comments",
+		"board_col_questions":   "Open Questions",
+		"board_col_resolved":    "Recently Resolved (14d)",
+		"board_view_kanban":     "Kanban",
+		"board_view_list":       "Table",
+		"board_all_owners":      "All Owners",
+		"board_all_chapters":    "All Chapters",
+		"board_filter_search":   "Filter cards by text, owner, or chapter…",
+		"board_only_overdue":    "Overdue 14d+",
+		"board_copy_prompt":     "Copy AI Prompt",
+		"board_copied":          "Copied",
+		"board_empty":           "No matching items.",
+		"board_resolved_by":     "Resolved by",
+		"board_overdue_suffix":  "d · overdue",
+		"back_timeline":         "← Timeline",
+		"col_type":              "Type",
+		"col_summary":           "Summary",
+		"col_owner":             "Owner",
+		"col_chapter":           "Chapter",
+		"col_date":              "Date",
+		"col_action":            "Action",
+		"author_singular":       "Author",
+		"author_plural":         "Co-Authors",
+		"powered_by":            "Powered by",
+		"copy_permalink":        "🔗 Copy Permalink",
+		"words_unit":            "words",
+		"recent_updates":        "Recent Updates",
+		"commit_log_arrow":      "Git Commit Log →",
+		"rss_feed":              "RSS Feed",
+		"timeline_lead_suffix":  ", grouped by topic and editing session with minor copy-edits filtered out.",
+		"timeline_lead_prefix":  "Recent changes across ",
+		"audit_trail":           "Audit Trail",
+		"start_reading":         "Start Reading →",
+		"search_book":           "Search Book",
+		"search_input_ph":       "Search across all chapters (e.g. architecture, [TODO, MCP)…",
+		"search_all_chapters":   "All chapters",
+		"search_btn":            "Search",
+		"search_empty_prefix":   "No matching chapters found for ",
+		"agent_activity":        "Agent Activity",
+		"col_revision":          "Revision",
+		"col_author":            "Author",
+		"col_timestamp_utc":     "Timestamp (UTC)",
+		"col_modified_chapters": "Modified Chapters",
+		"back_to_chapter":       "← Back to Chapter",
+		"git_provenance":        "Git Provenance & Unified Diffs",
+		"section_blame":         "Section-Level Git Blame",
+		"chapter_commits":       "Chapter Commits & Unified Diffs",
+		"unified_diff":          "Unified Diff",
+		"open_snapshot":         "Open Snapshot →",
+		"no_blame":              "No section blame records available.",
+	},
+	"ko": {
+		"skip_to_main":          "본문으로 건너뛰기",
+		"close_toc":             "목차 닫기",
+		"toggle_toc":            "목차 열기/닫기",
+		"contents":              "목차",
+		"search_placeholder":    "문서 및 개념 검색…",
+		"search_aria":           "문서 및 개념 검색",
+		"timeline":              "타임라인",
+		"board":                 "보드",
+		"toc":                   "목차",
+		"studio_export":         "스튜디오 및 내보내기",
+		"setup_guide":           "AI 에이전트 설정 가이드",
+		"style_guide":           "작성 원칙 및 스타일 가이드",
+		"commit_log":            "수정 이력",
+		"full_print":            "전체 PDF 인쇄",
+		"full_pdf_short":        "전체 PDF",
+		"history_blame":         "이 문서 이력",
+		"save_pdf":              "PDF로 저장",
+		"theme_system":          "◐ 시스템",
+		"theme_light":           "☀ 밝게",
+		"theme_sepia":           "📖 세피아",
+		"theme_dark":            "☾ 어둡게",
+		"theme_label":           "화면 테마",
+		"open_callouts":         "열린 작업 및 코멘트",
+		"view_all_board":        "전체 보드 보기 →",
+		"board_title":           "작업 보드",
+		"board_lead":            "모든 문서의 TODO, 코멘트, 질문과 Git 해결 이력을 자동 집계한 작업 보드입니다. 웹에서 필터링하고 확인하며, 실제 수정과 해결은 AI 에이전트가 MCP로 처리합니다.",
+		"board_stat_open":       "열림",
+		"board_stat_todos":      "할 일",
+		"board_stat_comments":   "코멘트",
+		"board_stat_questions":  "질문",
+		"board_stat_overdue":    "14일 초과",
+		"board_stat_resolved":   "최근 해결(14일)",
+		"board_col_todos":       "할 일 (TODO)",
+		"board_col_comments":    "리뷰 코멘트",
+		"board_col_questions":   "열린 질문",
+		"board_col_resolved":    "최근 해결됨 (14일)",
+		"board_view_kanban":     "칸반",
+		"board_view_list":       "테이블",
+		"board_all_owners":      "전체 담당자",
+		"board_all_chapters":    "전체 문서",
+		"board_filter_search":   "내용, 담당자, 문서명으로 필터…",
+		"board_only_overdue":    "14일 초과만",
+		"board_copy_prompt":     "AI 프롬프트 복사",
+		"board_copied":          "복사됨",
+		"board_empty":           "해당하는 항목이 없습니다.",
+		"board_resolved_by":     "해결:",
+		"board_overdue_suffix":  "일 경과",
+		"back_timeline":         "← 타임라인",
+		"col_type":              "유형",
+		"col_summary":           "내용",
+		"col_owner":             "담당자",
+		"col_chapter":           "문서",
+		"col_date":              "날짜",
+		"col_action":            "작업",
+		"author_singular":       "작성자",
+		"author_plural":         "공동 작성자",
+		"powered_by":            "Powered by",
+		"copy_permalink":        "🔗 영구 링크 복사",
+		"words_unit":            "단어",
+		"recent_updates":        "최근 업데이트",
+		"commit_log_arrow":      "수정 이력 →",
+		"rss_feed":              "RSS 피드",
+		"timeline_lead_prefix":  "",
+		"timeline_lead_suffix":  "의 최근 변경 내역을 주제와 편집 세션 단위로 정리했습니다.",
+		"audit_trail":           "감사 로그",
+		"start_reading":         "읽기 시작 →",
+		"search_book":           "문서 검색",
+		"search_input_ph":       "전체 문서에서 키워드, 구문, [TODO 등을 검색하세요…",
+		"search_all_chapters":   "전체 문서",
+		"search_btn":            "검색",
+		"search_empty_prefix":   "일치하는 문서를 찾지 못했습니다: ",
+		"agent_activity":        "에이전트 활동",
+		"col_revision":          "리비전",
+		"col_author":            "작성자",
+		"col_timestamp_utc":     "시각 (UTC)",
+		"col_modified_chapters": "변경된 문서",
+		"back_to_chapter":       "← 문서로 돌아가기",
+		"git_provenance":        "Git 수정 이력 및 변경 비교",
+		"section_blame":         "섹션별 작성자 이력",
+		"chapter_commits":       "문서 커밋 및 변경 비교",
+		"unified_diff":          "변경 내역 (Diff)",
+		"open_snapshot":         "스냅샷 열기 →",
+		"no_blame":              "섹션별 이력 정보가 없습니다.",
+	},
+}
+
+// UIText returns a localized UI chrome string for the given book language tag and key.
+func UIText(lang, key string) string {
+	loc := NormalizeUILocale(lang)
+	if dict, ok := uiStrings[loc]; ok {
+		if val, found := dict[key]; found {
+			return val
+		}
+	}
+	if val, found := uiStrings["en"][key]; found {
+		return val
+	}
+	return key
+}
+
+// FormatLocalizedDate formats a YYYY-MM-DD or RFC3339 date according to the UI locale.
+func FormatLocalizedDate(lang, iso string) string {
+	s := strings.TrimSpace(iso)
+	if s == "" {
+		return ""
+	}
+	var t time.Time
+	var err error
+	if len(s) >= 10 {
+		t, err = time.Parse("2006-01-02", s[:10])
+	} else {
+		err = fmt.Errorf("short date")
+	}
+	if err != nil {
+		return s
+	}
+	if NormalizeUILocale(lang) == "ko" {
+		return fmt.Sprintf("%d년 %d월 %d일", t.Year(), int(t.Month()), t.Day())
+	}
+	return t.Format("Jan 2, 2006")
+}

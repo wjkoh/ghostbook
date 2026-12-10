@@ -9,8 +9,10 @@
   <meta name="markdown-url" content="{{.MarkdownPath}}">
   {{.JSONLDDiscovery}}
   <link rel="stylesheet" href="{{studioCSSURL}}">
+  {{template "custom_css_link" .}}
 </head>
 <body data-markdown-url="{{.MarkdownPath}}">
+{{$lang := .Book.DisplayLanguage}}
 {{template "skip_link" .}}
 {{template "announcement_bar" .}}
 <div class="layout-shell">
@@ -18,17 +20,17 @@
   <div class="main-column">
     <header class="studio-topbar">
       <div class="topbar-left">
-        <button class="icon-btn" id="sidebarToggleBtn" title="Toggle Table of Contents">☰ Contents</button>
-        <a href="/timeline" class="studio-btn">← Timeline</a>
+        <button class="icon-btn" id="sidebarToggleBtn" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
+        <a href="/timeline" class="studio-btn">{{ui $lang "back_timeline"}}</a>
       </div>
       <div class="topbar-right">
-        <a href="/activity" class="studio-btn">Agent Activity</a>
+        <a href="/activity" class="studio-btn">{{ui $lang "agent_activity"}}</a>
         {{template "theme_select" .}}
       </div>
     </header>
     <main class="chapter-container wide-ledger-container" id="mainContent" tabindex="-1">
       <article class="book-prose">
-        <h1>Git Commit Log</h1>
+        <h1>{{ui $lang "commit_log"}}</h1>
         <p>Every prose edit, inline <code>[TODO]</code>, and <code>[Comment]</code> callout across Claude, ChatGPT, Gemini, Cursor, and CLI agents is recorded as an attributed Git commit via pure-Go <strong>go-git</strong> and synchronized with your configured Git remote.</p>
 
         <div class="table-scroll-wrap">
@@ -42,11 +44,11 @@
             </colgroup>
             <thead>
               <tr>
-                <th>Revision</th>
-                <th>Author</th>
-                <th>Timestamp (UTC)</th>
-                <th>Summary</th>
-                <th>Modified Chapters</th>
+                <th>{{ui $lang "col_revision"}}</th>
+                <th>{{ui $lang "col_author"}}</th>
+                <th>{{ui $lang "col_timestamp_utc"}}</th>
+                <th>{{ui $lang "col_summary"}}</th>
+                <th>{{ui $lang "col_modified_chapters"}}</th>
               </tr>
             </thead>
             <tbody>

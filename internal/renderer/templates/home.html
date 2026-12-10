@@ -10,8 +10,10 @@
   <link rel="canonical" href="{{.CanonicalURLPath}}">
   {{.JSONLDDiscovery}}
   <link rel="stylesheet" href="{{studioCSSURL}}">
+  {{template "custom_css_link" .}}
 </head>
 <body data-markdown-url="{{.MarkdownPath}}">
+{{$lang := .Book.DisplayLanguage}}
 {{template "skip_link" .}}
 {{template "announcement_bar" .}}
 <div class="layout-shell">
@@ -20,16 +22,17 @@
   <div class="main-column">
     <header class="studio-topbar">
       <div class="topbar-left">
-        <button class="icon-btn" id="sidebarToggleBtn" title="Toggle Table of Contents">☰ Contents</button>
+        <button class="icon-btn" id="sidebarToggleBtn" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
       </div>
       <div class="topbar-right">
-        <a href="/changelog" class="studio-btn">Git Commit Log</a>
+        <a href="/board" class="studio-btn">{{ui $lang "board"}}{{if gt (len .Book.BoardOpenItems) 0}} ({{len .Book.BoardOpenItems}}){{end}}</a>
+        <a href="/changelog" class="studio-btn">{{ui $lang "commit_log"}}</a>
         {{template "theme_select" .}}
       </div>
     </header>
 
     <main class="chapter-container" id="mainContent" tabindex="-1">
-      <div class="chapter-part-kicker">{{.Book.DisplayKicker}} · Recent Updates</div>
+      <div class="chapter-part-kicker">{{.Book.DisplayKicker}} · {{ui $lang "recent_updates"}}</div>
 
       <div class="provenance-banner" id="homeProvenanceBanner">
         <div class="provenance-meta">
@@ -38,18 +41,18 @@
             <span class="rev-pill">{{.Book.HeadCommitSHA}}</span>
           </a>
           <span>· {{len .Book.Chapters}} {{if eq (len .Book.Chapters) 1}}chapter{{else}}chapters{{end}}</span>
-          <span>· {{formatNumber .TotalWords}} words</span>
+          <span>· {{formatNumber .TotalWords}} {{ui $lang "words_unit"}}</span>
           <span>· {{len .Book.TimelineEntries}} {{if eq (len .Book.TimelineEntries) 1}}milestone{{else}}milestones{{end}}</span>
         </div>
         <div class="provenance-actions">
-          <a href="/feed.xml" class="provenance-chip" title="Subscribe to Timeline milestones via RSS 2.0">RSS Feed</a>
-          <a href="/changelog" class="provenance-chip">Git Commit Log →</a>
+          <a href="/feed.xml" class="provenance-chip" title="Subscribe to Timeline milestones via RSS 2.0">{{ui $lang "rss_feed"}}</a>
+          <a href="/changelog" class="provenance-chip">{{ui $lang "commit_log_arrow"}}</a>
         </div>
       </div>
 
       <article class="book-prose" id="frontPageBriefing">
-        <h1>Timeline</h1>
-        <p class="home-lead">Recent changes across {{.Book.DisplayTitle}}, grouped by topic and editing session with minor copy-edits filtered out.</p>
+        <h1>{{ui $lang "timeline"}}</h1>
+        <p class="home-lead">{{ui $lang "timeline_lead_prefix"}}{{.Book.DisplayTitle}}{{ui $lang "timeline_lead_suffix"}}</p>
 
         {{if gt .Book.PendingTimelineCommits 0}}
         <div class="timeline-pending-banner" id="timelinePendingBanner">
@@ -75,12 +78,15 @@
 
         {{if .Book.OpenCallouts}}
         <section id="frontPageOpenCallouts" class="home-callouts-section">
-          <h2>Open Callouts ({{len .Book.OpenCallouts}})</h2>
+          <div class="home-callouts-header">
+            <h2>{{ui $lang "open_callouts"}} ({{len .Book.BoardOpenItems}})</h2>
+            <a href="/board" class="provenance-chip" id="linkOpenActionBoard">{{ui $lang "view_all_board"}}</a>
+          </div>
           <ul class="editorial-briefing-callouts-list">
             {{range .Book.OpenCallouts}}
             <li class="open-callout-item">
               <span class="callout-kind-pill {{if eq .Kind "TODO"}}kind-todo{{else}}kind-comment{{end}}">{{.Kind}}</span>
-              <span class="open-callout-body">{{if .AuthorLabel}}<strong>{{.AuthorLabel}}</strong> · {{end}}<a href="/chapters/{{.ChapterSlug}}">{{.ChapterName}}</a>: {{.Excerpt}}</span>
+              <span class="open-callout-body">{{if .AuthorLabel}}<strong>{{.AuthorLabel}}</strong> · {{end}}<a href="/chapters/{{.ChapterSlug}}">{{.ChapterName}}</a>: {{.Excerpt}}{{if .IsOverdue}} <span class="editorial-callout-stale">{{.AgeDays}}{{ui $lang "board_overdue_suffix"}}</span>{{end}}</span>
             </li>
             {{end}}
           </ul>
@@ -90,12 +96,12 @@
 
       <nav class="chapter-pager">
         <a href="/changelog" class="pager-link">
-          <span class="pager-label">Audit Trail</span>
-          <span class="pager-title">Git Commit Log</span>
+          <span class="pager-label">{{ui $lang "audit_trail"}}</span>
+          <span class="pager-title">{{ui $lang "commit_log"}}</span>
         </a>
         {{if .FirstChapter}}
         <a href="/chapters/{{.FirstChapter.Slug}}" class="pager-link" style="text-align:right;">
-          <span class="pager-label">Start Reading →</span>
+          <span class="pager-label">{{ui $lang "start_reading"}}</span>
           <span class="pager-title">{{.FirstChapter.Title}}</span>
         </a>
         {{end}}

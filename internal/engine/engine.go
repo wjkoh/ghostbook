@@ -114,6 +114,7 @@ type EngineConfig struct {
 	ExtraLLMsMarkdown string
 	BannedWords       []string
 	InitialCommitTime time.Time
+	CustomCSSURL      string
 }
 
 // CommitCacheStats summarizes in-memory Git commit chain and per-commit file-diff cache activity.

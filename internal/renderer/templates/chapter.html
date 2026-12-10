@@ -11,6 +11,7 @@
   {{.JSONLDDiscovery}}
   {{if .ActiveChapter.HasMath}}<link rel="stylesheet" href="/static/vendor/katex/katex.min.css">{{end}}
   <link rel="stylesheet" href="{{studioCSSURL}}">
+  {{template "custom_css_link" .}}
   {{if .ActiveChapter.HasSlides}}
   <style>
     @layer layout {
@@ -136,17 +137,19 @@
   {{template "sidebar" .}}
 
   <div class="main-column">
+    {{$lang := .Book.DisplayLanguage}}
     <header class="studio-topbar">
       <div class="topbar-left">
-        <button class="icon-btn" id="sidebarToggleBtn" title="Toggle Table of Contents">☰ Contents</button>
+        <button class="icon-btn" id="sidebarToggleBtn" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
       </div>
 
       <div class="topbar-right">
         {{if and (ne .ActiveChapter.LifecycleStatus "deleted") (ne .ActiveChapter.LifecycleStatus "moved") (ne .ActiveChapter.Slug "SUMMARY") (ne .ActiveChapter.Slug "STYLE_GUIDE") (ne .ActiveChapter.Slug "BOOK_CONFIG")}}
         <a href="/chapters/{{.ActiveChapter.Slug}}/history" class="studio-btn" id="linkChapterHistory">
-          History &amp; Blame
+          {{ui $lang "history_blame"}}
         </a>
         {{end}}
+        <button type="button" class="studio-btn" id="btnChapterPrint" title="{{ui $lang "save_pdf"}}">{{ui $lang "save_pdf"}}</button>
         {{template "theme_select" .}}
       </div>
     </header>
@@ -221,10 +224,10 @@
           </a>
           <span>· <strong id="chapterLastAuthor">{{.ActiveChapter.LastAuthor}}</strong></span>
           <span>· <span id="chapterLastUpdated" title="{{.ActiveChapter.LastUpdatedISO}}">{{formatTimestamp .ActiveChapter.LastUpdatedISO}}</span></span>
-          <span>· {{formatNumber .ActiveChapter.WordCount}} words</span>
+          <span>· {{formatNumber .ActiveChapter.WordCount}} {{ui $lang "words_unit"}}</span>
         </div>
         <div class="provenance-actions">
-          <button class="provenance-chip" id="btnCopyPermalink" title="Copy permanent link to revision r{{.ActiveChapter.RevisionNumber}} ({{.ActiveChapter.LastCommitSHA}})">🔗 Copy Permalink</button>
+          <button class="provenance-chip" id="btnCopyPermalink" title="Copy permanent link to revision r{{.ActiveChapter.RevisionNumber}} ({{.ActiveChapter.LastCommitSHA}})">{{ui $lang "copy_permalink"}}</button>
         </div>
       </div>
 

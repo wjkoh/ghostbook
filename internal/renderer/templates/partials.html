@@ -35,45 +35,55 @@
   {{end}}
 {{end}}
 
+{{define "custom_css_link"}}
+  {{if and .Book .Book.CustomCSSURL}}<link rel="stylesheet" href="{{.Book.CustomCSSURL}}">{{end}}
+{{end}}
+
 {{define "skip_link"}}
-<a href="#mainContent" class="skip-link">Skip to main content</a>
+<a href="#mainContent" class="skip-link">{{ui .Book.DisplayLanguage "skip_to_main"}}</a>
 {{end}}
 
 {{define "theme_select"}}
-  <select id="themeSelect" class="theme-select" aria-label="Color Theme" title="Color Theme">
-    <option value="system">◐ System</option>
-    <option value="light">☀ Light</option>
-    <option value="sepia">📖 Sepia</option>
-    <option value="dark">☾ Dark</option>
+  {{$lang := .Book.DisplayLanguage}}
+  <select id="themeSelect" class="theme-select" aria-label="{{ui $lang "theme_label"}}" title="{{ui $lang "theme_label"}}">
+    <option value="system">{{ui $lang "theme_system"}}</option>
+    <option value="light">{{ui $lang "theme_light"}}</option>
+    <option value="sepia">{{ui $lang "theme_sepia"}}</option>
+    <option value="dark">{{ui $lang "theme_dark"}}</option>
   </select>
 {{end}}
 
 {{define "sidebar"}}
+  {{$lang := .Book.DisplayLanguage}}
   <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
   <aside class="book-sidebar" id="bookSidebar">
     <div class="sidebar-brand">
       <div class="sidebar-brand-top">
         <div class="sidebar-kicker">{{.Book.DisplayKicker}}</div>
-        <button class="sidebar-close-btn" id="sidebarCloseBtn" aria-label="Close Table of Contents">✕</button>
+        <button class="sidebar-close-btn" id="sidebarCloseBtn" aria-label="{{ui $lang "close_toc"}}">✕</button>
       </div>
       <a href="/" class="sidebar-title">{{.Book.DisplayTitle}}</a>
       <div class="sidebar-meta">
         <span>HEAD</span>
         <span class="rev-pill" id="sidebarHeadSha">{{if gt .Book.HeadRevisionNumber 0}}r{{.Book.HeadRevisionNumber}} · {{end}}{{.Book.HeadCommitSHA}}</span>
-        {{if .Book.Authors}}<span>· {{len .Book.Authors}} {{if eq (len .Book.Authors) 1}}Author{{else}}Co-Authors{{end}}</span>{{end}}
+        {{if .Book.Authors}}<span>· {{len .Book.Authors}} {{if eq (len .Book.Authors) 1}}{{ui $lang "author_singular"}}{{else}}{{ui $lang "author_plural"}}{{end}}</span>{{end}}
       </div>
     </div>
 
     <form action="/search" method="GET" class="sidebar-search-form" role="search" id="sidebarSearchForm">
-      <input type="search" name="q" id="sidebarSearchInput" class="sidebar-search-input" placeholder="Search chapters &amp; concepts…" aria-label="Search chapters and concepts">
+      <input type="search" name="q" id="sidebarSearchInput" class="sidebar-search-input" placeholder="{{ui $lang "search_placeholder"}}" aria-label="{{ui $lang "search_aria"}}">
       <span class="kbd-hint" aria-hidden="true">⌘K</span>
     </form>
 
     <nav class="toc-nav">
       <a href="/timeline" class="toc-item {{if eq .ActiveStudioPage "home"}}active{{end}}">
-        <span>Timeline</span>
+        <span>{{ui $lang "timeline"}}</span>
       </a>
-      <div class="toc-section-label">Table of Contents</div>
+      <a href="/board" class="toc-item toc-item-board {{if eq .ActiveStudioPage "board"}}active{{end}}" id="navSidebarBoard">
+        <span>{{ui $lang "board"}}</span>
+        {{if gt (len .Book.BoardOpenItems) 0}}<span class="toc-count-badge">{{len .Book.BoardOpenItems}}</span>{{end}}
+      </a>
+      <div class="toc-section-label">{{ui $lang "toc"}}</div>
       {{range .Book.Chapters}}
       {{if .StartsNewPart}}
       <button type="button" class="toc-part-header" data-part-header="{{.PartTitle}}" aria-expanded="true">{{sidebarPartTitle .PartTitle}}</button>
@@ -83,23 +93,23 @@
       </a>
       {{end}}
 
-      <div class="toc-section-label">Editorial Studio &amp; Export</div>
+      <div class="toc-section-label">{{ui $lang "studio_export"}}</div>
       <a href="/guide" class="toc-item {{if eq .ActiveStudioPage "guide"}}active{{end}}">
-        <span>Co-Author AI Setup Guide</span>
+        <span>{{ui $lang "setup_guide"}}</span>
       </a>
       <a href="/STYLE_GUIDE" class="toc-item {{if eq .ActiveChapterSlug "STYLE_GUIDE"}}active{{end}}">
-        <span>Style Guide &amp; Rules</span>
+        <span>{{ui $lang "style_guide"}}</span>
       </a>
       <a href="/changelog" class="toc-item {{if eq .ActiveStudioPage "changelog"}}active{{end}}">
-        <span>Git Commit Log</span>
+        <span>{{ui $lang "commit_log"}}</span>
       </a>
       <a href="/print" class="toc-item {{if eq .ActiveStudioPage "print"}}active{{end}}">
-        <span>US-Letter Full Book Print View</span>
+        <span>{{ui $lang "full_print"}}</span>
       </a>
     </nav>
     {{if not .Book.HidePoweredBy}}
     <footer class="sidebar-footer">
-      Powered by <a href="https://github.com/wjkoh/ghostbook" target="_blank" rel="noopener noreferrer">Ghostbook</a>
+      {{ui $lang "powered_by"}} <a href="https://github.com/wjkoh/ghostbook" target="_blank" rel="noopener noreferrer">Ghostbook</a>
     </footer>
     {{end}}
   </aside>

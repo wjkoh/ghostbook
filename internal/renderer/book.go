@@ -196,9 +196,46 @@ type TimelineMilestoneView struct {
 type OpenCalloutView struct {
 	Kind        string
 	AuthorLabel string
+	DateISO     string
+	AgeDays     int
+	IsOverdue   bool
 	ChapterSlug string
 	ChapterName string
 	Excerpt     string
+}
+
+type BoardItemView struct {
+	ID             string
+	Kind           string
+	AuthorLabel    string
+	Owners         []string
+	DateISO        string
+	AgeDays        int
+	IsOverdue      bool
+	ChapterSlug    string
+	ChapterName    string
+	ChapterHref    string
+	SectionHeading string
+	Excerpt        string
+	AIPrompt       string
+}
+
+type BoardResolvedItemView struct {
+	ID              string
+	Kind            string
+	AuthorLabel     string
+	ResolvedBy      string
+	ResolvedDateISO string
+	CommitSHA       string
+	RevisionNumber  int32
+	ChapterSlug     string
+	ChapterName     string
+	Excerpt         string
+}
+
+type BoardOwnerFilterView struct {
+	Name  string
+	Count int
 }
 
 type AuthorProfileView struct {
@@ -267,6 +304,10 @@ type RenderedBook struct {
 	PendingStartRevision   int32
 	PendingEndRevision     int32
 	OpenCallouts           []OpenCalloutView
+	BoardOpenItems         []BoardItemView
+	BoardResolvedItems     []BoardResolvedItemView
+	BoardOwners            []BoardOwnerFilterView
+	CustomCSSURL           string
 }
 
 func (b *RenderedBook) DisplayTitle() string {

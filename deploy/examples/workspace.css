@@ -1,0 +1,82 @@
+/*
+ * Ghostbook Additive Custom CSS Example: Confluence / Workspace Skin
+ *
+ * Usage:
+ *   ghostbook --custom-css-file deploy/examples/workspace.css
+ *   GHOSTBOOK_CUSTOM_CSS_FILE=deploy/examples/workspace.css ghostbook
+ *
+ * Because Ghostbook wraps built-in styles in CSS @layer declarations,
+ * unlayered rules here override stock tokens cleanly without !important,
+ * while preserving dark/sepia modes, mobile drawers, KaTeX, SVG figures,
+ * and mixed landscape/portrait print layouts.
+ */
+
+:root {
+  /* Clean sans-serif corporate typography (with native Korean system fallbacks) */
+  --font-serif: "Source Sans 3", "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Source Sans 3", "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+[data-theme="light"] {
+  /* Crisp white page + cool Atlassian-inspired neutral sidebar & blue accent */
+  --bg-page: #ffffff;
+  --bg-sidebar: #f4f5f7;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f4f5f7;
+  --bg-code: #f4f5f7;
+  --text-primary: #172b4d;
+  --text-secondary: #42526e;
+  --text-muted: #6b778c;
+  --border-subtle: #dfe1e6;
+  --border-strong: #c1c7d0;
+  --accent-primary: #0052cc;
+  --accent-badge: #deebff;
+  --accent-soft: #e9f2ff;
+}
+
+[data-theme="dark"] {
+  --accent-primary: #579dff;
+  --accent-badge: rgba(87, 157, 255, 0.2);
+  --accent-soft: rgba(87, 157, 255, 0.16);
+}
+
+/* Soft blue active sidebar highlight instead of solid dark pill */
+.toc-item.active {
+  background: var(--accent-soft);
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+.toc-item.active:hover {
+  background: var(--accent-soft);
+  color: var(--accent-primary);
+}
+
+/* Full 4-sided bordered grid tables (Confluence style) */
+.book-prose table {
+  border: 1px solid var(--border-subtle);
+  border-collapse: collapse;
+}
+
+.book-prose th {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.book-prose td {
+  border: 1px solid var(--border-subtle);
+}
+
+/* Crisp corporate heading hierarchy */
+.book-prose h1 {
+  letter-spacing: -0.02em;
+  font-weight: 700;
+}
+
+.book-prose h2 {
+  font-weight: 650;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 0.3rem;
+}

@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="{{.Book.DisplayLanguage}}" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ui .Book.DisplayLanguage "board_title"}} · {{.Book.DisplayTitle}}</title>
+  {{template "machine_discovery_meta" .}}
+  <link rel="alternate" type="text/markdown" href="{{.MarkdownPath}}" title="{{ui .Book.DisplayLanguage "board_title"}} (Raw Markdown)">
+  <meta name="markdown-url" content="{{.MarkdownPath}}">
+  {{.JSONLDDiscovery}}
+  <link rel="stylesheet" href="{{studioCSSURL}}">
+  {{template "custom_css_link" .}}
+</head>
+<body data-markdown-url="{{.MarkdownPath}}">
+{{$lang := .Book.DisplayLanguage}}
+{{template "skip_link" .}}
+{{template "announcement_bar" .}}
+<div class="layout-shell">
+  {{template "sidebar" .}}
+
+  <div class="main-column">
+    <header class="studio-topbar">
+      <div class="topbar-left">
+        <button class="icon-btn" id="sidebarToggleBtn" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
+        <a href="/timeline" class="studio-btn">{{ui $lang "back_timeline"}}</a>
+      </div>
+      <div class="topbar-right">
+        <div class="board-view-toggle" role="group" aria-label="Board View">
+          <button type="button" class="board-view-btn active" id="btnBoardViewKanban" data-board-view="kanban">{{ui $lang "board_view_kanban"}}</button>
+          <button type="button" class="board-view-btn" id="btnBoardViewList" data-board-view="list">{{ui $lang "board_view_list"}}</button>
+        </div>
+        {{template "theme_select" .}}
+      </div>
+    </header>
+
+    <main class="chapter-container wide-ledger-container board-container" id="mainContent" tabindex="-1">
+      <section class="board-header">
+        <div class="board-header-top">
+          <div>
+            <h1>{{ui $lang "board_title"}}</h1>
+            <p class="home-lead board-lead">{{ui $lang "board_lead"}}</p>
+          </div>
+          <div class="board-stats-strip" id="boardStatsStrip">
+            <div class="board-stat-pill">
+              <span class="board-stat-num" id="statOpenTotal">{{len .OpenItems}}</span>
+              <span class="board-stat-label">{{ui $lang "board_stat_open"}}</span>
+            </div>
+            <div class="board-stat-pill stat-todo">
+              <span class="board-stat-num" id="statTodoTotal">{{len .TodoItems}}</span>
+              <span class="board-stat-label">{{ui $lang "board_stat_todos"}}</span>
+            </div>
+            <div class="board-stat-pill stat-comment">
+              <span class="board-stat-num" id="statCommentTotal">{{len .CommentItems}}</span>
+              <span class="board-stat-label">{{ui $lang "board_stat_comments"}}</span>
+            </div>
+            {{if gt .OverdueCount 0}}
+            <div class="board-stat-pill stat-overdue">
+              <span class="board-stat-num" id="statOverdueTotal">{{.OverdueCount}}</span>
+              <span class="board-stat-label">{{ui $lang "board_stat_overdue"}}</span>
+            </div>
+            {{end}}
+            <div class="board-stat-pill stat-resolved">
+              <span class="board-stat-num" id="statResolvedTotal">{{len .ResolvedItems}}</span>
+              <span class="board-stat-label">{{ui $lang "board_stat_resolved"}}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="board-filter-bar" id="boardFilterBar">
+          <div class="board-filter-controls">
+            <input type="search" id="boardSearchInput" class="board-search-input" placeholder="{{ui $lang "board_filter_search"}}" aria-label="{{ui $lang "board_filter_search"}}">
+            <select id="boardChapterSelect" class="board-chapter-select" aria-label="{{ui $lang "board_all_chapters"}}">
+              <option value="">{{ui $lang "board_all_chapters"}}</option>
+              {{range .ChapterOptions}}
+              <option value="{{.Slug}}">{{.Label}} ({{.Count}})</option>
+              {{end}}
+            </select>
+            <button type="button" class="board-filter-chip" id="boardOverdueToggle" aria-pressed="false">{{ui $lang "board_only_overdue"}}</button>
+          </div>
+          {{if .Owners}}
+          <div class="board-owner-pills" id="boardOwnerPills" role="group" aria-label="{{ui $lang "col_owner"}}">
+            <button type="button" class="board-owner-chip active" data-owner="">{{ui $lang "board_all_owners"}}</button>
+            {{range .Owners}}
+            <button type="button" class="board-owner-chip" data-owner="{{lower .Name}}">{{.Name}} <span class="board-chip-count">{{.Count}}</span></button>
+            {{end}}
+          </div>
+          {{end}}
+        </div>
+      </section>
+
+      <section class="board-kanban-grid" id="boardKanbanView">
+        <div class="board-column" data-board-col="TODO">
+          <div class="board-column-header">
+            <span class="board-col-dot dot-todo" aria-hidden="true"></span>
+            <h2 class="board-column-title">{{ui $lang "board_col_todos"}}</h2>
+            <span class="board-column-count" data-col-count="TODO">{{len .TodoItems}}</span>
+          </div>
+          <div class="board-column-cards">
+            {{range .TodoItems}}
+            <article class="board-card board-card-todo" data-board-card="open" data-kind="TODO" data-owners="{{joinOwnersLower .Owners}}" data-chapter="{{.ChapterSlug}}" data-overdue="{{if .IsOverdue}}1{{else}}0{{end}}" data-search="{{lower .Excerpt}} {{lower .AuthorLabel}} {{lower .ChapterName}}">
+              <div class="board-card-top">
+                <div class="board-card-badges">
+                  <span class="editorial-callout-badge board-badge-todo">TODO</span>
+                  {{if .IsOverdue}}<span class="editorial-callout-stale">{{.AgeDays}}{{ui $lang "board_overdue_suffix"}}</span>{{end}}
+                </div>
+                {{if .DateISO}}<span class="board-card-date" title="{{.DateISO}}">{{uiDate $lang .DateISO}}</span>{{end}}
+              </div>
+              <p class="board-card-body">{{.Excerpt}}</p>
+              <div class="board-card-source">
+                <a href="{{.ChapterHref}}" class="board-chapter-link">{{.ChapterName}}</a>
+                {{if .SectionHeading}}<span class="board-section-hint">· {{.SectionHeading}}</span>{{end}}
+              </div>
+              <div class="board-card-footer">
+                <div class="board-card-owners" title="{{joinOwnersTitle .Owners}}">
+                  {{range visibleOwners .Owners}}<span class="board-owner-tag">{{.}}</span>{{end}}{{if gt (extraOwnersCount .Owners) 0}}<span class="board-owner-tag">+{{extraOwnersCount .Owners}}</span>{{end}}
+                </div>
+                <button type="button" class="board-copy-btn" data-copy-prompt="{{.AIPrompt}}" data-label-default="{{ui $lang "board_copy_prompt"}}" data-label-copied="{{ui $lang "board_copied"}}">{{ui $lang "board_copy_prompt"}}</button>
+              </div>
+            </article>
+            {{end}}
+            <div class="board-col-empty" data-col-empty="TODO"{{if .TodoItems}} hidden{{end}}>{{ui $lang "board_empty"}}</div>
+          </div>
+        </div>
+
+        <div class="board-column" data-board-col="Comment">
+          <div class="board-column-header">
+            <span class="board-col-dot dot-comment" aria-hidden="true"></span>
+            <h2 class="board-column-title">{{ui $lang "board_col_comments"}}</h2>
+            <span class="board-column-count" data-col-count="Comment">{{len .CommentItems}}</span>
+          </div>
+          <div class="board-column-cards">
+            {{range .CommentItems}}
+            <article class="board-card board-card-comment" data-board-card="open" data-kind="Comment" data-owners="{{joinOwnersLower .Owners}}" data-chapter="{{.ChapterSlug}}" data-overdue="{{if .IsOverdue}}1{{else}}0{{end}}" data-search="{{lower .Excerpt}} {{lower .AuthorLabel}} {{lower .ChapterName}}">
+              <div class="board-card-top">
+                <div class="board-card-badges">
+                  <span class="editorial-callout-badge board-badge-comment">Comment</span>
+                  {{if .IsOverdue}}<span class="editorial-callout-stale">{{.AgeDays}}{{ui $lang "board_overdue_suffix"}}</span>{{end}}
+                </div>
+                {{if .DateISO}}<span class="board-card-date" title="{{.DateISO}}">{{uiDate $lang .DateISO}}</span>{{end}}
+              </div>
+              <p class="board-card-body">{{.Excerpt}}</p>
+              <div class="board-card-source">
+                <a href="{{.ChapterHref}}" class="board-chapter-link">{{.ChapterName}}</a>
+                {{if .SectionHeading}}<span class="board-section-hint">· {{.SectionHeading}}</span>{{end}}
+              </div>
+              <div class="board-card-footer">
+                <div class="board-card-owners" title="{{joinOwnersTitle .Owners}}">
+                  {{range visibleOwners .Owners}}<span class="board-owner-tag">{{.}}</span>{{end}}{{if gt (extraOwnersCount .Owners) 0}}<span class="board-owner-tag">+{{extraOwnersCount .Owners}}</span>{{end}}
+                </div>
+                <button type="button" class="board-copy-btn" data-copy-prompt="{{.AIPrompt}}" data-label-default="{{ui $lang "board_copy_prompt"}}" data-label-copied="{{ui $lang "board_copied"}}">{{ui $lang "board_copy_prompt"}}</button>
+              </div>
+            </article>
+            {{end}}
+            <div class="board-col-empty" data-col-empty="Comment"{{if .CommentItems}} hidden{{end}}>{{ui $lang "board_empty"}}</div>
+          </div>
+        </div>
+
+        {{if .QuestionItems}}
+        <div class="board-column" data-board-col="Question">
+          <div class="board-column-header">
+            <span class="board-col-dot dot-question" aria-hidden="true"></span>
+            <h2 class="board-column-title">{{ui $lang "board_col_questions"}}</h2>
+            <span class="board-column-count" data-col-count="Question">{{len .QuestionItems}}</span>
+          </div>
+          <div class="board-column-cards">
+            {{range .QuestionItems}}
+            <article class="board-card board-card-question" data-board-card="open" data-kind="Question" data-owners="{{joinOwnersLower .Owners}}" data-chapter="{{.ChapterSlug}}" data-overdue="{{if .IsOverdue}}1{{else}}0{{end}}" data-search="{{lower .Excerpt}} {{lower .AuthorLabel}} {{lower .ChapterName}}">
+              <div class="board-card-top">
+                <div class="board-card-badges">
+                  <span class="editorial-callout-badge board-badge-question">Question</span>
+                  {{if .IsOverdue}}<span class="editorial-callout-stale">{{.AgeDays}}{{ui $lang "board_overdue_suffix"}}</span>{{end}}
+                </div>
+                {{if .DateISO}}<span class="board-card-date" title="{{.DateISO}}">{{uiDate $lang .DateISO}}</span>{{end}}
+              </div>
+              <p class="board-card-body">{{.Excerpt}}</p>
+              <div class="board-card-source">
+                <a href="{{.ChapterHref}}" class="board-chapter-link">{{.ChapterName}}</a>
+                {{if .SectionHeading}}<span class="board-section-hint">· {{.SectionHeading}}</span>{{end}}
+              </div>
+              <div class="board-card-footer">
+                <div class="board-card-owners" title="{{joinOwnersTitle .Owners}}">
+                  {{range visibleOwners .Owners}}<span class="board-owner-tag">{{.}}</span>{{end}}{{if gt (extraOwnersCount .Owners) 0}}<span class="board-owner-tag">+{{extraOwnersCount .Owners}}</span>{{end}}
+                </div>
+                <button type="button" class="board-copy-btn" data-copy-prompt="{{.AIPrompt}}" data-label-default="{{ui $lang "board_copy_prompt"}}" data-label-copied="{{ui $lang "board_copied"}}">{{ui $lang "board_copy_prompt"}}</button>
+              </div>
+            </article>
+            {{end}}
+            <div class="board-col-empty" data-col-empty="Question" hidden>{{ui $lang "board_empty"}}</div>
+          </div>
+        </div>
+        {{end}}
+
+        <div class="board-column board-column-resolved" data-board-col="Resolved">
+          <div class="board-column-header">
+            <span class="board-col-dot dot-resolved" aria-hidden="true"></span>
+            <h2 class="board-column-title">{{ui $lang "board_col_resolved"}}</h2>
+            <span class="board-column-count" data-col-count="Resolved">{{len .ResolvedItems}}</span>
+          </div>
+          <div class="board-column-cards">
+            {{range .ResolvedItems}}
+            <article class="board-card board-card-resolved" data-board-card="resolved" data-kind="{{.Kind}}" data-owners="{{lower .ResolvedBy}} {{lower .AuthorLabel}}" data-chapter="{{.ChapterSlug}}" data-overdue="0" data-search="{{lower .Excerpt}} {{lower .ResolvedBy}} {{lower .ChapterName}}">
+              <div class="board-card-top">
+                <div class="board-card-badges">
+                  <span class="editorial-callout-badge board-badge-resolved">✓ {{.Kind}}</span>
+                </div>
+                <span class="board-card-date" title="{{.ResolvedDateISO}}">{{uiDate $lang .ResolvedDateISO}}</span>
+              </div>
+              <p class="board-card-body">{{.Excerpt}}</p>
+              <div class="board-card-source">
+                <a href="/chapters/{{.ChapterSlug}}" class="board-chapter-link">{{.ChapterName}}</a>
+              </div>
+              <div class="board-card-footer">
+                <span class="board-resolved-meta">{{ui $lang "board_resolved_by"}} <strong>{{.ResolvedBy}}</strong></span>
+                <a href="/rev/{{.CommitSHA}}" class="rev-pill">r{{.RevisionNumber}} · {{.CommitSHA}}</a>
+              </div>
+            </article>
+            {{end}}
+            <div class="board-col-empty" data-col-empty="Resolved"{{if .ResolvedItems}} hidden{{end}}>{{ui $lang "board_empty"}}</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="board-table-wrap" id="boardTableView" hidden>
+        <div class="table-scroll-wrap">
+          <table class="ledger-table board-table">
+            <colgroup>
+              <col style="width:9%;">
+              <col style="width:37%;">
+              <col style="width:14%;">
+              <col style="width:18%;">
+              <col style="width:11%;">
+              <col style="width:11%;">
+            </colgroup>
+            <thead>
+              <tr>
+                <th>{{ui $lang "col_type"}}</th>
+                <th>{{ui $lang "col_summary"}}</th>
+                <th>{{ui $lang "col_owner"}}</th>
+                <th>{{ui $lang "col_chapter"}}</th>
+                <th>{{ui $lang "col_date"}}</th>
+                <th>{{ui $lang "col_action"}}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{range .OpenItems}}
+              <tr data-board-row="open" data-kind="{{.Kind}}" data-owners="{{joinOwnersLower .Owners}}" data-chapter="{{.ChapterSlug}}" data-overdue="{{if .IsOverdue}}1{{else}}0{{end}}" data-search="{{lower .Excerpt}} {{lower .AuthorLabel}} {{lower .ChapterName}}">
+                <td style="white-space:nowrap;">
+                  <span class="editorial-callout-badge board-badge-{{lower .Kind}}">{{.Kind}}</span>
+                  {{if .IsOverdue}}<span class="editorial-callout-stale">{{.AgeDays}}{{ui $lang "board_overdue_suffix"}}</span>{{end}}
+                </td>
+                <td class="board-table-summary">{{.Excerpt}}</td>
+                <td><div class="board-card-owners">{{if .Owners}}{{range .Owners}}<span class="board-owner-tag">{{.}}</span>{{end}}{{else}}—{{end}}</div></td>
+                <td class="board-table-chapter"><a href="{{.ChapterHref}}" class="board-chapter-link">{{.ChapterName}}</a></td>
+                <td style="white-space:nowrap;">{{if .DateISO}}{{uiDate $lang .DateISO}}{{else}}—{{end}}</td>
+                <td style="white-space:nowrap;"><button type="button" class="board-copy-btn" data-copy-prompt="{{.AIPrompt}}" data-label-default="{{ui $lang "board_copy_prompt"}}" data-label-copied="{{ui $lang "board_copied"}}">{{ui $lang "board_copy_prompt"}}</button></td>
+              </tr>
+              {{end}}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+<script src="{{studioJSURL}}"></script>
+</body>
+</html>

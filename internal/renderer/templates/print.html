@@ -13,6 +13,7 @@
   <title>{{.Book.DisplayTitle}} (US-Letter Print Deliverable)</title>
   {{if .Book.HasMath}}<link rel="stylesheet" href="/static/vendor/katex/katex.min.css">{{end}}
   <link rel="stylesheet" href="{{studioCSSURL}}">
+  {{template "custom_css_link" .}}
   <style>
     @layer layout {
       body {

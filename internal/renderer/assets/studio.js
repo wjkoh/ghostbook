@@ -1037,6 +1037,184 @@ function formatTimelineTimestamps() {
   });
 }
 
+function initBoardInteractions() {
+  const kanbanView = document.getElementById('boardKanbanView');
+  const tableView = document.getElementById('boardTableView');
+  if (!kanbanView && !tableView) return;
+
+  const searchInput = document.getElementById('boardSearchInput');
+  const chapterSelect = document.getElementById('boardChapterSelect');
+  const overdueToggle = document.getElementById('boardOverdueToggle');
+  const ownerPills = Array.from(document.querySelectorAll('.board-owner-chip'));
+  const viewButtons = Array.from(document.querySelectorAll('.board-view-btn'));
+  const statOpenTotal = document.getElementById('statOpenTotal');
+  const statTodoTotal = document.getElementById('statTodoTotal');
+  const statCommentTotal = document.getElementById('statCommentTotal');
+  const statResolvedTotal = document.getElementById('statResolvedTotal');
+
+  let activeOwner = '';
+  let onlyOverdue = false;
+  let activeView = 'kanban';
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('owner')) {
+    activeOwner = params.get('owner').toLowerCase().trim();
+    ownerPills.forEach((p) => {
+      p.classList.toggle('active', (p.getAttribute('data-owner') || '') === activeOwner);
+    });
+  }
+  if (params.get('chapter') && chapterSelect) {
+    chapterSelect.value = params.get('chapter');
+  }
+  if (params.get('overdue') === '1' && overdueToggle) {
+    onlyOverdue = true;
+    overdueToggle.setAttribute('aria-pressed', 'true');
+  }
+  if (params.get('view') === 'list' || params.get('view') === 'kanban') {
+    activeView = params.get('view');
+  } else {
+    const savedBoardView = safeGetStudioStorage('ghostbook_board_view');
+    if (savedBoardView === 'list' || savedBoardView === 'kanban') {
+      activeView = savedBoardView;
+    }
+  }
+
+  function syncBoardURL() {
+    try {
+      const next = new URLSearchParams();
+      if (activeOwner) next.set('owner', activeOwner);
+      if (chapterSelect && chapterSelect.value) next.set('chapter', chapterSelect.value);
+      if (onlyOverdue) next.set('overdue', '1');
+      if (activeView === 'list') next.set('view', 'list');
+      if (searchInput && searchInput.value.trim()) next.set('q', searchInput.value.trim());
+      const qs = next.toString();
+      const target = window.location.pathname + (qs ? '?' + qs : '');
+      window.history.replaceState(null, '', target);
+    } catch (_) {}
+  }
+
+  if (params.get('q') && searchInput) {
+    searchInput.value = params.get('q');
+  }
+
+  function applyBoardView(mode, persist) {
+    activeView = mode === 'list' ? 'list' : 'kanban';
+    if (persist) {
+      safeSetStudioStorage('ghostbook_board_view', activeView);
+    }
+    if (kanbanView) kanbanView.hidden = activeView === 'list';
+    if (tableView) tableView.hidden = activeView !== 'list';
+    viewButtons.forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-board-view') === activeView);
+    });
+    if (persist) {
+      syncBoardURL();
+    }
+  }
+
+  function matchesFilter(el) {
+    const q = searchInput ? searchInput.value.trim().toLowerCase() : '';
+    const ch = chapterSelect ? chapterSelect.value : '';
+    const itemChapter = el.getAttribute('data-chapter') || '';
+    const itemOwners = (el.getAttribute('data-owners') || '').toLowerCase();
+    const itemOverdue = el.getAttribute('data-overdue') === '1';
+    const itemSearch = (el.getAttribute('data-search') || '').toLowerCase();
+    const isResolved = el.getAttribute('data-board-card') === 'resolved';
+
+    if (ch && itemChapter !== ch) return false;
+    if (onlyOverdue && (!itemOverdue || isResolved)) return false;
+    if (activeOwner) {
+      if (isResolved) {
+        if (!itemOwners.includes(activeOwner)) return false;
+      } else if (!itemOwners.includes('|' + activeOwner + '|')) {
+        return false;
+      }
+    }
+    if (q && !itemSearch.includes(q)) return false;
+    return true;
+  }
+
+  function applyBoardFilters() {
+    const colCounts = { TODO: 0, Comment: 0, Question: 0, Resolved: 0 };
+    let openVisible = 0;
+
+    document.querySelectorAll('[data-board-card]').forEach((card) => {
+      const show = matchesFilter(card);
+      card.hidden = !show;
+      if (show) {
+        const isRes = card.getAttribute('data-board-card') === 'resolved';
+        if (isRes) {
+          colCounts.Resolved++;
+        } else {
+          const kind = card.getAttribute('data-kind') || 'Comment';
+          colCounts[kind] = (colCounts[kind] || 0) + 1;
+          openVisible++;
+        }
+      }
+    });
+
+    document.querySelectorAll('[data-board-row]').forEach((row) => {
+      row.hidden = !matchesFilter(row);
+    });
+
+    Object.keys(colCounts).forEach((colKey) => {
+      const countEl = document.querySelector('[data-col-count="' + colKey + '"]');
+      if (countEl) countEl.textContent = String(colCounts[colKey]);
+      const emptyEl = document.querySelector('[data-col-empty="' + colKey + '"]');
+      if (emptyEl) emptyEl.hidden = colCounts[colKey] > 0;
+    });
+    if (statOpenTotal) statOpenTotal.textContent = String(openVisible);
+    if (statTodoTotal) statTodoTotal.textContent = String(colCounts.TODO);
+    if (statCommentTotal) statCommentTotal.textContent = String(colCounts.Comment);
+    if (statResolvedTotal) statResolvedTotal.textContent = String(colCounts.Resolved);
+  }
+
+  ownerPills.forEach((pill) => {
+    pill.addEventListener('click', () => {
+      activeOwner = (pill.getAttribute('data-owner') || '').toLowerCase();
+      ownerPills.forEach((p) => p.classList.toggle('active', p === pill));
+      applyBoardFilters();
+      syncBoardURL();
+    });
+  });
+
+  if (searchInput) searchInput.addEventListener('input', () => { applyBoardFilters(); syncBoardURL(); });
+  if (chapterSelect) chapterSelect.addEventListener('change', () => { applyBoardFilters(); syncBoardURL(); });
+  if (overdueToggle) {
+    overdueToggle.addEventListener('click', () => {
+      onlyOverdue = !onlyOverdue;
+      overdueToggle.setAttribute('aria-pressed', onlyOverdue ? 'true' : 'false');
+      applyBoardFilters();
+      syncBoardURL();
+    });
+  }
+
+  viewButtons.forEach((btn) => {
+    btn.addEventListener('click', () => applyBoardView(btn.getAttribute('data-board-view') || 'kanban', true));
+  });
+
+  document.querySelectorAll('.board-copy-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const text = btn.getAttribute('data-copy-prompt') || '';
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        const orig = btn.getAttribute('data-label-default') || 'Copy AI Prompt';
+        const done = btn.getAttribute('data-label-copied') || 'Copied';
+        btn.textContent = done;
+        btn.classList.add('copied');
+        setTimeout(() => {
+          btn.textContent = orig;
+          btn.classList.remove('copied');
+        }, 1600);
+      } catch (_) {}
+    });
+  });
+
+  applyBoardView(activeView);
+  applyBoardFilters();
+}
+
 function initStudioEventBindings() {
   const themeSel = document.getElementById('themeSelect');
   if (themeSel) {
@@ -1061,6 +1239,11 @@ function initStudioEventBindings() {
   if (copyPermalinkBtn) {
     copyPermalinkBtn.addEventListener('click', copyChapterPermalink);
   }
+  const printChapterBtn = document.getElementById('btnChapterPrint');
+  if (printChapterBtn) {
+    printChapterBtn.addEventListener('click', () => window.print());
+  }
+  initBoardInteractions();
   const announcementDismissBtn = document.getElementById('announcementDismissBtn');
   if (announcementDismissBtn) {
     announcementDismissBtn.addEventListener('click', () => {
