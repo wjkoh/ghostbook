@@ -54,66 +54,6 @@ func countChapterInlineCallouts(md string) int32 {
 	return count
 }
 
-func extractOpenCallouts(chapters []*renderer.ChapterView) []renderer.OpenCalloutView {
-	var out []renderer.OpenCalloutView
-	seen := make(map[string]bool)
-
-	for _, ch := range chapters {
-		if ch == nil {
-			continue
-		}
-		chapLabel := renderer.FormatBriefingChapterChip(ch.Title)
-		inFence := false
-
-		for _, rawLine := range strings.Split(ch.Markdown, "\n") {
-			trimmed := strings.TrimSpace(rawLine)
-			if isMarkdownCodeFence(trimmed) {
-				inFence = !inFence
-				continue
-			}
-			if inFence || !strings.HasPrefix(trimmed, ">") {
-				continue
-			}
-			upper := strings.ToUpper(trimmed)
-			if strings.Contains(upper, "YYYY-MM-DD") || strings.Contains(upper, "CO-AUTHOR NAME") || strings.Contains(upper, "NAME · YYYY") {
-				continue
-			}
-			m := inlineCalloutBlockquoteRe.FindStringSubmatch(trimmed)
-			if len(m) != 4 {
-				continue
-			}
-			kind := "Comment"
-			if strings.EqualFold(m[1], "TODO") {
-				kind = "TODO"
-			}
-			meta := strings.TrimSpace(strings.Trim(m[2], "·:- "))
-			body := strings.ReplaceAll(strings.TrimSpace(m[3]), "**", "")
-			body = strings.ReplaceAll(body, `\$`, "$")
-			body = strings.ReplaceAll(body, `\~`, "~")
-			body = truncateUTF8(strings.Join(strings.Fields(body), " "), 160)
-			if body == "" {
-				continue
-			}
-			dedupKey := ch.Slug + "|" + kind + "|" + body
-			if seen[dedupKey] {
-				continue
-			}
-			seen[dedupKey] = true
-			out = append(out, renderer.OpenCalloutView{
-				Kind:        kind,
-				AuthorLabel: truncateUTF8(meta, 72),
-				ChapterSlug: ch.Slug,
-				ChapterName: chapLabel,
-				Excerpt:     body,
-			})
-			if len(out) >= maxDisplayedOpenCallouts {
-				return out
-			}
-		}
-	}
-	return out
-}
-
 func toTimelineMilestoneViews(records []store.TimelineEntryRecord, bySlug map[string]*renderer.ChapterView) []renderer.TimelineMilestoneView {
 	if len(records) == 0 {
 		return nil
