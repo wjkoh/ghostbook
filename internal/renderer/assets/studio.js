@@ -1050,6 +1050,8 @@ function initBoardInteractions() {
   const statOpenTotal = document.getElementById('statOpenTotal');
   const statTodoTotal = document.getElementById('statTodoTotal');
   const statCommentTotal = document.getElementById('statCommentTotal');
+  const statQuestionTotal = document.getElementById('statQuestionTotal');
+  const statOverdueTotal = document.getElementById('statOverdueTotal');
   const statResolvedTotal = document.getElementById('statResolvedTotal');
 
   let activeOwner = '';
@@ -1123,13 +1125,7 @@ function initBoardInteractions() {
 
     if (ch && itemChapter !== ch) return false;
     if (onlyOverdue && (!itemOverdue || isResolved)) return false;
-    if (activeOwner) {
-      if (isResolved) {
-        if (!itemOwners.includes(activeOwner)) return false;
-      } else if (!itemOwners.includes('|' + activeOwner + '|')) {
-        return false;
-      }
-    }
+    if (activeOwner && !itemOwners.includes('|' + activeOwner + '|')) return false;
     if (q && !itemSearch.includes(q)) return false;
     return true;
   }
@@ -1137,6 +1133,7 @@ function initBoardInteractions() {
   function applyBoardFilters() {
     const colCounts = { TODO: 0, Comment: 0, Question: 0, Resolved: 0 };
     let openVisible = 0;
+    let overdueVisible = 0;
 
     document.querySelectorAll('[data-board-card]').forEach((card) => {
       const show = matchesFilter(card);
@@ -1149,6 +1146,9 @@ function initBoardInteractions() {
           const kind = card.getAttribute('data-kind') || 'Comment';
           colCounts[kind] = (colCounts[kind] || 0) + 1;
           openVisible++;
+          if (card.getAttribute('data-overdue') === '1') {
+            overdueVisible++;
+          }
         }
       }
     });
@@ -1166,6 +1166,8 @@ function initBoardInteractions() {
     if (statOpenTotal) statOpenTotal.textContent = String(openVisible);
     if (statTodoTotal) statTodoTotal.textContent = String(colCounts.TODO);
     if (statCommentTotal) statCommentTotal.textContent = String(colCounts.Comment);
+    if (statQuestionTotal) statQuestionTotal.textContent = String(colCounts.Question);
+    if (statOverdueTotal) statOverdueTotal.textContent = String(overdueVisible);
     if (statResolvedTotal) statResolvedTotal.textContent = String(colCounts.Resolved);
   }
 

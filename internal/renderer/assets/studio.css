@@ -1923,6 +1923,10 @@
     background: var(--accent-primary);
     color: var(--bg-page);
   }
+  .callout-kind-pill.kind-question {
+    background: var(--alert-important-pill);
+    color: var(--alert-important);
+  }
 
   .permalink-banner {
     padding: 8px 12px;
@@ -2900,6 +2904,7 @@
   }
   .board-stat-pill.stat-todo .board-stat-num { color: var(--alert-warning); }
   .board-stat-pill.stat-comment .board-stat-num { color: var(--alert-note); }
+  .board-stat-pill.stat-question .board-stat-num { color: var(--alert-important); }
   .board-stat-pill.stat-overdue .board-stat-num { color: var(--alert-caution); }
   .board-stat-pill.stat-resolved .board-stat-num { color: var(--alert-tip); }
 
@@ -3243,6 +3248,12 @@
     vertical-align: top;
     padding: 12px;
     border-bottom: 1px solid var(--border-subtle);
+  }
+  .board-table-badges {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
   }
   .board-table-summary {
     font-family: var(--font-sans);

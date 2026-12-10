@@ -196,10 +196,27 @@ func extractAllBoardOpenItems(chapters []*renderer.ChapterView, now time.Time) (
 // canonicalizeBoardOwners merges single-word first names (e.g. "Alice", "Bob") into
 // an unambiguous full name ("Alice Chen", "Bob Rivera") when present in the same book.
 func canonicalizeBoardOwners(items []renderer.BoardItemView) {
+	fullByFirst, ambiguous := buildCanonicalOwnerIndex(items, nil)
+	for i := range items {
+		items[i].Owners = resolveOwnerSlice(items[i].Owners, fullByFirst, ambiguous)
+	}
+}
+
+func canonicalizeResolvedBoardOwners(openItems []renderer.BoardItemView, resolvedItems []renderer.BoardResolvedItemView) {
+	if len(resolvedItems) == 0 {
+		return
+	}
+	fullByFirst, ambiguous := buildCanonicalOwnerIndex(openItems, resolvedItems)
+	for i := range resolvedItems {
+		resolvedItems[i].Owners = resolveOwnerSlice(resolvedItems[i].Owners, fullByFirst, ambiguous)
+	}
+}
+
+func buildCanonicalOwnerIndex(openItems []renderer.BoardItemView, resolvedItems []renderer.BoardResolvedItemView) (map[string]string, map[string]bool) {
 	fullByFirst := make(map[string]string)
 	ambiguous := make(map[string]bool)
-	for _, it := range items {
-		for _, o := range it.Owners {
+	record := func(owners []string) {
+		for _, o := range owners {
 			fields := strings.Fields(o)
 			if len(fields) < 2 {
 				continue
@@ -212,29 +229,37 @@ func canonicalizeBoardOwners(items []renderer.BoardItemView) {
 			}
 		}
 	}
-	for i := range items {
-		if len(items[i].Owners) == 0 {
-			continue
-		}
-		seen := make(map[string]bool)
-		merged := make([]string, 0, len(items[i].Owners))
-		for _, o := range items[i].Owners {
-			fields := strings.Fields(o)
-			resolved := o
-			if len(fields) == 1 {
-				first := strings.ToLower(fields[0])
-				if full, ok := fullByFirst[first]; ok && !ambiguous[first] {
-					resolved = full
-				}
-			}
-			k := strings.ToLower(resolved)
-			if !seen[k] {
-				seen[k] = true
-				merged = append(merged, resolved)
-			}
-		}
-		items[i].Owners = merged
+	for _, it := range openItems {
+		record(it.Owners)
 	}
+	for _, it := range resolvedItems {
+		record(it.Owners)
+	}
+	return fullByFirst, ambiguous
+}
+
+func resolveOwnerSlice(owners []string, fullByFirst map[string]string, ambiguous map[string]bool) []string {
+	if len(owners) == 0 {
+		return owners
+	}
+	seen := make(map[string]bool)
+	merged := make([]string, 0, len(owners))
+	for _, o := range owners {
+		fields := strings.Fields(o)
+		resolved := o
+		if len(fields) == 1 {
+			first := strings.ToLower(fields[0])
+			if full, ok := fullByFirst[first]; ok && !ambiguous[first] {
+				resolved = full
+			}
+		}
+		k := strings.ToLower(resolved)
+		if !seen[k] {
+			seen[k] = true
+			merged = append(merged, resolved)
+		}
+	}
+	return merged
 }
 
 func toFrontPageOpenCallouts(boardItems []renderer.BoardItemView) []renderer.OpenCalloutView {
@@ -350,7 +375,7 @@ func (e *BookEngine) extractRecentlyResolvedBoardItemsLocked(
 					continue
 				}
 				kind := normalizeBoardKind(m[1])
-				body := cleanCalloutBody(m[3], 200)
+				body := cleanCalloutBody(m[3], 240)
 				if body == "" {
 					continue
 				}
@@ -359,7 +384,10 @@ func (e *BookEngine) extractRecentlyResolvedBoardItemsLocked(
 					continue
 				}
 				seenResolved[key] = true
-				authorLabel, _, _, _, _ := parseBoardMeta(m[2], now)
+				authorLabel, owners, _, _, _ := parseBoardMeta(m[2], now)
+				if resBy := strings.TrimSpace(c.Author.Name); resBy != "" {
+					owners = append(owners, resBy)
+				}
 				chapName := slug
 				if ch, ok := bySlug[slug]; ok && ch != nil {
 					chapName = renderer.FormatBriefingChapterChip(ch.Title)
@@ -368,13 +396,14 @@ func (e *BookEngine) extractRecentlyResolvedBoardItemsLocked(
 					ID:              key,
 					Kind:            kind,
 					AuthorLabel:     authorLabel,
+					Owners:          owners,
 					ResolvedBy:      c.Author.Name,
 					ResolvedDateISO: resolvedDateISO,
 					CommitSHA:       short,
 					RevisionNumber:  revNum,
 					ChapterSlug:     slug,
 					ChapterName:     chapName,
-					Excerpt:         body,
+					Excerpt:         truncateUTF8(body, 200),
 				})
 				if len(out) >= boardResolvedMaxItems {
 					break

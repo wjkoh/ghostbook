@@ -127,4 +127,77 @@ func TestBoardRoutes_CustomCSS_SavePDF_AndKoreanLocale(t *testing.T) {
 	if rec304.Code != http.StatusNotModified {
 		t.Fatalf("expected 304 for matching custom CSS ETag, got %d", rec304.Code)
 	}
+	if cc := recCSS.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Fatalf("expected immutable Cache-Control on versioned custom CSS, got %q", cc)
+	}
+
+	// 5. Unversioned /static/custom.css uses 1-hour Cache-Control; HEAD succeeds with empty body; POST returns 405.
+	recUnver := httptest.NewRecorder()
+	handler.ServeHTTP(recUnver, httptest.NewRequest(http.MethodGet, "/static/custom.css", nil))
+	if recUnver.Code != http.StatusOK || recUnver.Header().Get("Cache-Control") != "public, max-age=3600" {
+		t.Fatalf("unexpected unversioned custom CSS response: code=%d cc=%q", recUnver.Code, recUnver.Header().Get("Cache-Control"))
+	}
+	recHead := httptest.NewRecorder()
+	handler.ServeHTTP(recHead, httptest.NewRequest(http.MethodHead, customCSSURL, nil))
+	if recHead.Code != http.StatusOK || recHead.Body.Len() != 0 {
+		t.Fatalf("unexpected HEAD custom CSS response: code=%d len=%d", recHead.Code, recHead.Body.Len())
+	}
+	recPost := httptest.NewRecorder()
+	handler.ServeHTTP(recPost, httptest.NewRequest(http.MethodPost, "/static/custom.css", nil))
+	if recPost.Code != http.StatusMethodNotAllowed || recPost.Header().Get("Allow") != "GET, HEAD" {
+		t.Fatalf("expected 405 Allow: GET, HEAD on POST /static/custom.css, got code=%d allow=%q", recPost.Code, recPost.Header().Get("Allow"))
+	}
+
+	// 6. Content negotiation: GET /board with Accept: text/markdown returns Markdown.
+	reqNeg := httptest.NewRequest(http.MethodGet, "/board", nil)
+	reqNeg.Header.Set("Accept", "text/markdown")
+	recNeg := httptest.NewRecorder()
+	handler.ServeHTTP(recNeg, reqNeg)
+	if recNeg.Code != http.StatusOK || !strings.Contains(recNeg.Header().Get("Content-Type"), "text/markdown") {
+		t.Fatalf("expected Accept: text/markdown on /board to return markdown, code=%d ct=%q", recNeg.Code, recNeg.Header().Get("Content-Type"))
+	}
+	if !strings.Contains(recNeg.Body.String(), "Verify latency budget.") {
+		t.Errorf("negotiated /board markdown missing open TODO text")
+	}
+}
+
+func TestBoardRoutes_NoCustomCSSAndEmptyBoard(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.Open(filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	eng, err := engine.NewBookEngineWithConfig(filepath.Join(dir, "repo"), st, "http://127.0.0.1:8090", engine.EngineConfig{
+		BookTitle: "Clean Book",
+	}, "")
+	if err != nil {
+		t.Fatalf("init engine: %v", err)
+	}
+	handler := server.NewHTTPHandler(eng)
+
+	// /static/custom.css must 404 when no custom CSS is configured.
+	recCSS := httptest.NewRecorder()
+	handler.ServeHTTP(recCSS, httptest.NewRequest(http.MethodGet, "/static/custom.css", nil))
+	if recCSS.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for unconfigured /static/custom.css, got %d", recCSS.Code)
+	}
+
+	// Empty /board HTML renders cleanly without custom.css link.
+	recBoard := httptest.NewRecorder()
+	handler.ServeHTTP(recBoard, httptest.NewRequest(http.MethodGet, "/board", nil))
+	if recBoard.Code != http.StatusOK {
+		t.Fatalf("expected 200 on empty /board, got %d", recBoard.Code)
+	}
+	if strings.Contains(recBoard.Body.String(), "/static/custom.css") {
+		t.Errorf("empty /board HTML should not link /static/custom.css when unconfigured")
+	}
+
+	// Empty /board.md returns clean empty-state Markdown.
+	recMD := httptest.NewRecorder()
+	handler.ServeHTTP(recMD, httptest.NewRequest(http.MethodGet, "/board.md", nil))
+	if recMD.Code != http.StatusOK || !strings.Contains(recMD.Body.String(), "No open editorial callouts.") {
+		t.Fatalf("unexpected empty /board.md: code=%d body=%q", recMD.Code, recMD.Body.String())
+	}
 }

@@ -53,6 +53,12 @@
               <span class="board-stat-num" id="statCommentTotal">{{len .CommentItems}}</span>
               <span class="board-stat-label">{{ui $lang "board_stat_comments"}}</span>
             </div>
+            {{if gt (len .QuestionItems) 0}}
+            <div class="board-stat-pill stat-question">
+              <span class="board-stat-num" id="statQuestionTotal">{{len .QuestionItems}}</span>
+              <span class="board-stat-label">{{ui $lang "board_stat_questions"}}</span>
+            </div>
+            {{end}}
             {{if gt .OverdueCount 0}}
             <div class="board-stat-pill stat-overdue">
               <span class="board-stat-num" id="statOverdueTotal">{{.OverdueCount}}</span>
@@ -198,7 +204,7 @@
           </div>
           <div class="board-column-cards">
             {{range .ResolvedItems}}
-            <article class="board-card board-card-resolved" data-board-card="resolved" data-kind="{{.Kind}}" data-owners="{{lower .ResolvedBy}} {{lower .AuthorLabel}}" data-chapter="{{.ChapterSlug}}" data-overdue="0" data-search="{{lower .Excerpt}} {{lower .ResolvedBy}} {{lower .ChapterName}}">
+            <article class="board-card board-card-resolved" data-board-card="resolved" data-kind="{{.Kind}}" data-owners="{{joinOwnersLower .Owners}}" data-chapter="{{.ChapterSlug}}" data-overdue="0" data-search="{{lower .Excerpt}} {{lower .ResolvedBy}} {{lower .AuthorLabel}} {{lower .ChapterName}}">
               <div class="board-card-top">
                 <div class="board-card-badges">
                   <span class="editorial-callout-badge board-badge-resolved">✓ {{.Kind}}</span>
@@ -224,10 +230,10 @@
         <div class="table-scroll-wrap">
           <table class="ledger-table board-table">
             <colgroup>
-              <col style="width:9%;">
-              <col style="width:37%;">
+              <col style="width:11%;">
+              <col style="width:36%;">
               <col style="width:14%;">
-              <col style="width:18%;">
+              <col style="width:17%;">
               <col style="width:11%;">
               <col style="width:11%;">
             </colgroup>
@@ -244,9 +250,11 @@
             <tbody>
               {{range .OpenItems}}
               <tr data-board-row="open" data-kind="{{.Kind}}" data-owners="{{joinOwnersLower .Owners}}" data-chapter="{{.ChapterSlug}}" data-overdue="{{if .IsOverdue}}1{{else}}0{{end}}" data-search="{{lower .Excerpt}} {{lower .AuthorLabel}} {{lower .ChapterName}}">
-                <td style="white-space:nowrap;">
-                  <span class="editorial-callout-badge board-badge-{{lower .Kind}}">{{.Kind}}</span>
-                  {{if .IsOverdue}}<span class="editorial-callout-stale">{{.AgeDays}}{{ui $lang "board_overdue_suffix"}}</span>{{end}}
+                <td class="board-table-type">
+                  <div class="board-table-badges">
+                    <span class="editorial-callout-badge board-badge-{{lower .Kind}}">{{.Kind}}</span>
+                    {{if .IsOverdue}}<span class="editorial-callout-stale">{{.AgeDays}}{{ui $lang "board_overdue_suffix"}}</span>{{end}}
+                  </div>
                 </td>
                 <td class="board-table-summary">{{.Excerpt}}</td>
                 <td><div class="board-card-owners">{{if .Owners}}{{range .Owners}}<span class="board-owner-tag">{{.}}</span>{{end}}{{else}}—{{end}}</div></td>

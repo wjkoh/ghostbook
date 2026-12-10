@@ -324,6 +324,7 @@ func (e *BookEngine) rebuildSnapshotAndFTSLocked(ctx context.Context) error {
 	nowUTC := time.Now().UTC()
 	boardOpenItems, liveCalloutFPs := extractAllBoardOpenItems(chapters, nowUTC)
 	boardResolvedItems := e.extractRecentlyResolvedBoardItemsLocked(histIdx.chronological, histIdx.revMap, bySlug, liveCalloutFPs, nowUTC)
+	canonicalizeResolvedBoardOwners(boardOpenItems, boardResolvedItems)
 	boardOwners := summarizeBoardOwners(boardOpenItems)
 	openCallouts := toFrontPageOpenCallouts(boardOpenItems)
 	headSHA := shortSHA(histIdx.headCommit.Hash.String())

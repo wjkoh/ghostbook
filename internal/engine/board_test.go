@@ -2,10 +2,13 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/wjkoh/ghostbook/internal/renderer"
 	"github.com/wjkoh/ghostbook/internal/store"
 )
 
@@ -96,6 +99,9 @@ func TestBoardExtraction_OwnerCanonicalization_AndGitResolved(t *testing.T) {
 	if res.Kind != "TODO" || res.ResolvedBy != "Alice Chen" || !strings.Contains(res.Excerpt, "Remove temporary debug log") {
 		t.Fatalf("unexpected resolved board item: %+v", res)
 	}
+	if len(res.Owners) != 2 {
+		t.Fatalf("expected resolved item owners to include Bob Rivera and Alice Chen, got %+v", res.Owners)
+	}
 
 	mdOut, err := eng.AssembleBoardMarkdown()
 	if err != nil {
@@ -103,5 +109,148 @@ func TestBoardExtraction_OwnerCanonicalization_AndGitResolved(t *testing.T) {
 	}
 	if !strings.Contains(mdOut.Markdown, "## Open Items (2)") || !strings.Contains(mdOut.Markdown, "## Recently Resolved (1)") {
 		t.Fatalf("unexpected board markdown:\n%s", mdOut.Markdown)
+	}
+}
+
+func TestBoardExtraction_EdgeCases_QuestionsFencesCollisionsAndLookback(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+
+	// 1. parseBoardMeta: future date clamps to 0 days, not overdue; overly long owner tokens skipped.
+	label, owners, dateISO, ageDays, isOverdue := parseBoardMeta("· Alice & "+strings.Repeat("x", 40)+" · 2099-01-01", now)
+	if dateISO != "2099-01-01" || ageDays != 0 || isOverdue {
+		t.Fatalf("expected future date clamped to age 0 / not overdue, got date=%q age=%d overdue=%v", dateISO, ageDays, isOverdue)
+	}
+	if label == "" || len(owners) != 1 || owners[0] != "Alice" {
+		t.Fatalf("unexpected owners parsed: label=%q owners=%+v", label, owners)
+	}
+
+	// 2. extractAllBoardOpenItems: skips nil chapters, code fences, placeholders, duplicates;
+	// handles Question / Open Question; preserves ambiguous first names (Alice Chen vs Alice Kim).
+	chapters := []*renderer.ChapterView{
+		nil,
+		{
+			Slug:  "01-edge",
+			Title: "Chapter 1: Edge Cases",
+			Markdown: strings.Join([]string{
+				"# Chapter 1: Edge Cases",
+				"",
+				"```markdown",
+				"> **[TODO · Alice · 2025-01-01]:** Inside code fence must be ignored.",
+				"```",
+				"",
+				"> **[TODO · Co-Author Name · YYYY-MM-DD]:** Template placeholder must be ignored.",
+				"",
+				"> **[Open Question · Alice Chen · 2026-12-01]:** Should we compress WAL frames?",
+				"",
+				"> **[Question · Alice Kim · 2026-12-02]:** What is the target recovery RTO?",
+				"",
+				"> **[TODO · Alice · 2026-12-03]:** Ambiguous first name must stay Alice.",
+				"",
+				"> **[TODO · Alice · 2026-12-03]:** Ambiguous first name must stay Alice.",
+				"",
+				"> **[Comment · 2026-12-04]:** Ownerless review note.",
+			}, "\n"),
+		},
+	}
+
+	openItems, _ := extractAllBoardOpenItems(chapters, now)
+	if len(openItems) != 4 {
+		t.Fatalf("expected 4 deduplicated non-fence open items, got %d: %+v", len(openItems), openItems)
+	}
+	if openItems[0].Kind != "Question" || openItems[1].Kind != "Question" {
+		t.Fatalf("expected Open Question and Question normalized to Question, got %q and %q", openItems[0].Kind, openItems[1].Kind)
+	}
+	// Ambiguous first name "Alice" must NOT collapse into Alice Chen or Alice Kim.
+	if len(openItems[2].Owners) != 1 || openItems[2].Owners[0] != "Alice" {
+		t.Fatalf("expected ambiguous owner Alice preserved verbatim, got %+v", openItems[2].Owners)
+	}
+	if len(openItems[3].Owners) != 0 {
+		t.Fatalf("expected ownerless comment to have 0 owners, got %+v", openItems[3].Owners)
+	}
+
+	// 3. toFrontPageOpenCallouts caps at maxDisplayedOpenCallouts.
+	many := make([]renderer.BoardItemView, maxDisplayedOpenCallouts+5)
+	for i := range many {
+		many[i] = renderer.BoardItemView{Kind: "TODO", Excerpt: fmt.Sprintf("Item %d", i)}
+	}
+	if got := toFrontPageOpenCallouts(many); len(got) != maxDisplayedOpenCallouts {
+		t.Fatalf("expected front page callouts capped at %d, got %d", maxDisplayedOpenCallouts, len(got))
+	}
+
+	// 4. Empty board Markdown and same-commit callout move (not treated as resolved).
+	dir := t.TempDir()
+	st, err := store.Open(filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+	ctx := context.Background()
+	if err := st.SyncConfiguredAuthors(ctx, store.DefaultDemoAuthors[:1]); err != nil {
+		t.Fatalf("sync authors: %v", err)
+	}
+	alice, err := st.ResolveAuthorName(ctx, "alice")
+	if err != nil {
+		t.Fatalf("resolve author: %v", err)
+	}
+	ctx = WithAuthor(ctx, alice)
+
+	eng, err := NewBookEngineWithConfig(filepath.Join(dir, "repo"), st, "http://127.0.0.1:8090", EngineConfig{
+		BookTitle: "Empty Board Test",
+	}, "")
+	if err != nil {
+		t.Fatalf("init engine: %v", err)
+	}
+	emptyMD, err := eng.AssembleBoardMarkdown()
+	if err != nil {
+		t.Fatalf("AssembleBoardMarkdown empty: %v", err)
+	}
+	if !strings.Contains(emptyMD.Markdown, "No open editorial callouts.") {
+		t.Fatalf("expected empty board markdown message, got:\n%s", emptyMD.Markdown)
+	}
+
+	// Create chapter, then move the exact callout to another section in the same commit.
+	_, err = eng.CreateChapter(ctx, &CreateChapterInput{
+		Slug:            "02-move",
+		Title:           "Chapter 2: Move Test",
+		InitialMarkdown: "# Chapter 2: Move Test\n\n## Section A\n\n> **[TODO · Alice · 2026-12-08]:** Keep this callout alive when moved.\n\n## Section B\n\nBody.\n",
+		CommitMessage:   "Add movable callout",
+	})
+	if err != nil {
+		t.Fatalf("CreateChapter: %v", err)
+	}
+	_, err = eng.PatchChapter(ctx, &PatchChapterInput{
+		Slug:          "02-move",
+		OldText:       "## Section A\n\n> **[TODO · Alice · 2026-12-08]:** Keep this callout alive when moved.\n\n## Section B\n\nBody.",
+		NewText:       "## Section A\n\nBody.\n\n## Section B\n\n> **[TODO · Alice · 2026-12-08]:** Keep this callout alive when moved.",
+		CommitMessage: "Move callout from Section A to Section B",
+	})
+	if err != nil {
+		t.Fatalf("PatchChapter move: %v", err)
+	}
+	snapMoved := eng.CurrentSnapshot()
+	if len(snapMoved.BoardOpenItems) != 1 || len(snapMoved.BoardResolvedItems) != 0 {
+		t.Fatalf("expected moved callout to remain open (1) and not resolved (0), got open=%d resolved=%d",
+			len(snapMoved.BoardOpenItems), len(snapMoved.BoardResolvedItems))
+	}
+
+	// 5. Lookback cutoff: commits older than 14 days are skipped by extractRecentlyResolvedBoardItemsLocked.
+	_, err = eng.PatchChapter(ctx, &PatchChapterInput{
+		Slug:          "02-move",
+		OldText:       "> **[TODO · Alice · 2026-12-08]:** Keep this callout alive when moved.",
+		NewText:       "Resolved in prose.",
+		CommitMessage: "Resolve moved callout",
+	})
+	if err != nil {
+		t.Fatalf("PatchChapter resolve: %v", err)
+	}
+	eng.mu.RLock()
+	histIdx, histErr := eng.buildCommitHistoryIndexLocked(20)
+	eng.mu.RUnlock()
+	if histErr != nil {
+		t.Fatalf("buildCommitHistoryIndexLocked: %v", histErr)
+	}
+	futureNow := time.Now().UTC().AddDate(0, 0, boardResolvedLookbackDays+5)
+	if oldRes := eng.extractRecentlyResolvedBoardItemsLocked(histIdx.chronological, histIdx.revMap, nil, nil, futureNow); len(oldRes) != 0 {
+		t.Fatalf("expected 0 resolved items beyond %d-day lookback, got %d", boardResolvedLookbackDays, len(oldRes))
 	}
 }

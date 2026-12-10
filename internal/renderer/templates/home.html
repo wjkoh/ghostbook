@@ -40,9 +40,9 @@
             {{if gt .Book.HeadRevisionNumber 0}}<span class="rev-pill">r{{.Book.HeadRevisionNumber}}</span>{{end}}
             <span class="rev-pill">{{.Book.HeadCommitSHA}}</span>
           </a>
-          <span>· {{len .Book.Chapters}} {{if eq (len .Book.Chapters) 1}}chapter{{else}}chapters{{end}}</span>
+          <span>· {{len .Book.Chapters}} {{if eq (len .Book.Chapters) 1}}{{ui $lang "chapter_singular"}}{{else}}{{ui $lang "chapter_plural"}}{{end}}</span>
           <span>· {{formatNumber .TotalWords}} {{ui $lang "words_unit"}}</span>
-          <span>· {{len .Book.TimelineEntries}} {{if eq (len .Book.TimelineEntries) 1}}milestone{{else}}milestones{{end}}</span>
+          <span>· {{len .Book.TimelineEntries}} {{if eq (len .Book.TimelineEntries) 1}}{{ui $lang "milestone_singular"}}{{else}}{{ui $lang "milestone_plural"}}{{end}}</span>
         </div>
         <div class="provenance-actions">
           <a href="/feed.xml" class="provenance-chip" title="Subscribe to Timeline milestones via RSS 2.0">{{ui $lang "rss_feed"}}</a>
@@ -56,8 +56,8 @@
 
         {{if gt .Book.PendingTimelineCommits 0}}
         <div class="timeline-pending-banner" id="timelinePendingBanner">
-          <span><strong>Active session:</strong> {{.Book.PendingTimelineCommits}} recent {{if eq .Book.PendingTimelineCommits 1}}commit{{else}}commits{{end}} ({{if eq .Book.PendingStartRevision .Book.PendingEndRevision}}r{{.Book.PendingEndRevision}}{{else}}r{{.Book.PendingStartRevision}} → r{{.Book.PendingEndRevision}}{{end}}) settling before next timeline update.</span>
-          <a href="/changelog" class="provenance-chip">Git Commit Log →</a>
+          <span><strong>{{ui $lang "active_session"}}</strong> {{.Book.PendingTimelineCommits}} recent {{if eq .Book.PendingTimelineCommits 1}}commit{{else}}commits{{end}} ({{if eq .Book.PendingStartRevision .Book.PendingEndRevision}}r{{.Book.PendingEndRevision}}{{else}}r{{.Book.PendingStartRevision}} → r{{.Book.PendingEndRevision}}{{end}}) settling before next timeline update.</span>
+          <a href="/changelog" class="provenance-chip">{{ui $lang "commit_log_arrow"}}</a>
         </div>
         {{end}}
 
@@ -85,7 +85,7 @@
           <ul class="editorial-briefing-callouts-list">
             {{range .Book.OpenCallouts}}
             <li class="open-callout-item">
-              <span class="callout-kind-pill {{if eq .Kind "TODO"}}kind-todo{{else}}kind-comment{{end}}">{{.Kind}}</span>
+              <span class="callout-kind-pill {{if eq .Kind "TODO"}}kind-todo{{else if eq .Kind "Question"}}kind-question{{else}}kind-comment{{end}}">{{.Kind}}</span>
               <span class="open-callout-body">{{if .AuthorLabel}}<strong>{{.AuthorLabel}}</strong> · {{end}}<a href="/chapters/{{.ChapterSlug}}">{{.ChapterName}}</a>: {{.Excerpt}}{{if .IsOverdue}} <span class="editorial-callout-stale">{{.AgeDays}}{{ui $lang "board_overdue_suffix"}}</span>{{end}}</span>
             </li>
             {{end}}

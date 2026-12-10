@@ -418,6 +418,8 @@ func TestRun_DemoSubcommand(t *testing.T) {
 		"/search?q=BM25",
 		"/guide",
 		"/print",
+		"/board",
+		"/board.md",
 		"/api-docs",
 		"/llms.txt",
 	} {
@@ -481,5 +483,110 @@ func TestCLI_RejectsUnexpectedPositionalArgsAndProtectsMissingDB(t *testing.T) {
 	got := redactRemoteURL("https://user:ghp_supersecret123@github.com:org/repo.git")
 	if strings.Contains(got, "ghp_supersecret123") {
 		t.Fatalf("redactRemoteURL leaked secret from malformed URL: %q", got)
+	}
+}
+
+func TestRun_CustomCSSFileFlagAndLimits(t *testing.T) {
+	t.Setenv("RESEND_API_KEY", "")
+	t.Setenv("GHOSTBOOK_SEND_INVITES", "false")
+	ctx := context.Background()
+
+	// 1. Missing --custom-css-file must fail closed at startup
+	if err := run(ctx, []string{
+		"-data-dir", t.TempDir(),
+		"-custom-css-file", filepath.Join(t.TempDir(), "missing.css"),
+	}, io.Discard); err == nil || !strings.Contains(err.Error(), "read custom-css-file") {
+		t.Fatalf("expected missing custom-css-file error, got %v", err)
+	}
+
+	// 2. Oversized --custom-css-file (> 256 KiB) must be rejected
+	oversizedPath := filepath.Join(t.TempDir(), "huge.css")
+	if err := os.WriteFile(oversizedPath, bytes.Repeat([]byte("a"), 256*1024+1), 0o600); err != nil {
+		t.Fatalf("write oversized css: %v", err)
+	}
+	if err := run(ctx, []string{
+		"-data-dir", t.TempDir(),
+		"-custom-css-file", oversizedPath,
+	}, io.Discard); err == nil || !strings.Contains(err.Error(), "exceeds 256 KiB limit") {
+		t.Fatalf("expected oversized custom-css-file error, got %v", err)
+	}
+
+	// 3. Valid custom CSS via GHOSTBOOK_CUSTOM_CSS_FILE is served and linked from /board
+	cssPath := filepath.Join(t.TempDir(), "custom.css")
+	cssPayload := ":root { --bg-page: #ffffff; }\n"
+	if err := os.WriteFile(cssPath, []byte(cssPayload), 0o600); err != nil {
+		t.Fatalf("write custom css: %v", err)
+	}
+	t.Setenv("GHOSTBOOK_CUSTOM_CSS_FILE", cssPath)
+
+	probeLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen ephemeral: %v", err)
+	}
+	addr := probeLn.Addr().String()
+	_ = probeLn.Close()
+
+	srvCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- run(srvCtx, []string{
+			"-addr", addr,
+			"-data-dir", t.TempDir(),
+			"-base-url", "http://" + addr,
+		}, io.Discard)
+	}()
+
+	deadline := time.Now().Add(5 * time.Second)
+	ready := false
+	for time.Now().Before(deadline) {
+		resp, reqErr := http.Get("http://" + addr + "/healthz")
+		if reqErr == nil {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				ready = true
+				break
+			}
+		}
+		time.Sleep(40 * time.Millisecond)
+	}
+	if !ready {
+		cancel()
+		t.Fatalf("server with custom CSS failed to become ready")
+	}
+
+	boardResp, err := http.Get("http://" + addr + "/board")
+	if err != nil {
+		cancel()
+		t.Fatalf("GET /board: %v", err)
+	}
+	boardBody, _ := io.ReadAll(boardResp.Body)
+	_ = boardResp.Body.Close()
+	if boardResp.StatusCode != http.StatusOK || !strings.Contains(string(boardBody), "/static/custom.css?v=") {
+		cancel()
+		t.Fatalf("expected /board 200 with custom.css link, status=%d", boardResp.StatusCode)
+	}
+
+	cssResp, err := http.Get("http://" + addr + "/static/custom.css")
+	if err != nil {
+		cancel()
+		t.Fatalf("GET /static/custom.css: %v", err)
+	}
+	gotCSS, _ := io.ReadAll(cssResp.Body)
+	_ = cssResp.Body.Close()
+	if cssResp.StatusCode != http.StatusOK || string(gotCSS) != cssPayload {
+		cancel()
+		t.Fatalf("unexpected custom CSS response: status=%d body=%q", cssResp.StatusCode, string(gotCSS))
+	}
+
+	cancel()
+	select {
+	case runErr := <-errCh:
+		if runErr != nil {
+			t.Fatalf("shutdown error: %v", runErr)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("timed out waiting for shutdown")
 	}
 }

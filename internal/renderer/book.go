@@ -224,6 +224,7 @@ type BoardResolvedItemView struct {
 	ID              string
 	Kind            string
 	AuthorLabel     string
+	Owners          []string
 	ResolvedBy      string
 	ResolvedDateISO string
 	CommitSHA       string

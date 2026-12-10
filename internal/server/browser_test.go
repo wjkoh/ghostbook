@@ -1175,3 +1175,122 @@ func TestBrowserEndToEndSidebarActiveScroll(t *testing.T) {
 
 	cdp.assertNoBrowserErrors(t, ts.URL)
 }
+
+func TestBrowserEndToEnd_ActionBoardInteractions(t *testing.T) {
+	ts, eng, _ := setupTestServer(t)
+	ctx := context.Background()
+
+	if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
+		Slug:  "01-storage",
+		Title: "Chapter 1: Storage Engine",
+		InitialMarkdown: strings.Join([]string{
+			"# Chapter 1: Storage Engine",
+			"",
+			"## Write Path",
+			"",
+			"> **[TODO · Alice Chen · 2025-01-10]:** Benchmark NVMe WAL flush latency under load.",
+			"",
+			"> **[Comment · Bob Rivera · 2026-12-08]:** Confirm WAL fsync group commit size.",
+			"",
+			"> **[Question · Alice Chen · 2026-12-08]:** Should learner nodes participate in pre-vote?",
+			"",
+			"> **[TODO · Bob Rivera · 2026-12-08]:** Remove temporary debug log before release.",
+		}, "\n"),
+		CommitMessage: "Seed storage chapter with board callouts",
+	}); err != nil {
+		t.Fatalf("CreateChapter: %v", err)
+	}
+	if _, err := eng.PatchChapter(ctx, &engine.PatchChapterInput{
+		Slug:          "01-storage",
+		OldText:       "> **[TODO · Bob Rivera · 2026-12-08]:** Remove temporary debug log before release.",
+		NewText:       "Temporary debug log removed.",
+		CommitMessage: "Resolve debug log TODO",
+	}); err != nil {
+		t.Fatalf("PatchChapter resolve: %v", err)
+	}
+
+	cdp := startChromeCDP(t, ts.URL+"/board")
+	cdp.setViewport(t, 1440, 900, false)
+
+	// 1. Initial Kanban render and KPI strip counts (including Question and Overdue).
+	initCheck := cdp.evalString(t, `(() => {
+		const g = (id) => (document.getElementById(id) || {}).textContent || '';
+		const res = [g('statOpenTotal'), g('statTodoTotal'), g('statCommentTotal'), g('statQuestionTotal'), g('statOverdueTotal'), g('statResolvedTotal')].join(',');
+		const kanbanHidden = document.getElementById('boardKanbanView').hidden;
+		const tableHidden = document.getElementById('boardTableView').hidden;
+		return res + '|' + kanbanHidden + '|' + tableHidden;
+	})()`)
+	if initCheck != "3,1,1,1,1,1|false|true" {
+		t.Fatalf("unexpected initial board state: got %q, want 3,1,1,1,1,1|false|true", initCheck)
+	}
+
+	// 2. Owner filter pill updates all KPI counters (including Overdue and Question) and syncs URL.
+	cdp.evalWithUserGesture(t, `document.querySelector('.board-owner-chip[data-owner="bob rivera"]').click()`)
+	ownerCheck := cdp.evalString(t, `(() => {
+		const g = (id) => (document.getElementById(id) || {}).textContent || '';
+		const res = [g('statOpenTotal'), g('statTodoTotal'), g('statCommentTotal'), g('statQuestionTotal'), g('statOverdueTotal'), g('statResolvedTotal')].join(',');
+		return res + '|' + window.location.search;
+	})()`)
+	if ownerCheck != "1,0,1,0,0,1|?owner=bob+rivera" {
+		t.Fatalf("unexpected Bob Rivera owner filter state: got %q, want 1,0,1,0,0,1|?owner=bob+rivera", ownerCheck)
+	}
+
+	// 3. Reset to All Owners, toggle Overdue 14d+, verify only overdue open item remains.
+	cdp.evalWithUserGesture(t, `document.querySelector('.board-owner-chip[data-owner=""]').click()`)
+	cdp.evalWithUserGesture(t, `document.getElementById('boardOverdueToggle').click()`)
+	overdueCheck := cdp.evalString(t, `(() => {
+		const g = (id) => (document.getElementById(id) || {}).textContent || '';
+		return [g('statOpenTotal'), g('statOverdueTotal'), g('statResolvedTotal'), window.location.search].join('|');
+	})()`)
+	if overdueCheck != "1|1|0|?overdue=1" {
+		t.Fatalf("unexpected overdue toggle state: got %q, want 1|1|0|?overdue=1", overdueCheck)
+	}
+	cdp.evalWithUserGesture(t, `document.getElementById('boardOverdueToggle').click()`)
+
+	// 4. Switch to Table view, verify localStorage persistence and zero badge-to-summary overlap.
+	cdp.evalWithUserGesture(t, `document.getElementById('btnBoardViewList').click()`)
+	tableCheck := cdp.evalString(t, `(() => {
+		const kanbanHidden = document.getElementById('boardKanbanView').hidden;
+		const tableHidden = document.getElementById('boardTableView').hidden;
+		const saved = localStorage.getItem('ghostbook_board_view');
+		const firstRow = document.querySelector('#boardTableView tbody tr');
+		const badges = firstRow.querySelector('.board-table-badges');
+		const summary = firstRow.querySelector('.board-table-summary');
+		const overlap = badges.getBoundingClientRect().right > summary.getBoundingClientRect().left + 1;
+		return [kanbanHidden, tableHidden, saved, overlap, window.location.search].join('|');
+	})()`)
+	if tableCheck != "true|false|list|false|?view=list" {
+		t.Fatalf("unexpected table view state: got %q, want true|false|list|false|?view=list", tableCheck)
+	}
+
+	// 5. Reload /board without query string restores Table view from localStorage;
+	//    explicit URL query ?owner=alice+chen&view=kanban hydrates Kanban + Alice filter.
+	cdp.navigate(t, ts.URL+"/board")
+	if got := cdp.evalString(t, `String(document.getElementById('boardTableView').hidden)`); got != "false" {
+		t.Fatalf("expected persisted Table view on reload, got tableView.hidden=%s", got)
+	}
+	cdp.navigate(t, ts.URL+"/board?owner=alice+chen&view=kanban")
+	hydrated := cdp.evalString(t, `(() => {
+		const g = (id) => (document.getElementById(id) || {}).textContent || '';
+		return [document.getElementById('boardKanbanView').hidden, g('statOpenTotal'), g('statOverdueTotal')].join('|');
+	})()`)
+	if hydrated != "false|2|1" {
+		t.Fatalf("unexpected URL-hydrated board state: got %q, want false|2|1", hydrated)
+	}
+
+	// 6. Chapter page Save PDF button fires window.print() cleanly.
+	cdp.navigate(t, ts.URL+"/chapters/01-storage")
+	printFired := cdp.evalWithUserGesture(t, `(() => {
+		let called = false;
+		window.print = () => { called = true; };
+		const btn = document.getElementById('btnChapterPrint');
+		if (!btn) return 'missing';
+		btn.click();
+		return called ? 'ok' : 'not-called';
+	})()`)
+	if printFired != "ok" {
+		t.Fatalf("expected #btnChapterPrint to invoke window.print(), got %q", printFired)
+	}
+
+	cdp.assertNoBrowserErrors(t, ts.URL)
+}
