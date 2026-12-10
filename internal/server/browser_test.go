@@ -1294,3 +1294,145 @@ func TestBrowserEndToEnd_ActionBoardInteractions(t *testing.T) {
 
 	cdp.assertNoBrowserErrors(t, ts.URL)
 }
+
+func TestBrowserEndToEnd_BFCacheStateSync(t *testing.T) {
+	ts, eng, _ := setupTestServer(t)
+	ctx := context.Background()
+
+	// Enable an announcement banner via BOOK_CONFIG so every page renders #announcementBar.
+	cfgCh, err := eng.ReadChapter(ctx, &engine.ReadChapterInput{Slug: "BOOK_CONFIG"})
+	if err != nil {
+		t.Fatalf("read BOOK_CONFIG: %v", err)
+	}
+	if _, err := eng.PatchChapter(ctx, &engine.PatchChapterInput{
+		Slug:          "BOOK_CONFIG",
+		OldText:       cfgCh.ContentMarkdown,
+		NewText:       `{"announcement":{"id":"bfcache-test-1","text":"Scheduled maintenance tonight","link_url":"/changelog","link_label":"Details","dismissible":true}}`,
+		CommitMessage: "Enable announcement bar for bfcache test",
+	}); err != nil {
+		t.Fatalf("patch BOOK_CONFIG: %v", err)
+	}
+	for _, ch := range []struct {
+		slug  string
+		title string
+		body  string
+	}{
+		{"01-bf-a", "Chapter 1: BFCache Alpha", "# Chapter 1: BFCache Alpha\n\nAlpha content.\n"},
+		{"02-bf-b", "Chapter 2: BFCache Beta", "# Chapter 2: BFCache Beta\n\nBeta content.\n"},
+	} {
+		if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
+			Slug:            ch.slug,
+			Title:           ch.title,
+			InitialMarkdown: ch.body,
+			CommitMessage:   "Add " + ch.slug,
+		}); err != nil {
+			t.Fatalf("CreateChapter %s: %v", ch.slug, err)
+		}
+	}
+
+	cdp := startChromeCDP(t, ts.URL+"/chapters/01-bf-a")
+	cdp.setViewport(t, 1440, 900, false)
+
+	waitForPath := func(t *testing.T, wantPath string) {
+		t.Helper()
+		deadline := time.Now().Add(8 * time.Second)
+		for time.Now().Before(deadline) {
+			if got := cdp.evalString(t, `window.location.pathname`); got == wantPath {
+				time.Sleep(150 * time.Millisecond)
+				return
+			}
+			time.Sleep(60 * time.Millisecond)
+		}
+		t.Fatalf("timed out waiting for pathname %q, got %q", wantPath, cdp.evalString(t, `window.location.pathname`))
+	}
+
+	// 1. Desktop (1440x900): start on Chapter 1 in light theme with visible announcement bar,
+	//    attach a probe to verify genuine browser bfcache restoration (ev.persisted === true).
+	initState := cdp.evalString(t, `(() => {
+		window.__bfPersisted = false;
+		window.addEventListener('pageshow', (ev) => { if (ev.persisted) window.__bfPersisted = true; });
+		const sel = document.getElementById('themeSelect');
+		sel.value = 'light';
+		sel.dispatchEvent(new Event('change', { bubbles: true }));
+		const bar = document.getElementById('announcementBar');
+		return [
+			document.documentElement.getAttribute('data-theme'),
+			sel.value,
+			bar ? getComputedStyle(bar).display : 'missing'
+		].join('|');
+	})()`)
+	if initState != "light|light|block" && initState != "light|light|flex" {
+		t.Fatalf("unexpected initial Chapter 1 state: %q", initState)
+	}
+
+	// Navigate via normal sidebar link to Chapter 2 so Chapter 1 enters Chrome bfcache.
+	cdp.evalWithUserGesture(t, `document.querySelector('#bookSidebar a.toc-item[href="/chapters/02-bf-b"]').click()`)
+	waitForPath(t, "/chapters/02-bf-b")
+
+	// On Chapter 2, switch to dark theme and dismiss the announcement banner.
+	ch2State := cdp.evalWithUserGesture(t, `(() => {
+		const sel = document.getElementById('themeSelect');
+		sel.value = 'dark';
+		sel.dispatchEvent(new Event('change', { bubbles: true }));
+		const dismissBtn = document.getElementById('announcementDismissBtn');
+		if (dismissBtn) dismissBtn.click();
+		return [
+			document.documentElement.getAttribute('data-theme'),
+			document.documentElement.getAttribute('data-announcement-dismissed') || ''
+		].join('|');
+	})()`)
+	if ch2State != "dark|true" {
+		t.Fatalf("expected Chapter 2 dark|true after changes, got %q", ch2State)
+	}
+
+	// Navigate Back into Chapter 1 from bfcache.
+	cdp.evalWithUserGesture(t, `window.history.back()`)
+	waitForPath(t, "/chapters/01-bf-a")
+
+	desktopBack := cdp.evalString(t, `(() => {
+		const sel = document.getElementById('themeSelect');
+		const bar = document.getElementById('announcementBar');
+		return [
+			String(Boolean(window.__bfPersisted)),
+			document.documentElement.getAttribute('data-theme') || '',
+			sel ? sel.value : '',
+			document.documentElement.getAttribute('data-announcement-dismissed') || '',
+			bar ? getComputedStyle(bar).display : 'missing'
+		].join('|');
+	})()`)
+	if desktopBack != "true|dark|dark|true|none" {
+		t.Fatalf("desktop bfcache Back state mismatch: got %q, want true|dark|dark|true|none", desktopBack)
+	}
+
+	// 2. Mobile (390x844): open drawer on Chapter 1, tap Chapter 2 link, press Back,
+	//    and confirm bfcache restores with mobile drawer and backdrop cleanly closed.
+	cdp.setViewport(t, 390, 844, true)
+	cdp.navigate(t, ts.URL+"/chapters/01-bf-a")
+	cdp.evalWithUserGesture(t, `(() => {
+		window.__bfMobilePersisted = false;
+		window.addEventListener('pageshow', (ev) => { if (ev.persisted) window.__bfMobilePersisted = true; });
+		document.getElementById('sidebarToggleBtn').click();
+	})()`)
+	if got := cdp.evalString(t, `String(document.getElementById('bookSidebar').classList.contains('mobile-open'))`); got != "true" {
+		t.Fatalf("expected mobile sidebar drawer open before click, got %s", got)
+	}
+	cdp.evalWithUserGesture(t, `document.querySelector('#bookSidebar a.toc-item[href="/chapters/02-bf-b"]').click()`)
+	waitForPath(t, "/chapters/02-bf-b")
+	cdp.evalWithUserGesture(t, `window.history.back()`)
+	waitForPath(t, "/chapters/01-bf-a")
+
+	mobileBack := cdp.evalString(t, `(() => {
+		const sb = document.getElementById('bookSidebar');
+		const bd = document.getElementById('sidebarBackdrop');
+		return [
+			String(Boolean(window.__bfMobilePersisted)),
+			String(sb.classList.contains('mobile-open')),
+			String(bd.classList.contains('open'))
+		].join('|');
+	})()`)
+	if mobileBack != "true|false|false" {
+		t.Fatalf("mobile bfcache Back drawer mismatch: got %q, want true|false|false", mobileBack)
+	}
+
+	cdp.assertNoBrowserErrors(t, ts.URL)
+}

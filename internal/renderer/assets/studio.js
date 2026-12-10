@@ -249,9 +249,34 @@ function annotateStaleEditorialCallouts() {
   });
 }
 
+function syncAnnouncementBarState() {
+  const bar = document.getElementById('announcementBar');
+  const annMeta = document.querySelector('meta[name="ghostbook-announcement-id"]');
+  const annId = (bar && bar.getAttribute('data-announcement-id')) || (annMeta && annMeta.getAttribute('content')) || '';
+  if (!annId) return;
+  const dismissed = safeGetStudioStorage('ghostbook_announcement_dismissed') === annId;
+  if (dismissed) {
+    document.documentElement.setAttribute('data-announcement-dismissed', 'true');
+    if (bar) bar.hidden = true;
+  } else {
+    document.documentElement.removeAttribute('data-announcement-dismissed');
+    if (bar) bar.hidden = false;
+  }
+}
+
+let syncBoardViewOnRestore = null;
+
 window.addEventListener('pageshow', (ev) => {
   if (!ev.persisted) return;
   closeMobileSidebar();
+  setReaderTheme(safeGetStudioStorage('ghostbook_theme') || 'system');
+  syncAnnouncementBarState();
+  if (typeof ghostbookLightboxDialog !== 'undefined' && ghostbookLightboxDialog && ghostbookLightboxDialog.open) {
+    ghostbookLightboxDialog.close();
+  }
+  if (typeof syncBoardViewOnRestore === 'function') {
+    syncBoardViewOnRestore();
+  }
   requestAnimationFrame(scrollActiveSidebarItemIntoView);
 });
 
@@ -1212,6 +1237,18 @@ function initBoardInteractions() {
       } catch (_) {}
     });
   });
+
+  syncBoardViewOnRestore = () => {
+    const curParams = new URLSearchParams(window.location.search);
+    if (curParams.get('view') === 'list' || curParams.get('view') === 'kanban') {
+      applyBoardView(curParams.get('view'), false);
+      return;
+    }
+    const saved = safeGetStudioStorage('ghostbook_board_view');
+    if (saved === 'list' || saved === 'kanban') {
+      applyBoardView(saved, false);
+    }
+  };
 
   applyBoardView(activeView);
   applyBoardFilters();
