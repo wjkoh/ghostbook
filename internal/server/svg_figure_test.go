@@ -166,6 +166,9 @@ func TestStandaloneSVGFigureEndpoints_SecurityHeadersAndRevisionPinning(t *testi
 		if strings.Count(s, `<figure class="print-slide-page"><img src="data:image/svg`) != 2 {
 			t.Fatalf("expected 2 print-slide-page figures on %s", path)
 		}
+		if !strings.Contains(s, `id="btnChapterPrintSlides"`) {
+			t.Fatalf("missing btnChapterPrintSlides on %s", path)
+		}
 		if !strings.Contains(s, `data-svg-print-ref="Slide 1 of 2 · Atlas Systems: Architecture`) ||
 			!strings.Contains(s, `data-svg-print-ref="Slide 2 of 2 · Atlas Systems: Q4 Readiness Scorecard`) {
 			t.Fatalf("missing slide print-ref attributes on %s", path)
@@ -178,7 +181,7 @@ func TestStandaloneSVGFigureEndpoints_SecurityHeadersAndRevisionPinning(t *testi
 		}
 		b, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
-		if strings.Contains(string(b), "print-slides-deck") || strings.Contains(string(b), "slide-landscape") {
+		if strings.Contains(string(b), "print-slides-deck") || strings.Contains(string(b), "slide-landscape") || strings.Contains(string(b), "btnChapterPrintSlides") {
 			t.Fatalf("expected %s to omit mixed slide print deck CSS/markup", path)
 		}
 	}

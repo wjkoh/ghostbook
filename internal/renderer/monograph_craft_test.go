@@ -586,6 +586,11 @@ func TestMonographCraft_SlideMixedLandscapePortraitPrint_UT_SLIDE_HTML_01_CSS_01
 	for _, want := range []string{
 		`@page slide-landscape`,
 		`size: letter landscape;`,
+		`@page slide-widescreen`,
+		`size: 10in 5.625in;`,
+		`body.print-slides-only .print-slides-deck`,
+		`id="btnChapterPrintSlides"`,
+		`Save Slides PDF`,
 		`max-width: 7.1in !important;`,
 		`content: attr(data-svg-print-ref);`,
 		`<section class="print-slides-deck" aria-hidden="true">`,
@@ -594,6 +599,16 @@ func TestMonographCraft_SlideMixedLandscapePortraitPrint_UT_SLIDE_HTML_01_CSS_01
 		if !strings.Contains(slidePageStr, want) {
 			t.Errorf("slide chapter HTML missing %q", want)
 		}
+	}
+	// Verify Korean localization for Save Slides PDF button on slide chapters
+	koBook := *book
+	koBook.BookLanguage = "ko"
+	rawKoSlidePage, err := renderer.RenderChapterPage(renderer.ChapterPageData{Book: &koBook, ActiveChapter: slideCh, BaseURL: "https://example.com"})
+	if err != nil {
+		t.Fatalf("RenderChapterPage ko slide: %v", err)
+	}
+	if !strings.Contains(string(rawKoSlidePage), `id="btnChapterPrintSlides"`) || !strings.Contains(string(rawKoSlidePage), "슬라이드 PDF 저장") {
+		t.Errorf("Korean slide chapter HTML missing localized Save Slides PDF button")
 	}
 	if strings.Count(slidePageStr, `<figure class="print-slide-page">`) != 2 {
 		t.Errorf("expected exactly 2 .print-slide-page elements, got %d", strings.Count(slidePageStr, `<figure class="print-slide-page">`))
@@ -645,7 +660,7 @@ func TestMonographCraft_SlideMixedLandscapePortraitPrint_UT_SLIDE_HTML_01_CSS_01
 	if err != nil {
 		t.Fatalf("RenderChapterPage plain: %v", err)
 	}
-	for _, forbidden := range []string{"print-slides-deck", "slide-landscape"} {
+	for _, forbidden := range []string{"print-slides-deck", "slide-landscape", "slide-widescreen", "print-slides-only", "btnChapterPrintSlides"} {
 		if strings.Contains(string(rawPlainPage), forbidden) {
 			t.Errorf("non-slide chapter HTML must not contain %q", forbidden)
 		}
@@ -655,7 +670,7 @@ func TestMonographCraft_SlideMixedLandscapePortraitPrint_UT_SLIDE_HTML_01_CSS_01
 	if err != nil {
 		t.Fatalf("RenderPrintPage: %v", err)
 	}
-	for _, forbidden := range []string{"print-slides-deck", "slide-landscape"} {
+	for _, forbidden := range []string{"print-slides-deck", "slide-landscape", "slide-widescreen", "print-slides-only", "btnChapterPrintSlides"} {
 		if strings.Contains(string(rawFullPrint), forbidden) {
 			t.Errorf("full-book /print HTML must not contain %q", forbidden)
 		}

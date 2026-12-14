@@ -1459,5 +1459,65 @@ func TestDemoVisualAudit_PrintAndA11y(t *testing.T) {
 	assertMixedSlidePDF("E2E-SLIDE-PRESENT-PRINT-01", presentPDF)
 	cdp.eval(t, `document.querySelector('.ghostbook-lightbox')?.close()`)
 
+	// E2E-SLIDE-ONLY-PDF-01: Save Slides PDF toggles body.print-slides-only, prints exact N 16:9 widescreen pages (720x405 pt), and cleans up on afterprint
+	slidesBtnCheck := cdp.evalWithUserGesture(t, `(() => {
+		const btn = document.getElementById('btnChapterPrintSlides');
+		if (!btn) return 'missing';
+		const origPrint = window.print;
+		let activeDuringPrint = false;
+		let printCalled = false;
+		window.print = () => {
+			printCalled = true;
+			activeDuringPrint = document.body.classList.contains('print-slides-only');
+		};
+		btn.click();
+		const activeBeforeAfterprint = document.body.classList.contains('print-slides-only');
+		window.dispatchEvent(new Event('afterprint'));
+		const activeAfterAfterprint = document.body.classList.contains('print-slides-only');
+		window.print = origPrint;
+		return JSON.stringify({ printCalled, activeDuringPrint, activeBeforeAfterprint, activeAfterAfterprint });
+	})()`)
+	if !strings.Contains(slidesBtnCheck, `"printCalled":true`) ||
+		!strings.Contains(slidesBtnCheck, `"activeDuringPrint":true`) ||
+		!strings.Contains(slidesBtnCheck, `"activeBeforeAfterprint":true`) ||
+		!strings.Contains(slidesBtnCheck, `"activeAfterAfterprint":false`) {
+		t.Errorf("E2E-SLIDE-ONLY-PDF-01: Save Slides PDF button lifecycle failed: %s", slidesBtnCheck)
+	}
+
+	cdp.eval(t, `document.body.classList.add('print-slides-only')`)
+	_, _ = cdp.call("Emulation.setEmulatedMedia", map[string]any{"media": "print"})
+	slidesOnlyMediaCheck := cdp.evalString(t, `(() => {
+		const deck = document.querySelector('.print-slides-deck');
+		const shell = document.querySelector('.layout-shell');
+		return JSON.stringify({
+			deckDisplay: deck ? getComputedStyle(deck).display : 'missing',
+			shellDisplay: shell ? getComputedStyle(shell).display : 'missing'
+		});
+	})()`)
+	_, _ = cdp.call("Emulation.setEmulatedMedia", map[string]any{"media": ""})
+	if !strings.Contains(slidesOnlyMediaCheck, `"deckDisplay":"block"`) ||
+		!strings.Contains(slidesOnlyMediaCheck, `"shellDisplay":"none"`) {
+		t.Errorf("E2E-SLIDE-ONLY-PDF-01: emulated slides-only print layout failed: %s", slidesOnlyMediaCheck)
+	}
+
+	slidesOnlyPDF := cdp.printToPDF(t, shot("21-print-slides-only.pdf"))
+	cdp.eval(t, `document.body.classList.remove('print-slides-only')`)
+	if !bytes.HasPrefix(slidesOnlyPDF, []byte("%PDF-")) || len(slidesOnlyPDF) < 10_000 {
+		t.Errorf("E2E-SLIDE-ONLY-PDF-01: invalid slides-only PDF output (%d bytes)", len(slidesOnlyPDF))
+	}
+	slidesOnlyPages := bytes.Count(slidesOnlyPDF, []byte("/Type /Page\n")) + bytes.Count(slidesOnlyPDF, []byte("/Type /Page "))
+	slidesOnlyBoxes := mediaBoxRe.FindAllSubmatch(slidesOnlyPDF, -1)
+	if slidesOnlyPages != 2 || len(slidesOnlyBoxes) != 2 {
+		t.Errorf("E2E-SLIDE-ONLY-PDF-01: expected exactly 2 widescreen slide pages (zero notes/blank pages), got pages=%d boxes=%d", slidesOnlyPages, len(slidesOnlyBoxes))
+	} else {
+		for i, box := range slidesOnlyBoxes {
+			w, _ := strconv.ParseFloat(string(box[1]), 64)
+			h, _ := strconv.ParseFloat(string(box[2]), 64)
+			if math.Abs(w-720) > 2 || math.Abs(h-405) > 2 {
+				t.Errorf("E2E-SLIDE-ONLY-PDF-01: expected Page %d 16:9 widescreen (720x405 pt), got %.1fx%.1f", i+1, w, h)
+			}
+		}
+	}
+
 	cdp.assertNoBrowserErrors(t, ts.URL)
 }

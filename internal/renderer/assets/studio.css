@@ -3282,7 +3282,8 @@
     .studio-topbar .topbar-right {
       gap: 6px;
     }
-    #btnChapterPrint {
+    #btnChapterPrint,
+    #btnChapterPrintSlides {
       padding: 5px 8px;
       font-size: 0.78rem;
     }

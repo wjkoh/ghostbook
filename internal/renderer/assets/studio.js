@@ -269,6 +269,7 @@ let syncBoardViewOnRestore = null;
 window.addEventListener('pageshow', (ev) => {
   if (!ev.persisted) return;
   closeMobileSidebar();
+  document.body.classList.remove('print-slides-only');
   setReaderTheme(safeGetStudioStorage('ghostbook_theme') || 'system');
   syncAnnouncementBarState();
   if (typeof ghostbookLightboxDialog !== 'undefined' && ghostbookLightboxDialog && ghostbookLightboxDialog.open) {
@@ -1254,6 +1255,32 @@ function initBoardInteractions() {
   applyBoardFilters();
 }
 
+function printSlidesOnly() {
+  document.body.classList.add('print-slides-only');
+  let cleaned = false;
+  let printMql = null;
+  const onMediaChange = (ev) => {
+    if (!ev.matches) cleanup();
+  };
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    document.body.classList.remove('print-slides-only');
+    window.removeEventListener('afterprint', cleanup);
+    if (printMql && typeof printMql.removeEventListener === 'function') {
+      printMql.removeEventListener('change', onMediaChange);
+    }
+  };
+  window.addEventListener('afterprint', cleanup);
+  if (window.matchMedia) {
+    printMql = window.matchMedia('print');
+    if (typeof printMql.addEventListener === 'function') {
+      printMql.addEventListener('change', onMediaChange);
+    }
+  }
+  window.print();
+}
+
 function initStudioEventBindings() {
   const themeSel = document.getElementById('themeSelect');
   if (themeSel) {
@@ -1280,7 +1307,14 @@ function initStudioEventBindings() {
   }
   const printChapterBtn = document.getElementById('btnChapterPrint');
   if (printChapterBtn) {
-    printChapterBtn.addEventListener('click', () => window.print());
+    printChapterBtn.addEventListener('click', () => {
+      document.body.classList.remove('print-slides-only');
+      window.print();
+    });
+  }
+  const printSlidesBtn = document.getElementById('btnChapterPrintSlides');
+  if (printSlidesBtn) {
+    printSlidesBtn.addEventListener('click', printSlidesOnly);
   }
   initBoardInteractions();
   const announcementDismissBtn = document.getElementById('announcementDismissBtn');

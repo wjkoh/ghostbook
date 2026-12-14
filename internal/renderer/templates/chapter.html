@@ -29,6 +29,10 @@
           size: letter landscape;
           margin: 0.3in;
         }
+        @page slide-widescreen {
+          size: 10in 5.625in;
+          margin: 0;
+        }
         html, body {
           width: auto !important;
           max-width: none !important;
@@ -118,6 +122,43 @@
           line-height: 1.35;
           color: #222222;
         }
+        body.print-slides-only {
+          background: #ffffff !important;
+          margin: 0 !important;
+          padding: 0 !important;
+        }
+        body.print-slides-only .print-slides-deck {
+          display: block !important;
+          page: slide-widescreen;
+          width: 10in !important;
+          margin: 0 !important;
+          padding: 0 !important;
+        }
+        body.print-slides-only .print-slide-page {
+          width: 10in !important;
+          height: 5.625in !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          border: 0 !important;
+          overflow: hidden !important;
+          background: #ffffff !important;
+        }
+        body.print-slides-only .print-slide-page img {
+          width: 100% !important;
+          height: 100% !important;
+          max-width: 10in !important;
+          max-height: 5.625in !important;
+          object-fit: contain !important;
+        }
+        body.print-slides-only .layout-shell,
+        body.print-slides-only .announcement-bar,
+        body.print-slides-only .skip-link,
+        body.print-slides-only .ghostbook-lightbox {
+          display: none !important;
+          visibility: hidden !important;
+          break-before: auto !important;
+          page-break-before: auto !important;
+        }
       }
     }
   </style>
@@ -148,6 +189,9 @@
         <a href="/chapters/{{.ActiveChapter.Slug}}/history" class="studio-btn" id="linkChapterHistory">
           {{ui $lang "history_blame"}}
         </a>
+        {{end}}
+        {{if .ActiveChapter.HasSlides}}
+        <button type="button" class="studio-btn primary" id="btnChapterPrintSlides" title="{{ui $lang "save_slides_pdf_title"}}">{{ui $lang "save_slides_pdf"}}</button>
         {{end}}
         <button type="button" class="studio-btn" id="btnChapterPrint" title="{{ui $lang "save_pdf"}}">{{ui $lang "save_pdf"}}</button>
         {{template "theme_select" .}}

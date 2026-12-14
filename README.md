@@ -64,7 +64,7 @@ The screenshots below were captured from a live 10-commit Ghostbook session auth
 
 ### Full-Width Executive Slide Decks (Fenced SVG Slides, Light Mode)
 
-Author 16:9 presentation slides directly inside chapters with fenced `svg slide` blocks. Pressing `Cmd+P` (`Ctrl+P` on Windows/Linux) on any slide chapter prints or saves a single PDF with all slides first (1 per page, full-width US Letter Landscape) followed automatically by the chapter's speaker notes, prose, and comments in US Letter Portrait with 1-line slide cross-references.
+Author 16:9 presentation slides directly inside chapters with fenced `svg slide` blocks. Use **Save Slides PDF** in the chapter topbar to export only the 16:9 widescreen slides with zero speaker notes, comments, or browser margins, or use **Save PDF** / `Cmd+P` (`Ctrl+P` on Windows/Linux) to print a mixed PDF with all slides first (US Letter Landscape) followed by speaker notes, prose, and comments in US Letter Portrait with 1-line slide cross-references.
 
 ![Ghostbook chapter view rendering a full-width 16:9 executive briefing SVG slide with Present and Open SVG footer controls](docs/screenshots/06-svg-slides.png)
 
