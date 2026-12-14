@@ -1366,6 +1366,7 @@ func TestFormatSidebarAndBriefingTitles_DottedAppendicesAndEnDash(t *testing.T) 
 		{"Appendix L: Platform Page Benchmarks", "App. L · Platform Page Benchmarks"},
 		{"Appendix L.1: Prototype UX Benchmark Audit", "App. L.1 · Prototype UX Benchmark Audit"},
 		{"Appendix A.2.3 – Deep Dive", "App. A.2.3 · Deep Dive"},
+		{"Executive Overview", "Executive Overview"},
 	}
 	for _, tc := range chipCases {
 		if got := renderer.FormatBriefingChapterChip(tc.in); got != tc.want {
@@ -1380,7 +1381,9 @@ func TestExtractHeadingAnchors_MatchesGoldmarkRenderedIDs(t *testing.T) {
 		"",
 		"## 7. Visual Layout & SVG Patterns",
 		"",
-		"### 7.1 API_V2 / Overview (\\$50M)",
+		"### 7.1 `API_V2` / Overview (\\$50M) \\(x^2\\)",
+		"",
+		"> ## Quoted Heading Ignored",
 		"",
 		"## Summary",
 		"",
@@ -1393,9 +1396,9 @@ func TestExtractHeadingAnchors_MatchesGoldmarkRenderedIDs(t *testing.T) {
 	}
 	anchors := renderer.ExtractHeadingAnchors(md)
 	if len(anchors) != 4 {
-		t.Fatalf("expected 4 H2/H3 anchors, got %d: %+v", len(anchors), anchors)
+		t.Fatalf("expected 4 top-level H2/H3 anchors (ignoring quoted heading), got %d: %+v", len(anchors), anchors)
 	}
-	if anchors[0].Text != "7. Visual Layout & SVG Patterns" || anchors[1].Text != "7.1 API_V2 / Overview ($50M)" {
+	if anchors[0].Text != "7. Visual Layout & SVG Patterns" || anchors[1].Text != "7.1 API_V2 / Overview ($50M) x^2" {
 		t.Fatalf("unexpected extracted heading text: %+v", anchors)
 	}
 	if anchors[2].ID == "" || anchors[3].ID == "" || anchors[2].ID == anchors[3].ID {

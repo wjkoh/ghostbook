@@ -123,29 +123,50 @@ func extractAllBoardOpenItems(chapters []*renderer.ChapterView, now time.Time) (
 		chapLabel := renderer.FormatBriefingChapterChip(ch.Title)
 		headingAnchors := renderer.ExtractHeadingAnchors(ch.Markdown)
 		anchorIdx := 0
-		inFence := false
+		var fenceChar byte
+		fenceLen := 0
 		currentHeading := ""
 		currentAnchor := ""
 
 		for _, rawLine := range strings.Split(ch.Markdown, "\n") {
 			trimmed := strings.TrimSpace(rawLine)
-			if isMarkdownCodeFence(trimmed) {
-				inFence = !inFence
-				continue
-			}
-			if inFence {
-				continue
-			}
-			if hm := boardHeadingLineRe.FindStringSubmatch(trimmed); len(hm) == 3 {
-				if anchorIdx < len(headingAnchors) {
-					currentHeading = headingAnchors[anchorIdx].Text
-					currentAnchor = headingAnchors[anchorIdx].ID
-					anchorIdx++
-				} else {
-					currentHeading = cleanHeadingTitle(trimmed)
-					currentAnchor = slugifyHeadingAnchor(currentHeading)
+			if chFence, run, rest, isFence := parseMarkdownFenceMarker(rawLine); isFence {
+				if fenceChar == 0 {
+					if !(chFence == '`' && strings.ContainsRune(rest, '`')) {
+						fenceChar = chFence
+						fenceLen = run
+						continue
+					}
+				} else if chFence == fenceChar && run >= fenceLen && strings.TrimSpace(rest) == "" {
+					fenceChar = 0
+					fenceLen = 0
+					continue
 				}
+			}
+			if fenceChar != 0 {
 				continue
+			}
+			isIndentedCode := strings.HasPrefix(rawLine, "    ") || strings.HasPrefix(rawLine, "\t")
+			if !isIndentedCode {
+				if hm := boardHeadingLineRe.FindStringSubmatch(trimmed); len(hm) == 3 {
+					level := len(hm[1])
+					matched := false
+					for anchorIdx < len(headingAnchors) {
+						cand := headingAnchors[anchorIdx]
+						anchorIdx++
+						if cand.Level == level {
+							currentHeading = cand.Text
+							currentAnchor = cand.ID
+							matched = true
+							break
+						}
+					}
+					if !matched {
+						currentHeading = cleanHeadingTitle(trimmed)
+						currentAnchor = slugifyHeadingAnchor(currentHeading)
+					}
+					continue
+				}
 			}
 			if !strings.HasPrefix(trimmed, ">") {
 				continue

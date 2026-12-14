@@ -1290,7 +1290,7 @@ function buildCleanSlidesPrintTitle() {
   if (!candidate) {
     candidate = String(document.title || '').split(' · ')[0].trim();
   }
-  const stripped = candidate.replace(/^draft\s*:\s*/i, '').trim();
+  const stripped = candidate.replace(/^(?:\[\s*draft\s*\]|draft\s*[:\-–—])\s*/i, '').trim();
   return stripped || candidate || document.title;
 }
 

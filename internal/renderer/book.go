@@ -1458,6 +1458,9 @@ func ExtractHeadingAnchors(md string) []ChapterHeadingAnchor {
 		if !ok || (h.Level != 2 && h.Level != 3) {
 			return ast.WalkContinue, nil
 		}
+		if _, isTopLevel := h.Parent().(*ast.Document); !isTopLevel {
+			return ast.WalkSkipChildren, nil
+		}
 		idStr := ""
 		if rawID, found := h.AttributeString("id"); found {
 			switch v := rawID.(type) {
