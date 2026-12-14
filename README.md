@@ -66,7 +66,7 @@ The screenshots below were captured from a live 10-commit Ghostbook session auth
 
 Author 16:9 presentation slides directly inside chapters with fenced `svg slide` blocks. Use **Save Slides PDF** in the chapter topbar to export only the 16:9 widescreen slides with zero speaker notes, comments, or browser margins, or use **Save PDF** / `Cmd+P` (`Ctrl+P` on Windows/Linux) to print a mixed PDF with all slides first (US Letter Landscape) followed by speaker notes, prose, and comments in US Letter Portrait with 1-line slide cross-references.
 
-![Ghostbook chapter view rendering a full-width 16:9 executive briefing SVG slide with Present and Open SVG footer controls](docs/screenshots/06-svg-slides.png)
+![Ghostbook chapter view rendering a full-width 16:9 executive briefing SVG slide with Save Slides PDF in the topbar plus Present and Open SVG footer controls](docs/screenshots/06-svg-slides.png)
 
 ### Full-Viewport Slide Present Mode (Screen-Share Ready)
 
@@ -118,7 +118,7 @@ brew install wjkoh/tap/ghostbook
 
 ### Try Interactive Demo Mode (Zero Setup)
 
-Launch a local prepopulated demo book (`Atlas Systems Handbook`) with 13 multi-author commits, Mermaid diagrams, sanitized agent-authored SVG figures (a read-latency chart patched across revisions, a single-VM traffic boundary schematic, and a full-width two-slide 16:9 executive deck using `svg slide` with full-viewport dark-stage **Present** mode, 1-second auto-fading HUD, `←` / `→` deck stepping, and one-shortcut `Cmd+P` mixed landscape-slides + portrait-notes PDF printing), KaTeX math, section-level Git blame, open editorial callouts, a renamed chapter, a retired draft permalink, and ready-to-use local MCP credentials.
+Launch a local prepopulated demo book (`Atlas Systems Handbook`) with 13 multi-author commits, Mermaid diagrams, sanitized agent-authored SVG figures (a read-latency chart patched across revisions, a single-VM traffic boundary schematic, and a full-width two-slide 16:9 executive deck using `svg slide` with full-viewport dark-stage **Present** mode, 1-second auto-fading HUD, `←` / `→` deck stepping, one-click **Save Slides PDF** 16:9 slides-only export, and **Save PDF** / `Cmd+P` mixed landscape-slides + portrait-notes printing), KaTeX math, section-level Git blame, open editorial callouts, a renamed chapter, a retired draft permalink, and ready-to-use local MCP credentials.
 
 Without cloning or installing anything (Go or Nix):
 
@@ -252,7 +252,7 @@ Editorial rules and book-level settings live inside the Git repository alongside
 
 - **Style Guide & Live MCP Instructions (`src/STYLE_GUIDE.md`):** Viewable at `/STYLE_GUIDE` (linked in the sidebar) and `/STYLE_GUIDE.md`. Every new MCP connection receives `src/STYLE_GUIDE.md` as its live server `Instructions`.
 - **Optional Book Configuration (`src/book.json`):** Viewable at `/book.json` and editable via slug `BOOK_CONFIG` (strictly validated before committing). Supports `title`, `kicker`, `language` (sets `<html lang>` and built-in reader UI chrome localization for `en` and `ko`), `hide_powered_by`, `lint` (`max_heading_chars`, `forbid_em_dash`, `banned_words`), `timeline.prompt_guidance`, `announcement` (`id`, `text`, `link_label`, `link_url`, `dismissible`), and `extra_llms_markdown`. Omitted fields inherit server CLI/env defaults.
-- **Read-Only Action Board (`/board` and `/board.md`):** Automatically indexes every open `TODO`, `Comment`, and `Question` editorial callout across chapters plus `Recently Resolved (14d)` items derived from Git commit diffs into a filterable Kanban and table system view (shareable filter URLs, `14d+` overdue flags, and one-click `Copy AI Prompt` buttons). Per-chapter **Save PDF** sits alongside **History & Blame** in every chapter topbar.
+- **Read-Only Action Board (`/board` and `/board.md`):** Automatically indexes every open `TODO`, `Comment`, and `Question` editorial callout across chapters plus `Recently Resolved (14d)` items derived from Git commit diffs into a filterable Kanban and table system view (shareable filter URLs, `14d+` overdue flags, and one-click `Copy AI Prompt` buttons). Per-chapter **Save PDF** sits alongside **History & Blame** in every chapter topbar, and slide chapters add a primary **Save Slides PDF** button (`슬라이드 PDF 저장` in Korean) that exports edge-to-edge 16:9 widescreen slides with zero notes, comments, or browser margins.
 - **Operator Additive Styling (`--custom-css-file`):** Load an optional server-side stylesheet after `studio.css` (capped at 256 KiB, cache-busted under strict `style-src 'self'` CSP, never MCP-writable). Because `studio.css` uses CSS `@layer`, unlayered `:root` token overrides cleanly reskin fonts, palette, and tables without forking templates (see `deploy/examples/workspace.css`).
 - **Admin Security Boundary:** Infrastructure settings (`--allowed-hosts`, `--base-url`, `--custom-css-file`, API keys, SSH `known_hosts`) and co-author provisioning (`ghostbook authors add|list|revoke|rotate-key`) remain strictly server-side outside the Git repository.
 
