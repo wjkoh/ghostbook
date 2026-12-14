@@ -32,6 +32,12 @@
         @page slide-widescreen {
           size: 10in 5.625in;
           margin: 0;
+          @top-left { content: none; }
+          @top-center { content: none; }
+          @top-right { content: none; }
+          @bottom-left { content: none; }
+          @bottom-center { content: none; }
+          @bottom-right { content: none; }
         }
         html, body {
           width: auto !important;
@@ -136,7 +142,7 @@
         }
         body.print-slides-only .print-slide-page {
           width: 10in !important;
-          height: 5.625in !important;
+          height: 5.62in !important;
           margin: 0 !important;
           padding: 0 !important;
           border: 0 !important;
@@ -147,13 +153,10 @@
           width: 100% !important;
           height: 100% !important;
           max-width: 10in !important;
-          max-height: 5.625in !important;
+          max-height: 5.62in !important;
           object-fit: contain !important;
         }
-        body.print-slides-only .layout-shell,
-        body.print-slides-only .announcement-bar,
-        body.print-slides-only .skip-link,
-        body.print-slides-only .ghostbook-lightbox {
+        body.print-slides-only > :not(.print-slides-deck) {
           display: none !important;
           visibility: hidden !important;
           break-before: auto !important;

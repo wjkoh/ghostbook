@@ -1459,56 +1459,101 @@ func TestDemoVisualAudit_PrintAndA11y(t *testing.T) {
 	assertMixedSlidePDF("E2E-SLIDE-PRESENT-PRINT-01", presentPDF)
 	cdp.eval(t, `document.querySelector('.ghostbook-lightbox')?.close()`)
 
-	// E2E-SLIDE-ONLY-PDF-01: Save Slides PDF toggles body.print-slides-only, prints exact N 16:9 widescreen pages (720x405 pt), and cleans up on afterprint
+	// E2E-SLIDE-ONLY-PDF-01: Save Slides PDF toggles body.print-slides-only + dynamic @page override,
+	// hides injected extension nodes so no trailing portrait page is emitted, suppresses headers/footers,
+	// prints exact N 16:9 widescreen pages (720x405 pt), and cleans up on afterprint.
 	slidesBtnCheck := cdp.evalWithUserGesture(t, `(() => {
 		const btn = document.getElementById('btnChapterPrintSlides');
 		if (!btn) return 'missing';
+		const ext = document.createElement('div');
+		ext.id = 'simulated-extension-root';
+		ext.textContent = ' ';
+		document.body.appendChild(ext);
 		const origPrint = window.print;
 		let activeDuringPrint = false;
+		let styleInjected = false;
 		let printCalled = false;
 		window.print = () => {
 			printCalled = true;
 			activeDuringPrint = document.body.classList.contains('print-slides-only');
+			styleInjected = !!document.getElementById('ghostbookSlidesOnlyPageStyle');
 		};
 		btn.click();
-		const activeBeforeAfterprint = document.body.classList.contains('print-slides-only');
-		window.dispatchEvent(new Event('afterprint'));
-		const activeAfterAfterprint = document.body.classList.contains('print-slides-only');
 		window.print = origPrint;
-		return JSON.stringify({ printCalled, activeDuringPrint, activeBeforeAfterprint, activeAfterAfterprint });
+		return JSON.stringify({ printCalled, activeDuringPrint, styleInjected });
 	})()`)
 	if !strings.Contains(slidesBtnCheck, `"printCalled":true`) ||
 		!strings.Contains(slidesBtnCheck, `"activeDuringPrint":true`) ||
-		!strings.Contains(slidesBtnCheck, `"activeBeforeAfterprint":true`) ||
-		!strings.Contains(slidesBtnCheck, `"activeAfterAfterprint":false`) {
-		t.Errorf("E2E-SLIDE-ONLY-PDF-01: Save Slides PDF button lifecycle failed: %s", slidesBtnCheck)
+		!strings.Contains(slidesBtnCheck, `"styleInjected":true`) {
+		t.Errorf("E2E-SLIDE-ONLY-PDF-01: Save Slides PDF button activation failed: %s", slidesBtnCheck)
 	}
 
-	cdp.eval(t, `document.body.classList.add('print-slides-only')`)
 	_, _ = cdp.call("Emulation.setEmulatedMedia", map[string]any{"media": "print"})
 	slidesOnlyMediaCheck := cdp.evalString(t, `(() => {
 		const deck = document.querySelector('.print-slides-deck');
 		const shell = document.querySelector('.layout-shell');
+		const ext = document.getElementById('simulated-extension-root');
 		return JSON.stringify({
 			deckDisplay: deck ? getComputedStyle(deck).display : 'missing',
-			shellDisplay: shell ? getComputedStyle(shell).display : 'missing'
+			shellDisplay: shell ? getComputedStyle(shell).display : 'missing',
+			extDisplay: ext ? getComputedStyle(ext).display : 'missing'
 		});
 	})()`)
 	_, _ = cdp.call("Emulation.setEmulatedMedia", map[string]any{"media": ""})
 	if !strings.Contains(slidesOnlyMediaCheck, `"deckDisplay":"block"`) ||
-		!strings.Contains(slidesOnlyMediaCheck, `"shellDisplay":"none"`) {
+		!strings.Contains(slidesOnlyMediaCheck, `"shellDisplay":"none"`) ||
+		!strings.Contains(slidesOnlyMediaCheck, `"extDisplay":"none"`) {
 		t.Errorf("E2E-SLIDE-ONLY-PDF-01: emulated slides-only print layout failed: %s", slidesOnlyMediaCheck)
 	}
 
-	slidesOnlyPDF := cdp.printToPDF(t, shot("21-print-slides-only.pdf"))
-	cdp.eval(t, `document.body.classList.remove('print-slides-only')`)
+	// Print with displayHeaderFooter:true (matching Chrome interactive print dialog default) to verify
+	// zero trailing portrait page and zero header/footer bleed.
+	rawSlidesPDF, err := cdp.call("Page.printToPDF", map[string]any{
+		"paperWidth":              8.5,
+		"paperHeight":             11.0,
+		"printBackground":         true,
+		"preferCSSPageSize":       true,
+		"displayHeaderFooter":     true,
+		"generateTaggedPDF":       false,
+		"generateDocumentOutline": false,
+	})
+	if err != nil {
+		t.Fatalf("E2E-SLIDE-ONLY-PDF-01: Page.printToPDF: %v", err)
+	}
+	var slidesPDFRes struct {
+		Data string `json:"data"`
+	}
+	if err := json.Unmarshal(rawSlidesPDF, &slidesPDFRes); err != nil {
+		t.Fatalf("E2E-SLIDE-ONLY-PDF-01: unmarshal printToPDF: %v", err)
+	}
+	slidesOnlyPDF, err := base64.StdEncoding.DecodeString(slidesPDFRes.Data)
+	if err != nil {
+		t.Fatalf("E2E-SLIDE-ONLY-PDF-01: decode printToPDF: %v", err)
+	}
+	if outPath := shot("21-print-slides-only.pdf"); outPath != "" {
+		_ = os.WriteFile(outPath, slidesOnlyPDF, 0o644)
+	}
+
+	cleanupCheck := cdp.evalString(t, `(() => {
+		window.dispatchEvent(new Event('afterprint'));
+		const ext = document.getElementById('simulated-extension-root');
+		if (ext) ext.remove();
+		return JSON.stringify({
+			classLeft: document.body.classList.contains('print-slides-only'),
+			styleLeft: !!document.getElementById('ghostbookSlidesOnlyPageStyle')
+		});
+	})()`)
+	if !strings.Contains(cleanupCheck, `"classLeft":false`) || !strings.Contains(cleanupCheck, `"styleLeft":false`) {
+		t.Errorf("E2E-SLIDE-ONLY-PDF-01: afterprint cleanup failed: %s", cleanupCheck)
+	}
+
 	if !bytes.HasPrefix(slidesOnlyPDF, []byte("%PDF-")) || len(slidesOnlyPDF) < 10_000 {
 		t.Errorf("E2E-SLIDE-ONLY-PDF-01: invalid slides-only PDF output (%d bytes)", len(slidesOnlyPDF))
 	}
 	slidesOnlyPages := bytes.Count(slidesOnlyPDF, []byte("/Type /Page\n")) + bytes.Count(slidesOnlyPDF, []byte("/Type /Page "))
 	slidesOnlyBoxes := mediaBoxRe.FindAllSubmatch(slidesOnlyPDF, -1)
 	if slidesOnlyPages != 2 || len(slidesOnlyBoxes) != 2 {
-		t.Errorf("E2E-SLIDE-ONLY-PDF-01: expected exactly 2 widescreen slide pages (zero notes/blank pages), got pages=%d boxes=%d", slidesOnlyPages, len(slidesOnlyBoxes))
+		t.Errorf("E2E-SLIDE-ONLY-PDF-01: expected exactly 2 widescreen slide pages (zero notes/extension/blank pages), got pages=%d boxes=%d", slidesOnlyPages, len(slidesOnlyBoxes))
 	} else {
 		for i, box := range slidesOnlyBoxes {
 			w, _ := strconv.ParseFloat(string(box[1]), 64)
@@ -1518,6 +1563,10 @@ func TestDemoVisualAudit_PrintAndA11y(t *testing.T) {
 			}
 		}
 	}
+
+	// Verify subsequent normal Cmd+P still produces mixed landscape slides + portrait notes after cleanup
+	postCleanupPDF := cdp.printToPDF(t, "")
+	assertMixedSlidePDF("E2E-SLIDE-ONLY-POST-CLEANUP-01", postCleanupPDF)
 
 	cdp.assertNoBrowserErrors(t, ts.URL)
 }

@@ -269,7 +269,7 @@ let syncBoardViewOnRestore = null;
 window.addEventListener('pageshow', (ev) => {
   if (!ev.persisted) return;
   closeMobileSidebar();
-  document.body.classList.remove('print-slides-only');
+  clearSlidesOnlyPrintMode();
   setReaderTheme(safeGetStudioStorage('ghostbook_theme') || 'system');
   syncAnnouncementBarState();
   if (typeof ghostbookLightboxDialog !== 'undefined' && ghostbookLightboxDialog && ghostbookLightboxDialog.open) {
@@ -1255,7 +1255,20 @@ function initBoardInteractions() {
   applyBoardFilters();
 }
 
+function clearSlidesOnlyPrintMode() {
+  document.body.classList.remove('print-slides-only');
+  const styleEl = document.getElementById('ghostbookSlidesOnlyPageStyle');
+  if (styleEl && styleEl.parentNode) {
+    styleEl.parentNode.removeChild(styleEl);
+  }
+}
+
 function printSlidesOnly() {
+  clearSlidesOnlyPrintMode();
+  const pageStyle = document.createElement('style');
+  pageStyle.id = 'ghostbookSlidesOnlyPageStyle';
+  pageStyle.textContent = '@media print { @page { size: 10in 5.625in; margin: 0; @top-left { content: none; } @top-center { content: none; } @top-right { content: none; } @bottom-left { content: none; } @bottom-center { content: none; } @bottom-right { content: none; } } body.print-slides-only .print-slides-deck { page: auto !important; } }';
+  document.head.appendChild(pageStyle);
   document.body.classList.add('print-slides-only');
   let cleaned = false;
   let printMql = null;
@@ -1265,7 +1278,7 @@ function printSlidesOnly() {
   const cleanup = () => {
     if (cleaned) return;
     cleaned = true;
-    document.body.classList.remove('print-slides-only');
+    clearSlidesOnlyPrintMode();
     window.removeEventListener('afterprint', cleanup);
     if (printMql && typeof printMql.removeEventListener === 'function') {
       printMql.removeEventListener('change', onMediaChange);
@@ -1308,7 +1321,7 @@ function initStudioEventBindings() {
   const printChapterBtn = document.getElementById('btnChapterPrint');
   if (printChapterBtn) {
     printChapterBtn.addEventListener('click', () => {
-      document.body.classList.remove('print-slides-only');
+      clearSlidesOnlyPrintMode();
       window.print();
     });
   }
