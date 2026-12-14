@@ -2085,11 +2085,13 @@ func serveWebStudio(eng *engine.BookEngine, cache *studioRenderCache, urlPrefixS
 		if basePath == "/timeline" {
 			canonRoute = "/timeline"
 		}
+		briefSynth := eng.BriefSynthesizer()
 		homeData := renderer.HomePageData{
-			Book:            snap,
-			BaseURL:         eng.BaseURL(),
-			ShowAllTimeline: qAll == "1" || qAll == "true",
-			CanonicalRoute:  canonRoute,
+			Book:                          snap,
+			BaseURL:                       eng.BaseURL(),
+			ShowAllTimeline:               qAll == "1" || qAll == "true",
+			CanonicalRoute:                canonRoute,
+			BriefingSynthesizerConfigured: briefSynth != nil && briefSynth.Enabled(),
 		}
 		pageBytes, err := renderer.RenderHomePage(homeData)
 		writeHTMLResponse(w, r, pageBytes, err, homeData.MarkdownPath())

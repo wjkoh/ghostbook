@@ -822,10 +822,15 @@ func TestFrontPageEditorialTimeline_HomeScopingChangelogAndLLMsTxt_UT_TL_05(t *t
 	ctx := context.Background()
 	ts, eng, _ := setupTestServer(t)
 
-	// Before any timeline milestone exists, GET / renders the dedicated Timeline home page without #frontPageTimeline items
+	// Before any timeline milestone exists (even with a non-nil disabled synthesizer, matching main.go),
+	// GET / renders the deterministic commit fallback + optional LLM hint without #frontPageTimeline.
+	eng.SetBriefSynthesizer(engine.NewBriefSynthesizerWithConfig(engine.BriefSynthesizerConfig{}))
 	stInit, htmlInit, _ := fetchHTTP(t, http.MethodGet, ts.URL+"/", nil)
 	if stInit != http.StatusOK || !strings.Contains(htmlInit, "<h1>Timeline</h1>") || strings.Contains(htmlInit, `id="frontPageTimeline"`) {
-		t.Fatalf("expected clean empty-state Timeline home page before synthesis, status=%d", stInit)
+		t.Fatalf("expected fallback Timeline home page before synthesis, status=%d", stInit)
+	}
+	if !strings.Contains(htmlInit, `id="frontPageCommitFallback"`) || !strings.Contains(htmlInit, `id="timelineLlmHint"`) {
+		t.Fatalf("expected #frontPageCommitFallback and #timelineLlmHint when synthesizer is disabled")
 	}
 
 	mockGemini := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

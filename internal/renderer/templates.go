@@ -140,10 +140,11 @@ func rootRelativePathFromURL(raw string) string {
 const FrontPageTimelineLimit = 20
 
 type HomePageData struct {
-	Book            *RenderedBook
-	BaseURL         string
-	ShowAllTimeline bool
-	CanonicalRoute  string
+	Book                          *RenderedBook
+	BaseURL                       string
+	ShowAllTimeline               bool
+	CanonicalRoute                string
+	BriefingSynthesizerConfigured bool
 }
 
 func (d HomePageData) ActiveChapterSlug() string {
@@ -217,6 +218,91 @@ func (d HomePageData) OlderTimelineCount() int {
 
 func (d HomePageData) CanCollapseTimeline() bool {
 	return d.ShowAllTimeline && d.Book != nil && len(d.Book.TimelineEntries) > FrontPageTimelineLimit
+}
+
+// ShowTimelineLLMHint reports whether the front page should display a subtle
+// operator hint explaining that configuring Gemini or Vertex AI enables
+// synthesized milestone summaries.
+func (d HomePageData) ShowTimelineLLMHint() bool {
+	return d.Book != nil && len(d.Book.TimelineEntries) == 0 && !d.BriefingSynthesizerConfigured
+}
+
+// FrontPageFallbackCommits returns recent Git commits adapted into
+// TimelineMilestoneView items when no AI-synthesized milestones exist yet.
+func (d HomePageData) FrontPageFallbackCommits() []TimelineMilestoneView {
+	if d.Book == nil || len(d.Book.TimelineEntries) > 0 || len(d.Book.RecentCommits) == 0 {
+		return nil
+	}
+	commits := d.Book.RecentCommits
+	if !d.ShowAllTimeline && len(commits) > FrontPageTimelineLimit {
+		commits = commits[:FrontPageTimelineLimit]
+	}
+	out := make([]TimelineMilestoneView, 0, len(commits))
+	for _, c := range commits {
+		title, summary := splitCommitSubjectAndBody(c.CommitMessage)
+		if title == "" {
+			title = "Update book"
+		}
+		var links []BriefingChapterLink
+		seen := make(map[string]bool)
+		for _, path := range c.FilesChanged {
+			slug := commitFilePathToSlug(path)
+			if slug == "" || seen[slug] {
+				continue
+			}
+			if ch, ok := d.Book.BySlug[slug]; ok && ch != nil {
+				seen[slug] = true
+				links = append(links, BriefingChapterLink{
+					Slug:  slug,
+					Label: FormatBriefingChapterChip(ch.Title),
+				})
+			}
+		}
+		out = append(out, TimelineMilestoneView{
+			StartRevision:  c.RevisionNumber,
+			EndRevision:    c.RevisionNumber,
+			StartCommitSHA: c.ShortSHA,
+			EndCommitSHA:   c.ShortSHA,
+			TimestampISO:   c.TimestampISO,
+			CommitCount:    1,
+			Title:          title,
+			Summary:        summary,
+			Chapters:       links,
+			Authors:        strings.TrimSpace(c.AuthorName),
+		})
+	}
+	return out
+}
+
+func (d HomePageData) HasMoreFallbackCommits() bool {
+	return !d.ShowAllTimeline && d.Book != nil && len(d.Book.TimelineEntries) == 0 && len(d.Book.RecentCommits) > FrontPageTimelineLimit
+}
+
+func splitCommitSubjectAndBody(msg string) (string, string) {
+	trimmed := strings.TrimSpace(msg)
+	if trimmed == "" {
+		return "", ""
+	}
+	idx := strings.IndexByte(trimmed, '\n')
+	if idx < 0 {
+		return trimmed, ""
+	}
+	subject := strings.TrimSpace(trimmed[:idx])
+	body := strings.TrimSpace(trimmed[idx+1:])
+	return subject, body
+}
+
+func commitFilePathToSlug(path string) string {
+	p := strings.TrimSpace(path)
+	p = strings.TrimPrefix(p, "src/")
+	if !strings.HasSuffix(p, ".md") {
+		return ""
+	}
+	slug := strings.TrimSuffix(p, ".md")
+	if slug == "" || strings.EqualFold(slug, "SUMMARY") || strings.EqualFold(slug, "STYLE_GUIDE") {
+		return ""
+	}
+	return slug
 }
 
 func (d HomePageData) JSONLDDiscovery() template.HTML {

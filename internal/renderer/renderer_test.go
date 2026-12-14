@@ -1467,3 +1467,125 @@ func TestKoreanLocalization_TopbarPagerAndPermalinkCopied(t *testing.T) {
 		}
 	}
 }
+
+func TestHomePage_CommitFallbackAndOptionalLLMHint(t *testing.T) {
+	ch := &renderer.ChapterView{
+		Slug:  "01-system-architecture",
+		Title: "Chapter 1: System Architecture",
+	}
+	book := &renderer.RenderedBook{
+		BookTitle:          "Atlas Handbook",
+		BookLanguage:       "en",
+		HeadCommitSHA:      "a1b2c3d",
+		HeadRevisionNumber: 2,
+		Chapters:           []*renderer.ChapterView{ch},
+		BySlug:             map[string]*renderer.ChapterView{ch.Slug: ch},
+		RecentCommits: []renderer.CommitSummaryView{
+			{
+				ShortSHA:       "a1b2c3d",
+				FullSHA:        "a1b2c3d000000000000000000000000000000000",
+				RevisionNumber: 2,
+				AuthorName:     "Alice Chen",
+				TimestampISO:   "2026-12-14T10:00:00Z",
+				CommitMessage:  "Document single-binary storage architecture\n\nIncludes SQLite WAL notes.",
+				FilesChanged:   []string{"src/01-system-architecture.md", "src/SUMMARY.md"},
+			},
+		},
+	}
+
+	// 1. Without LLM configured or synthesized milestones: render commit fallback + subtle LLM hint.
+	enOut, err := renderer.RenderHomePage(renderer.HomePageData{
+		Book:                          book,
+		BaseURL:                       "https://example.com",
+		BriefingSynthesizerConfigured: false,
+	})
+	if err != nil {
+		t.Fatalf("RenderHomePage fallback en: %v", err)
+	}
+	enHTML := string(enOut)
+	for _, want := range []string{
+		`id="timelineLlmHint"`,
+		"--gemini-api-key",
+		`id="frontPageCommitFallback"`,
+		"Document single-binary storage architecture",
+		"Includes SQLite WAL notes.",
+		"Alice Chen",
+		`href="/chapters/01-system-architecture"`,
+		"Ch. 1 · System Architecture",
+		"1 commit",
+	} {
+		if !strings.Contains(enHTML, want) {
+			t.Errorf("fallback home HTML missing %q", want)
+		}
+	}
+	if strings.Contains(enHTML, `id="frontPageTimeline"`) {
+		t.Errorf("fallback home HTML must not emit synthesized #frontPageTimeline id")
+	}
+
+	// 2. Korean localization renders localized LLM hint and commit fallback lead.
+	book.BookLanguage = "ko"
+	koOut, err := renderer.RenderHomePage(renderer.HomePageData{
+		Book:                          book,
+		BaseURL:                       "https://example.com",
+		BriefingSynthesizerConfigured: false,
+	})
+	if err != nil {
+		t.Fatalf("RenderHomePage fallback ko: %v", err)
+	}
+	for _, want := range []string{
+		`id="timelineLlmHint"`,
+		"AI 요약 타임라인 옵션:",
+		"최근 Git 커밋 이력을 시간순으로 표시합니다.",
+		`id="frontPageCommitFallback"`,
+	} {
+		if !strings.Contains(string(koOut), want) {
+			t.Errorf("Korean fallback home HTML missing %q", want)
+		}
+	}
+
+	// 3. When LLM synthesizer IS configured, hide the setup hint while still showing commit fallback before synthesis finishes.
+	book.BookLanguage = "en"
+	cfgOut, err := renderer.RenderHomePage(renderer.HomePageData{
+		Book:                          book,
+		BaseURL:                       "https://example.com",
+		BriefingSynthesizerConfigured: true,
+	})
+	if err != nil {
+		t.Fatalf("RenderHomePage configured: %v", err)
+	}
+	if strings.Contains(string(cfgOut), `id="timelineLlmHint"`) {
+		t.Errorf("expected #timelineLlmHint to be hidden when BriefingSynthesizerConfigured=true")
+	}
+	if !strings.Contains(string(cfgOut), `id="frontPageCommitFallback"`) {
+		t.Errorf("expected #frontPageCommitFallback before first milestone is synthesized")
+	}
+
+	// 4. Once synthesized milestones exist, render #frontPageTimeline and hide fallback and LLM hint.
+	book.TimelineEntries = []renderer.TimelineMilestoneView{
+		{
+			StartRevision: 1,
+			EndRevision:   2,
+			EndCommitSHA:  "a1b2c3d",
+			TimestampISO:  "2026-12-14T10:00:00Z",
+			CommitCount:   2,
+			Title:         "Initial Architecture Milestone",
+			Summary:       "Synthesized milestone summary.",
+			Authors:       "Alice Chen",
+		},
+	}
+	msOut, err := renderer.RenderHomePage(renderer.HomePageData{
+		Book:                          book,
+		BaseURL:                       "https://example.com",
+		BriefingSynthesizerConfigured: false,
+	})
+	if err != nil {
+		t.Fatalf("RenderHomePage milestones: %v", err)
+	}
+	msHTML := string(msOut)
+	if !strings.Contains(msHTML, `id="frontPageTimeline"`) {
+		t.Errorf("expected #frontPageTimeline when milestones exist")
+	}
+	if strings.Contains(msHTML, `id="frontPageCommitFallback"`) || strings.Contains(msHTML, `id="timelineLlmHint"`) {
+		t.Errorf("expected fallback list and LLM hint to stay hidden once milestones exist")
+	}
+}

@@ -126,7 +126,7 @@
       {{if .Authors}}<span class="editorial-briefing-authors">· {{.Authors}}</span>{{end}}
     </div>
     <div class="timeline-title">{{.Title}}</div>
-    <p class="timeline-summary">{{.Summary}}</p>
+    {{if .Summary}}<p class="timeline-summary">{{.Summary}}</p>{{end}}
     {{if .Chapters}}
     <div class="editorial-briefing-item-links">
       {{range .Chapters}}

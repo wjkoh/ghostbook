@@ -22,8 +22,8 @@ func TestUIStrings_EnKoKeyParityAndTemplateUsage(t *testing.T) {
 		if _, ok := enDict[k]; !ok {
 			t.Errorf("key %q exists in ko uiStrings but is missing in en", k)
 		}
-		// timeline_lead_prefix is intentionally empty in Korean word order.
-		if v == "" && k != "timeline_lead_prefix" {
+		// timeline_*_lead_prefix keys are intentionally empty in Korean word order.
+		if v == "" && k != "timeline_lead_prefix" && k != "timeline_fallback_lead_prefix" {
 			t.Errorf("ko uiStrings[%q] must not be empty", k)
 		}
 	}

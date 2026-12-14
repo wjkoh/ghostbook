@@ -42,7 +42,13 @@
           </a>
           <span>· {{len .Book.Chapters}} {{if eq (len .Book.Chapters) 1}}{{ui $lang "chapter_singular"}}{{else}}{{ui $lang "chapter_plural"}}{{end}}</span>
           <span>· {{formatNumber .TotalWords}} {{ui $lang "words_unit"}}</span>
+          {{if gt (len .Book.TimelineEntries) 0}}
           <span>· {{len .Book.TimelineEntries}} {{if eq (len .Book.TimelineEntries) 1}}{{ui $lang "milestone_singular"}}{{else}}{{ui $lang "milestone_plural"}}{{end}}</span>
+          {{else if gt (len .Book.RecentCommits) 0}}
+          <span>· {{len .Book.RecentCommits}} {{if eq (len .Book.RecentCommits) 1}}{{ui $lang "commit_singular"}}{{else}}{{ui $lang "commit_plural"}}{{end}}</span>
+          {{else}}
+          <span>· 0 {{ui $lang "milestone_plural"}}</span>
+          {{end}}
         </div>
         <div class="provenance-actions">
           <a href="/feed.xml" class="provenance-chip" title="Subscribe to Timeline milestones via RSS 2.0">{{ui $lang "rss_feed"}}</a>
@@ -52,12 +58,22 @@
 
       <article class="book-prose" id="frontPageBriefing">
         <h1>{{ui $lang "timeline"}}</h1>
+        {{if .FrontPageTimelineEntries}}
         <p class="home-lead">{{ui $lang "timeline_lead_prefix"}}{{.Book.DisplayTitle}}{{ui $lang "timeline_lead_suffix"}}</p>
+        {{else if .FrontPageFallbackCommits}}
+        <p class="home-lead">{{ui $lang "timeline_fallback_lead_prefix"}}{{.Book.DisplayTitle}}{{ui $lang "timeline_fallback_lead_suffix"}}</p>
+        {{else}}
+        <p class="home-lead">{{ui $lang "timeline_lead_prefix"}}{{.Book.DisplayTitle}}{{ui $lang "timeline_lead_suffix"}}</p>
+        {{end}}
 
         {{if gt .Book.PendingTimelineCommits 0}}
         <div class="timeline-pending-banner" id="timelinePendingBanner">
           <span><strong>{{ui $lang "active_session"}}</strong> {{.Book.PendingTimelineCommits}} recent {{if eq .Book.PendingTimelineCommits 1}}commit{{else}}commits{{end}} ({{if eq .Book.PendingStartRevision .Book.PendingEndRevision}}r{{.Book.PendingEndRevision}}{{else}}r{{.Book.PendingStartRevision}} → r{{.Book.PendingEndRevision}}{{end}}) settling before next timeline update.</span>
           <a href="/changelog" class="provenance-chip">{{ui $lang "commit_log_arrow"}}</a>
+        </div>
+        {{else if .ShowTimelineLLMHint}}
+        <div class="timeline-pending-banner timeline-llm-hint" id="timelineLlmHint">
+          <span><strong>{{ui $lang "timeline_llm_hint_lead"}}</strong> {{ui $lang "timeline_llm_hint_body"}}</span>
         </div>
         {{end}}
 
@@ -71,6 +87,15 @@
         <p class="timeline-more-link" id="timelineMoreLink">Showing latest {{.FrontPageTimelineLimitValue}} of {{len .Book.TimelineEntries}} milestones · <a href="{{.ExpandAllPath}}">Show {{.OlderTimelineCount}} older {{if eq .OlderTimelineCount 1}}milestone{{else}}milestones{{end}} →</a></p>
         {{else if .CanCollapseTimeline}}
         <p class="timeline-more-link" id="timelineMoreLink">Showing all {{len .Book.TimelineEntries}} milestones · <a href="{{.CanonicalURLPath}}">Show latest {{.FrontPageTimelineLimitValue}} only</a></p>
+        {{end}}
+        {{else if .FrontPageFallbackCommits}}
+        <ol class="timeline-feed" id="frontPageCommitFallback">
+          {{range .FrontPageFallbackCommits}}
+          {{template "timeline_milestone" .}}
+          {{end}}
+        </ol>
+        {{if .HasMoreFallbackCommits}}
+        <p class="timeline-more-link" id="timelineMoreLink"><a href="/changelog">{{ui $lang "commit_log_arrow"}}</a></p>
         {{end}}
         {{else}}
         <p class="timeline-empty-note">No multi-commit milestones synthesized yet. Inspect the <a href="/changelog">Git Commit Log</a> or start reading below.</p>
