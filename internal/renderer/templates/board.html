@@ -263,6 +263,9 @@
                 <td style="white-space:nowrap;"><button type="button" class="board-copy-btn" data-copy-prompt="{{.AIPrompt}}" data-label-default="{{ui $lang "board_copy_prompt"}}" data-label-copied="{{ui $lang "board_copied"}}">{{ui $lang "board_copy_prompt"}}</button></td>
               </tr>
               {{end}}
+              <tr class="board-table-empty-row" id="boardTableEmptyRow"{{if .OpenItems}} hidden{{end}}>
+                <td colspan="6" class="board-col-empty">{{ui $lang "board_empty"}}</td>
+              </tr>
             </tbody>
           </table>
         </div>

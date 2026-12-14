@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -431,10 +432,21 @@ func TestBrowserEndToEnd_BT01_to_BT05(t *testing.T) {
 			t.Fatalf("expected Chapter 1 H1 title, got %q", title)
 		}
 
-		// Verify active chapter automatically unfolds H2 section links (A., B., ...) in the left sidebar
-		firstSectionText := cdp.evalString(t, `document.querySelector('#activeChapterOutline .toc-section-link').textContent`)
-		if !strings.HasPrefix(firstSectionText, "A. ") {
-			t.Fatalf("expected active chapter H2 section link in sidebar to start with 'A. ', got %q", firstSectionText)
+		// Verify active chapter automatically unfolds H2 section links matching body heading text verbatim
+		sectionMatch := cdp.evalString(t, `(() => {
+			const h2 = document.querySelector('#chapterProse h2');
+			const link = document.querySelector('#activeChapterOutline .toc-section-link span');
+			if (!h2 || !link) return 'missing';
+			const clone = h2.cloneNode(true);
+			clone.querySelectorAll('.heading-anchor').forEach(el => el.remove());
+			const bodyText = clone.textContent.trim();
+			const sideText = link.textContent.trim();
+			if (bodyText !== sideText) return 'mismatch:' + sideText + '!==' + bodyText;
+			if (/^[A-Z]\.\s/.test(sideText) && !/^[A-Z]\.\s/.test(bodyText)) return 'unexpected-alpha:' + sideText;
+			return 'ok';
+		})()`)
+		if sectionMatch != "ok" {
+			t.Fatalf("expected active chapter H2 sidebar outline to match body heading verbatim, got %q", sectionMatch)
 		}
 
 		// Verify zero horizontal overflow on desktop
@@ -1432,6 +1444,297 @@ func TestBrowserEndToEnd_BFCacheStateSync(t *testing.T) {
 	})()`)
 	if mobileBack != "true|false|false" {
 		t.Fatalf("mobile bfcache Back drawer mismatch: got %q, want true|false|false", mobileBack)
+	}
+
+	cdp.assertNoBrowserErrors(t, ts.URL)
+}
+
+func TestBrowserEndToEnd_OutlineHierarchyCopyAndSlidesMetadata(t *testing.T) {
+	ts, eng, _ := setupTestServer(t)
+	ctx := context.Background()
+
+	// 1. Create a chapter with orphan H3 before H2, numbered H2 ("7. ..."), dotted H3 ("7.1 ..."),
+	// unnumbered H2/H3, and an overdue TODO callout.
+	if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
+		Slug:  "appendix-l-benchmarks",
+		Title: "Appendix L: Platform Page Benchmarks",
+		InitialMarkdown: strings.Join([]string{
+			"# Appendix L: Platform Page Benchmarks",
+			"",
+			"### Leading Context Note",
+			"",
+			"Intro note before first H2.",
+			"",
+			"## 7. Visual Layout & SVG Patterns",
+			"",
+			"### 7.1 Fourteen-Screenshot Visual Anatomy",
+			"",
+			"> **[TODO · Alice Chen · 2025-01-10]:** Verify dotted subsection anchor jump.",
+			"",
+			"## Unnumbered Takeaways",
+			"",
+			"### Compact Action Bar",
+			"",
+			"Body text.",
+		}, "\n"),
+		CommitMessage: "Add Appendix L for outline fidelity test",
+	}); err != nil {
+		t.Fatalf("CreateChapter appendix-l-benchmarks: %v", err)
+	}
+
+	// 2. Create a 3-level nested chapter hierarchy (depth 0 -> depth 1 -> depth 2) and an unrelated branch.
+	if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
+		Slug:            "tree-parent",
+		Title:           "Chapter 10: Tree Parent",
+		InitialMarkdown: "# Chapter 10: Tree Parent\n\n## Overview\n\nParent body.\n",
+		CommitMessage:   "Add depth-0 parent chapter",
+	}); err != nil {
+		t.Fatalf("CreateChapter tree-parent: %v", err)
+	}
+	if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
+		Slug:            "tree-child",
+		Title:           "Chapter 10.1: Tree Child",
+		ParentSlug:      "tree-parent",
+		InitialMarkdown: "# Chapter 10.1: Tree Child\n\n## Details\n\nChild body.\n",
+		CommitMessage:   "Add depth-1 child chapter",
+	}); err != nil {
+		t.Fatalf("CreateChapter tree-child: %v", err)
+	}
+	if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
+		Slug:            "tree-grandchild",
+		Title:           "Appendix L.1: Prototype UX Benchmark Audit",
+		ParentSlug:      "tree-child",
+		InitialMarkdown: "# Appendix L.1: Prototype UX Benchmark Audit\n\n## Audit Summary\n\nGrandchild body.\n",
+		CommitMessage:   "Add depth-2 grandchild chapter",
+	}); err != nil {
+		t.Fatalf("CreateChapter tree-grandchild: %v", err)
+	}
+	if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
+		Slug:            "other-parent",
+		Title:           "Chapter 11: Other Parent",
+		InitialMarkdown: "# Chapter 11: Other Parent\n\nOther parent.\n",
+		CommitMessage:   "Add unrelated depth-0 chapter",
+	}); err != nil {
+		t.Fatalf("CreateChapter other-parent: %v", err)
+	}
+	if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
+		Slug:            "other-child",
+		Title:           "Chapter 11.1: Other Child",
+		ParentSlug:      "other-parent",
+		InitialMarkdown: "# Chapter 11.1: Other Child\n\nOther child.\n",
+		CommitMessage:   "Add unrelated depth-1 chapter",
+	}); err != nil {
+		t.Fatalf("CreateChapter other-child: %v", err)
+	}
+
+	// 3. Create a Draft slide chapter to test clean PDF /Title metadata and document.title restoration.
+	if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
+		Slug:  "draft-referral-deck",
+		Title: "Draft: Investor Referral Deck",
+		InitialMarkdown: strings.Join([]string{
+			"# Draft: Investor Referral Deck",
+			"",
+			"```svg slide",
+			`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540"><title>Slide One</title><rect width="960" height="540" fill="#ffffff"/><text x="80" y="140" font-size="36" fill="#111111">Investor Referral Deck</text></svg>`,
+			"```",
+		}, "\n"),
+		CommitMessage: "Add draft slide deck chapter",
+	}); err != nil {
+		t.Fatalf("CreateChapter draft-referral-deck: %v", err)
+	}
+
+	cdp := startChromeCDP(t, ts.URL+"/")
+	cdp.setViewport(t, 1440, 900, false)
+
+	// A. Sidebar outline matches body headings verbatim (no G. rewrite, no "a. 7.1" double prefix, orphan H3 kept)
+	cdp.navigate(t, ts.URL+"/chapters/appendix-l-benchmarks")
+	outlineCheck := cdp.evalString(t, `(() => {
+		const outline = document.getElementById('activeChapterOutline');
+		if (!outline) return 'missing-outline';
+		const links = Array.from(outline.querySelectorAll('a'));
+		const labels = links.map(a => {
+			const sp = a.querySelector('span');
+			return (sp ? sp.textContent : a.textContent).trim();
+		});
+		const want = [
+			'Leading Context Note',
+			'7. Visual Layout & SVG Patterns',
+			'7.1 Fourteen-Screenshot Visual Anatomy',
+			'Unnumbered Takeaways',
+			'Compact Action Bar'
+		];
+		if (JSON.stringify(labels) !== JSON.stringify(want)) {
+			return 'labels:' + JSON.stringify(labels);
+		}
+		if (links[0].classList.contains('sub-folded')) {
+			return 'orphan-h3-folded';
+		}
+		for (const a of links) {
+			const id = a.getAttribute('data-target-id');
+			if (!id || !document.getElementById(id)) return 'broken-target:' + id;
+		}
+		return 'ok';
+	})()`)
+	if outlineCheck != "ok" {
+		t.Fatalf("sidebar outline fidelity check failed: %s", outlineCheck)
+	}
+
+	// A2. Stale editorial callout badge localizes cleanly when <html lang="ko">
+	koStaleCheck := cdp.evalString(t, `(() => {
+		const prevLang = document.documentElement.lang;
+		document.querySelectorAll('.editorial-callout-stale').forEach(el => el.remove());
+		document.documentElement.lang = 'ko';
+		annotateStaleEditorialCallouts();
+		const koText = (document.querySelector('.editorial-callout-stale')?.textContent || '').trim();
+		document.documentElement.lang = prevLang;
+		if (!koText.endsWith('일 경과')) return 'bad-ko-stale:' + koText;
+		return 'ok';
+	})()`)
+	if koStaleCheck != "ok" {
+		t.Fatalf("Korean stale callout badge check failed: %s", koStaleCheck)
+	}
+
+	// B. Rapid double-click on Copy Permalink must NOT corrupt button label permanently
+	permalinkCheck := cdp.evalString(t, `(() => {
+		const btn = document.getElementById('btnCopyPermalink');
+		if (!btn) return 'missing';
+		const initial = btn.textContent;
+		const origClip = navigator.clipboard;
+		Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+		document.execCommand = () => true;
+		btn.click();
+		const afterFirst = btn.textContent;
+		btn.click();
+		const afterSecond = btn.textContent;
+		const storedOrig = btn.dataset.origLabel || '';
+		Object.defineProperty(navigator, 'clipboard', { configurable: true, value: origClip });
+		if (afterFirst !== '✓ Permalink Copied' || afterSecond !== '✓ Permalink Copied') {
+			return 'copied-state:' + afterFirst + '|' + afterSecond;
+		}
+		if (storedOrig !== initial) {
+			return 'corrupted-orig:' + storedOrig + '!==' + initial;
+		}
+		return 'ok';
+	})()`)
+	if permalinkCheck != "ok" {
+		t.Fatalf("permalink double-click check failed: %s", permalinkCheck)
+	}
+
+	// C. Depth-2 grandchild chapter keeps its depth-1 parent visible while collapsing unrelated depth-1 chapters,
+	//    and sidebar formats "Appendix L.1:" -> "L.1 ..." and "Chapter 10.1:" -> "10.1 ..." cleanly.
+	cdp.navigate(t, ts.URL+"/chapters/tree-grandchild")
+	depthCheck := cdp.evalString(t, `(() => {
+		const child = document.querySelector('#bookSidebar .toc-item[data-slug="tree-child"]');
+		const grand = document.querySelector('#bookSidebar .toc-item[data-slug="tree-grandchild"]');
+		const other = document.querySelector('#bookSidebar .toc-item[data-slug="other-child"]');
+		if (!child || !grand || !other) return 'missing-items';
+		if (child.classList.contains('sub-collapsed')) return 'depth1-parent-collapsed';
+		if (grand.classList.contains('sub-collapsed')) return 'depth2-active-collapsed';
+		if (!other.classList.contains('sub-collapsed')) return 'unrelated-child-not-collapsed';
+		const childLabel = child.textContent.trim();
+		const grandLabel = grand.textContent.trim();
+		if (childLabel !== '10.1 Tree Child') return 'bad-child-label:' + childLabel;
+		if (grandLabel !== 'L.1 Prototype UX Benchmark Audit') return 'bad-grand-label:' + grandLabel;
+		return 'ok';
+	})()`)
+	if depthCheck != "ok" {
+		t.Fatalf("depth-2 TOC folding & dotted title check failed: %s", depthCheck)
+	}
+
+	// D. Action Board: Table view empty state on zero filter matches + board-copy-btn fallback without navigator.clipboard
+	cdp.navigate(t, ts.URL+"/board?view=list")
+	boardCheck := cdp.evalString(t, `(() => {
+		const emptyRow = document.getElementById('boardTableEmptyRow');
+		const search = document.getElementById('boardSearchInput');
+		const copyBtn = document.querySelector('#boardTableView .board-copy-btn');
+		if (!emptyRow || !search || !copyBtn) return 'missing-board-els';
+		if (!emptyRow.hidden) return 'empty-row-visible-initially';
+		const origClip = navigator.clipboard;
+		Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+		document.execCommand = () => true;
+		copyBtn.click();
+		const copiedText = copyBtn.textContent.trim();
+		copyBtn.click();
+		Object.defineProperty(navigator, 'clipboard', { configurable: true, value: origClip });
+		if (copiedText !== 'Copied') return 'board-copy-fallback-failed:' + copiedText;
+		search.value = 'zzznomatch999';
+		search.dispatchEvent(new Event('input', { bubbles: true }));
+		if (emptyRow.hidden) return 'empty-row-still-hidden-on-no-match';
+		search.value = '';
+		search.dispatchEvent(new Event('input', { bubbles: true }));
+		if (!emptyRow.hidden) return 'empty-row-not-rehidden';
+		return 'ok';
+	})()`)
+	if boardCheck != "ok" {
+		t.Fatalf("board table empty state & copy fallback check failed: %s", boardCheck)
+	}
+
+	// E. Guide copy button rapid double-click keeps original label in dataset.origLabel
+	cdp.navigate(t, ts.URL+"/guide")
+	guideCopyCheck := cdp.evalString(t, `(() => {
+		const btn = document.querySelector('[data-copy-target="claudeMcpUrl"]');
+		if (!btn) return 'missing';
+		const initial = btn.textContent;
+		const origClip = navigator.clipboard;
+		Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+		document.execCommand = () => true;
+		btn.click();
+		btn.click();
+		Object.defineProperty(navigator, 'clipboard', { configurable: true, value: origClip });
+		if (btn.textContent !== '✓ Copied!') return 'not-copied:' + btn.textContent;
+		if (btn.dataset.origLabel !== initial) return 'corrupted:' + btn.dataset.origLabel;
+		return 'ok';
+	})()`)
+	if guideCopyCheck != "ok" {
+		t.Fatalf("guide double-click copy check failed: %s", guideCopyCheck)
+	}
+
+	// F. Save Slides PDF sanitizes document.title (strips "Draft:" and "· Book Title") during print
+	//    so PDF /Title metadata does not leak internal book names, and restores document.title on afterprint.
+	cdp.navigate(t, ts.URL+"/chapters/draft-referral-deck")
+	slideTitleCheck := cdp.evalWithUserGesture(t, `(() => {
+		const origTitle = document.title;
+		const origPrint = window.print;
+		let titleDuringPrint = '';
+		window.print = () => { titleDuringPrint = document.title; };
+		document.getElementById('btnChapterPrintSlides').click();
+		window.print = origPrint;
+		return JSON.stringify({ origTitle, titleDuringPrint });
+	})()`)
+	if !strings.Contains(slideTitleCheck, `"titleDuringPrint":"Investor Referral Deck"`) {
+		t.Fatalf("expected Save Slides PDF to set clean document.title 'Investor Referral Deck', got %s", slideTitleCheck)
+	}
+	rawPDF, err := cdp.call("Page.printToPDF", map[string]any{
+		"preferCSSPageSize":   true,
+		"printBackground":     true,
+		"displayHeaderFooter": false,
+	})
+	if err != nil {
+		t.Fatalf("Page.printToPDF draft-referral-deck: %v", err)
+	}
+	var pdfRes struct {
+		Data string `json:"data"`
+	}
+	if err := json.Unmarshal(rawPDF, &pdfRes); err != nil {
+		t.Fatalf("unmarshal printToPDF: %v", err)
+	}
+	pdfBytes, err := base64.StdEncoding.DecodeString(pdfRes.Data)
+	if err != nil {
+		t.Fatalf("decode printToPDF: %v", err)
+	}
+	if bytes.Contains(pdfBytes, []byte("Draft:")) {
+		t.Errorf("slides-only PDF metadata leaked 'Draft:' prefix")
+	}
+	if !bytes.Contains(pdfBytes, []byte("Investor Referral Deck")) {
+		t.Errorf("slides-only PDF metadata missing clean title 'Investor Referral Deck'")
+	}
+
+	restoredTitle := cdp.evalString(t, `(() => {
+		window.dispatchEvent(new Event('afterprint'));
+		return document.title;
+	})()`)
+	if !strings.HasPrefix(restoredTitle, "Draft: Investor Referral Deck · ") {
+		t.Fatalf("expected document.title restored after afterprint, got %q", restoredTitle)
 	}
 
 	cdp.assertNoBrowserErrors(t, ts.URL)

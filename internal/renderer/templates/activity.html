@@ -12,6 +12,7 @@
   {{template "custom_css_link" .}}
 </head>
 <body data-markdown-url="{{.MarkdownPath}}">
+{{$lang := .Book.DisplayLanguage}}
 {{template "skip_link" .}}
 {{template "announcement_bar" .}}
 <div class="layout-shell">
@@ -19,9 +20,9 @@
   <div class="main-column">
     <header class="studio-topbar">
       <div class="topbar-left">
-        <button class="icon-btn" id="sidebarToggleBtn" title="Toggle Table of Contents">☰ Contents</button>
-        <a href="/timeline" class="studio-btn">← Timeline</a>
-        <a href="/changelog" class="studio-btn">Git Commit Log</a>
+        <button class="icon-btn" id="sidebarToggleBtn" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
+        <a href="/timeline" class="studio-btn">{{ui $lang "back_timeline"}}</a>
+        <a href="/changelog" class="studio-btn">{{ui $lang "commit_log"}}</a>
       </div>
       <div class="topbar-right">
         {{template "theme_select" .}}

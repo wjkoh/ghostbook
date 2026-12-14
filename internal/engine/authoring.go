@@ -20,7 +20,7 @@ import (
 const RecommendedMaxSVGBytes = 15 * 1024
 
 var (
-	headingPrefixLintRe = regexp.MustCompile(`(?i)^(?:(?:chapter|section|appendix)\s+[a-z0-9]+(?:\.[a-z0-9]+)*\s*[:.\-—]\s*|(?:introduction|preface|foreword|prologue|epilogue)\s*:\s*|\d+(?:\.\d+)*\s*[:.\-—]\s*)`)
+	headingPrefixLintRe = regexp.MustCompile(`(?i)^(?:(?:chapter|section|appendix)\s+[a-z0-9]+(?:\.[a-z0-9]+)*\s*[:.\-–—]\s*|(?:introduction|preface|foreword|prologue|epilogue)\s*:\s*|\d+(?:\.\d+)*\s*[:.\-–—]\s*|\d+(?:\.\d+)+\s+)`)
 	mdLinkTargetRe      = regexp.MustCompile(`!?\[[^\]]*\]\(\s*(?:<([^>\n]+)>|([^)\s]+))`)
 	mdRefLinkTargetRe   = regexp.MustCompile(`^\s*\[[^\]]+\]:\s*(?:<([^>\n]+)>|(\S+))`)
 	htmlSrcHrefRe       = regexp.MustCompile(`(?i)\b(?:src|href)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>"']+))`)

@@ -121,6 +121,8 @@ func extractAllBoardOpenItems(chapters []*renderer.ChapterView, now time.Time) (
 			continue
 		}
 		chapLabel := renderer.FormatBriefingChapterChip(ch.Title)
+		headingAnchors := renderer.ExtractHeadingAnchors(ch.Markdown)
+		anchorIdx := 0
 		inFence := false
 		currentHeading := ""
 		currentAnchor := ""
@@ -135,8 +137,14 @@ func extractAllBoardOpenItems(chapters []*renderer.ChapterView, now time.Time) (
 				continue
 			}
 			if hm := boardHeadingLineRe.FindStringSubmatch(trimmed); len(hm) == 3 {
-				currentHeading = strings.TrimSpace(strings.ReplaceAll(hm[2], "**", ""))
-				currentAnchor = slugifyHeadingAnchor(currentHeading)
+				if anchorIdx < len(headingAnchors) {
+					currentHeading = headingAnchors[anchorIdx].Text
+					currentAnchor = headingAnchors[anchorIdx].ID
+					anchorIdx++
+				} else {
+					currentHeading = cleanHeadingTitle(trimmed)
+					currentAnchor = slugifyHeadingAnchor(currentHeading)
+				}
 				continue
 			}
 			if !strings.HasPrefix(trimmed, ">") {
@@ -281,6 +289,7 @@ func toFrontPageOpenCallouts(boardItems []renderer.BoardItemView) []renderer.Ope
 			IsOverdue:   item.IsOverdue,
 			ChapterSlug: item.ChapterSlug,
 			ChapterName: item.ChapterName,
+			ChapterHref: item.ChapterHref,
 			Excerpt:     truncateUTF8(item.Excerpt, 160),
 		})
 	}

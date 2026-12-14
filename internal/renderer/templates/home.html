@@ -86,7 +86,7 @@
             {{range .Book.OpenCallouts}}
             <li class="open-callout-item">
               <span class="callout-kind-pill {{if eq .Kind "TODO"}}kind-todo{{else if eq .Kind "Question"}}kind-question{{else}}kind-comment{{end}}">{{.Kind}}</span>
-              <span class="open-callout-body">{{if .AuthorLabel}}<strong>{{.AuthorLabel}}</strong> · {{end}}<a href="/chapters/{{.ChapterSlug}}">{{.ChapterName}}</a>: {{.Excerpt}}{{if .IsOverdue}} <span class="editorial-callout-stale">{{.AgeDays}}{{ui $lang "board_overdue_suffix"}}</span>{{end}}</span>
+              <span class="open-callout-body">{{if .AuthorLabel}}<strong>{{.AuthorLabel}}</strong> · {{end}}<a href="{{if .ChapterHref}}{{.ChapterHref}}{{else}}/chapters/{{.ChapterSlug}}{{end}}">{{.ChapterName}}</a>: {{.Excerpt}}{{if .IsOverdue}} <span class="editorial-callout-stale">{{.AgeDays}}{{ui $lang "board_overdue_suffix"}}</span>{{end}}</span>
             </li>
             {{end}}
           </ul>

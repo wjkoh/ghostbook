@@ -875,8 +875,8 @@ func (d DiagramPageData) JSONLDDiscovery() template.HTML {
 
 var (
 	sidebarPartPrefixRe    = regexp.MustCompile(`(?i)^part\s+`)
-	sidebarChapterPrefixRe = regexp.MustCompile(`(?i)^chapter\s+(\d+(?:\.\d+)*)\s*[:.\-—]\s*`)
-	sidebarAppPrefixRe     = regexp.MustCompile(`(?i)^appendix\s+([A-Z0-9]+)\s*[:.\-—]\s*`)
+	sidebarChapterPrefixRe = regexp.MustCompile(`(?i)^chapter\s+(\d+(?:\.\d+)*)\s*[:.\-–—]\s*`)
+	sidebarAppPrefixRe     = regexp.MustCompile(`(?i)^appendix\s+([A-Z0-9]+(?:\.[A-Z0-9]+)*)\s*[:.\-–—]\s*`)
 	sidebarFrontPrefixRe   = regexp.MustCompile(`(?i)^(?:introduction|preface|foreword|prologue|epilogue)\s*:\s*`)
 	tableSepSnippetRe      = regexp.MustCompile(`\|?\s*:?-{3,}:?\s*\|`)
 	tablePipeSnippetRe     = regexp.MustCompile(`\s+\|\s+`)
@@ -923,13 +923,20 @@ func FormatSidebarPartTitle(raw string) string {
 	return sidebarPartPrefixRe.ReplaceAllString(strings.TrimSpace(raw), "")
 }
 
+func formatSidebarLabelPrefix(code string) string {
+	if strings.Contains(code, ".") {
+		return code + " "
+	}
+	return code + ". "
+}
+
 func FormatSidebarChapterTitle(raw string) string {
 	s := strings.TrimSpace(raw)
-	if sidebarChapterPrefixRe.MatchString(s) {
-		return sidebarChapterPrefixRe.ReplaceAllString(s, "$1. ")
+	if m := sidebarChapterPrefixRe.FindStringSubmatchIndex(s); len(m) >= 4 {
+		return formatSidebarLabelPrefix(s[m[2]:m[3]]) + s[m[1]:]
 	}
-	if sidebarAppPrefixRe.MatchString(s) {
-		return sidebarAppPrefixRe.ReplaceAllString(s, "$1. ")
+	if m := sidebarAppPrefixRe.FindStringSubmatchIndex(s); len(m) >= 4 {
+		return formatSidebarLabelPrefix(s[m[2]:m[3]]) + s[m[1]:]
 	}
 	return sidebarFrontPrefixRe.ReplaceAllString(s, "")
 }

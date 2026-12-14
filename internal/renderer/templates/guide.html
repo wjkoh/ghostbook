@@ -12,6 +12,7 @@
   {{template "custom_css_link" .}}
 </head>
 <body data-base-url="{{.BaseURL}}" data-mcp-name="{{.Book.DisplayMCPName}}" data-markdown-url="{{.MarkdownPath}}"{{if .AuthDisplayName}} data-auth-name="{{.AuthDisplayName}}"{{end}}>
+{{$lang := .Book.DisplayLanguage}}
 {{template "skip_link" .}}
 {{template "announcement_bar" .}}
 <div class="layout-shell">
@@ -20,8 +21,8 @@
   <div class="main-column">
     <header class="studio-topbar">
       <div class="topbar-left">
-        <button class="icon-btn" id="sidebarToggleBtn" title="Toggle Table of Contents">☰ Contents</button>
-        <a href="/" class="studio-btn">← Back to Reader</a>
+        <button class="icon-btn" id="sidebarToggleBtn" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
+        <a href="/" class="studio-btn">{{ui $lang "back_to_reader"}}</a>
       </div>
       <div class="topbar-right">
         {{template "theme_select" .}}

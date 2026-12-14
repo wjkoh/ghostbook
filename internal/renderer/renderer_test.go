@@ -1336,3 +1336,131 @@ func TestAnnouncementBarRenderingAcrossTemplatesAndPrint_UT_ANN_02(t *testing.T)
 		t.Fatalf("studio.css @layer print missing .announcement-bar suppression")
 	}
 }
+
+func TestFormatSidebarAndBriefingTitles_DottedAppendicesAndEnDash(t *testing.T) {
+	sidebarCases := []struct {
+		in   string
+		want string
+	}{
+		{"Chapter 1: System Architecture", "1. System Architecture"},
+		{"Chapter 1.1: Legacy Bottlenecks", "1.1 Legacy Bottlenecks"},
+		{"Chapter 2 – Architecture", "2. Architecture"},
+		{"Appendix L: Platform Page Benchmarks", "L. Platform Page Benchmarks"},
+		{"Appendix L.1: Prototype UX Benchmark Audit", "L.1 Prototype UX Benchmark Audit"},
+		{"Appendix A.2.3 – Deep Dive", "A.2.3 Deep Dive"},
+		{"Introduction: Overview", "Overview"},
+	}
+	for _, tc := range sidebarCases {
+		if got := renderer.FormatSidebarChapterTitle(tc.in); got != tc.want {
+			t.Errorf("FormatSidebarChapterTitle(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+
+	chipCases := []struct {
+		in   string
+		want string
+	}{
+		{"Chapter 1: System Architecture", "Ch. 1 · System Architecture"},
+		{"Chapter 1.1: Legacy Bottlenecks", "Ch. 1.1 · Legacy Bottlenecks"},
+		{"Chapter 2 – Architecture", "Ch. 2 · Architecture"},
+		{"Appendix L: Platform Page Benchmarks", "App. L · Platform Page Benchmarks"},
+		{"Appendix L.1: Prototype UX Benchmark Audit", "App. L.1 · Prototype UX Benchmark Audit"},
+		{"Appendix A.2.3 – Deep Dive", "App. A.2.3 · Deep Dive"},
+	}
+	for _, tc := range chipCases {
+		if got := renderer.FormatBriefingChapterChip(tc.in); got != tc.want {
+			t.Errorf("FormatBriefingChapterChip(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestExtractHeadingAnchors_MatchesGoldmarkRenderedIDs(t *testing.T) {
+	md := strings.Join([]string{
+		"# Appendix L: Benchmarks",
+		"",
+		"## 7. Visual Layout & SVG Patterns",
+		"",
+		"### 7.1 API_V2 / Overview (\\$50M)",
+		"",
+		"## Summary",
+		"",
+		"### Summary",
+	}, "\n")
+
+	renderedHTML, _, _, _, err := renderer.RenderMarkdownToHTML(md)
+	if err != nil {
+		t.Fatalf("RenderMarkdownToHTML: %v", err)
+	}
+	anchors := renderer.ExtractHeadingAnchors(md)
+	if len(anchors) != 4 {
+		t.Fatalf("expected 4 H2/H3 anchors, got %d: %+v", len(anchors), anchors)
+	}
+	if anchors[0].Text != "7. Visual Layout & SVG Patterns" || anchors[1].Text != "7.1 API_V2 / Overview ($50M)" {
+		t.Fatalf("unexpected extracted heading text: %+v", anchors)
+	}
+	if anchors[2].ID == "" || anchors[3].ID == "" || anchors[2].ID == anchors[3].ID {
+		t.Fatalf("expected distinct Goldmark IDs for duplicate headings, got %+v", anchors[2:])
+	}
+	htmlStr := string(renderedHTML)
+	for _, a := range anchors {
+		wantAttr := `id="` + a.ID + `"`
+		if !strings.Contains(htmlStr, wantAttr) {
+			t.Errorf("rendered HTML missing extracted heading attribute %s (anchor=%+v)\nHTML:\n%s", wantAttr, a, htmlStr)
+		}
+	}
+}
+
+func TestKoreanLocalization_TopbarPagerAndPermalinkCopied(t *testing.T) {
+	chHTML, _, _, _, err := renderer.RenderMarkdownToHTML("# 1. 개요\n\n본문입니다.\n")
+	if err != nil {
+		t.Fatalf("RenderMarkdownToHTML: %v", err)
+	}
+	ch := &renderer.ChapterView{
+		Slug:           "01-intro",
+		Title:          "1. 개요",
+		RenderedHTML:   chHTML,
+		PrevSlug:       "00-preface",
+		PrevTitle:      "서문",
+		NextSlug:       "02-next",
+		NextTitle:      "다음 장",
+		LastCommitSHA:  "abc1234",
+		RevisionNumber: 2,
+	}
+	book := &renderer.RenderedBook{
+		BookTitle:     "테스트 북",
+		BookLanguage:  "ko",
+		HeadCommitSHA: "abc1234",
+		Chapters:      []*renderer.ChapterView{ch},
+		BySlug:        map[string]*renderer.ChapterView{ch.Slug: ch},
+	}
+
+	chOut, err := renderer.RenderChapterPage(renderer.ChapterPageData{Book: book, ActiveChapter: ch, BaseURL: "https://example.com"})
+	if err != nil {
+		t.Fatalf("RenderChapterPage ko: %v", err)
+	}
+	for _, want := range []string{`data-label-copied="✓ 영구 링크 복사됨"`, "← 이전 문서", "다음 문서 →"} {
+		if !strings.Contains(string(chOut), want) {
+			t.Errorf("Korean chapter.html missing %q", want)
+		}
+	}
+
+	actOut, err := renderer.RenderActivityPage(renderer.ActivityPageData{Book: book, BaseURL: "https://example.com"})
+	if err != nil {
+		t.Fatalf("RenderActivityPage ko: %v", err)
+	}
+	for _, want := range []string{"☰ 목차", "← 타임라인", "수정 이력"} {
+		if !strings.Contains(string(actOut), want) {
+			t.Errorf("Korean activity.html missing %q", want)
+		}
+	}
+
+	guideOut, err := renderer.RenderGuidePage(renderer.GuidePageData{Book: book, BaseURL: "https://example.com"})
+	if err != nil {
+		t.Fatalf("RenderGuidePage ko: %v", err)
+	}
+	for _, want := range []string{"☰ 목차", "← 리더로 돌아가기"} {
+		if !strings.Contains(string(guideOut), want) {
+			t.Errorf("Korean guide.html missing %q", want)
+		}
+	}
+}

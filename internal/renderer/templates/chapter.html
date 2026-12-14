@@ -167,7 +167,7 @@
   </style>
   {{end}}
 </head>
-<body data-active-slug="{{.ActiveChapter.Slug}}" data-active-rev="{{.ActiveChapter.LastCommitSHA}}" data-active-rev-num="{{.ActiveChapter.RevisionNumber}}" data-lifecycle-status="{{.ActiveChapter.LifecycleStatus}}" data-markdown-url="{{.MarkdownPath}}">
+<body data-active-slug="{{.ActiveChapter.Slug}}" data-active-title="{{.ActiveChapter.Title}}" data-active-rev="{{.ActiveChapter.LastCommitSHA}}" data-active-rev-num="{{.ActiveChapter.RevisionNumber}}" data-lifecycle-status="{{.ActiveChapter.LifecycleStatus}}" data-markdown-url="{{.MarkdownPath}}">
 {{template "skip_link" .}}
 {{if .ActiveChapter.HasSlides}}
 <section class="print-slides-deck" aria-hidden="true">
@@ -274,7 +274,7 @@
           <span>· {{formatNumber .ActiveChapter.WordCount}} {{ui $lang "words_unit"}}</span>
         </div>
         <div class="provenance-actions">
-          <button class="provenance-chip" id="btnCopyPermalink" title="Copy permanent link to revision r{{.ActiveChapter.RevisionNumber}} ({{.ActiveChapter.LastCommitSHA}})">{{ui $lang "copy_permalink"}}</button>
+          <button class="provenance-chip" id="btnCopyPermalink" data-label-copied="{{ui $lang "permalink_copied"}}" title="Copy permanent link to revision r{{.ActiveChapter.RevisionNumber}} ({{.ActiveChapter.LastCommitSHA}})">{{ui $lang "copy_permalink"}}</button>
         </div>
       </div>
 
@@ -343,14 +343,14 @@
       <nav class="chapter-pager">
         {{if .ActiveChapter.PrevSlug}}
         <a href="/chapters/{{.ActiveChapter.PrevSlug}}" class="pager-link">
-          <span class="pager-label">← Previous Chapter</span>
+          <span class="pager-label">{{ui $lang "prev_chapter"}}</span>
           <span class="pager-title">{{.ActiveChapter.PrevTitle}}</span>
         </a>
         {{else}}<div></div>{{end}}
 
         {{if .ActiveChapter.NextSlug}}
         <a href="/chapters/{{.ActiveChapter.NextSlug}}" class="pager-link" style="text-align:right;">
-          <span class="pager-label">Next Chapter →</span>
+          <span class="pager-label">{{ui $lang "next_chapter"}}</span>
           <span class="pager-title">{{.ActiveChapter.NextTitle}}</span>
         </a>
         {{end}}

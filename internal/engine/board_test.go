@@ -254,3 +254,64 @@ func TestBoardExtraction_EdgeCases_QuestionsFencesCollisionsAndLookback(t *testi
 		t.Fatalf("expected 0 resolved items beyond %d-day lookback, got %d", boardResolvedLookbackDays, len(oldRes))
 	}
 }
+
+func TestBoardExtraction_GoldmarkHeadingAnchorsAndLintDottedPrefix(t *testing.T) {
+	md := strings.Join([]string{
+		"# Appendix L.1: Prototype UX Benchmark Audit",
+		"",
+		"### 7.1 API_V2 / Overview",
+		"",
+		"> **[TODO · Alice Chen · 2026-12-08]:** Verify deep link anchor for dotted heading.",
+		"",
+		"## Summary",
+		"",
+		"### Summary",
+		"",
+		"> **[Comment · Bob Rivera · 2026-12-08]:** Verify duplicate heading anchor suffix.",
+	}, "\n")
+
+	renderedHTML, _, _, _, err := renderer.RenderMarkdownToHTML(md)
+	if err != nil {
+		t.Fatalf("RenderMarkdownToHTML: %v", err)
+	}
+	chapters := []*renderer.ChapterView{{
+		Slug:         "appendix-l-1",
+		Title:        "Appendix L.1: Prototype UX Benchmark Audit",
+		Markdown:     md,
+		RenderedHTML: renderedHTML,
+	}}
+	items, _ := extractAllBoardOpenItems(chapters, time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC))
+	if len(items) != 2 {
+		t.Fatalf("expected 2 board items, got %d", len(items))
+	}
+	if items[0].ChapterName != "App. L.1 · Prototype UX Benchmark Audit" {
+		t.Fatalf("expected dotted appendix chip formatting, got %q", items[0].ChapterName)
+	}
+	for i, it := range items {
+		parts := strings.SplitN(it.ChapterHref, "#", 2)
+		if len(parts) != 2 || parts[1] == "" {
+			t.Fatalf("item %d missing fragment anchor in ChapterHref: %q", i, it.ChapterHref)
+		}
+		if !strings.Contains(string(renderedHTML), `id="`+parts[1]+`"`) {
+			t.Errorf("item %d ChapterHref anchor #%s does not match rendered HTML:\n%s", i, parts[1], string(renderedHTML))
+		}
+	}
+	if items[0].ChapterHref == items[1].ChapterHref {
+		t.Fatalf("expected distinct anchors, got %q", items[0].ChapterHref)
+	}
+	front := toFrontPageOpenCallouts(items)
+	if len(front) != 2 || front[0].ChapterHref != items[0].ChapterHref {
+		t.Fatalf("expected OpenCalloutView to preserve anchored ChapterHref, got %+v", front)
+	}
+
+	// Heading length linter strips dotted numeric prefixes without trailing dot ("7.1 ") and en dashes ("–")
+	// while preserving standalone years ("2026 Market Outlook").
+	dottedOK := "# Appendix L.1 – Prototype UX Benchmark\n\n### 7.1 " + strings.Repeat("a", 40) + "\n"
+	if w := LintChapterMarkdown("appendix-l-1", dottedOK); len(w) != 0 {
+		t.Fatalf("expected zero lint warnings for dotted heading within 42 chars after '7.1 ', got %v", w)
+	}
+	yearLong := "# Chapter 1: Test\n\n## 2026 " + strings.Repeat("b", 39) + "\n"
+	if w := LintChapterMarkdown("01-test", yearLong); len(w) == 0 {
+		t.Fatalf("expected standalone year '2026 ' NOT to be stripped by heading prefix lint")
+	}
+}

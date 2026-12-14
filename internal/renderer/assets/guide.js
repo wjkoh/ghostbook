@@ -70,9 +70,15 @@ function copyTextFrom(elId, btn) {
   const txt = (el.textContent || '').trim().replace(/^“|”$/g, '');
   const showCopied = () => {
     if (!btn) return;
-    const orig = btn.textContent;
+    if (!btn.dataset.origLabel) {
+      btn.dataset.origLabel = btn.textContent;
+    }
     btn.textContent = '✓ Copied!';
-    setTimeout(() => { btn.textContent = orig; }, 1600);
+    if (btn._copyResetTimer) clearTimeout(btn._copyResetTimer);
+    btn._copyResetTimer = setTimeout(() => {
+      btn.textContent = btn.dataset.origLabel;
+      btn._copyResetTimer = null;
+    }, 1600);
   };
   if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
     navigator.clipboard.writeText(txt).then(showCopied).catch(() => {

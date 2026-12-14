@@ -201,6 +201,7 @@ type OpenCalloutView struct {
 	IsOverdue   bool
 	ChapterSlug string
 	ChapterName string
+	ChapterHref string
 	Excerpt     string
 }
 
@@ -1393,6 +1394,89 @@ func (e *ghostbookASTExtension) Extend(m goldmark.Markdown) {
 	)
 }
 
+// ChapterHeadingAnchor represents a parsed Markdown H2/H3 heading and its exact Goldmark-generated HTML id.
+type ChapterHeadingAnchor struct {
+	Level int
+	Text  string
+	ID    string
+}
+
+func extractHeadingPlainText(h *ast.Heading, source []byte) string {
+	var b strings.Builder
+	_ = ast.Walk(h, func(cur ast.Node, childEntering bool) (ast.WalkStatus, error) {
+		if !childEntering {
+			return ast.WalkContinue, nil
+		}
+		switch v := cur.(type) {
+		case *ast.Text:
+			b.Write(v.Segment.Value(source))
+			if v.SoftLineBreak() || v.HardLineBreak() {
+				b.WriteByte(' ')
+			}
+		case *ast.String:
+			b.Write(v.Value)
+		case *ast.CodeSpan:
+			for c := v.FirstChild(); c != nil; c = c.NextSibling() {
+				if t, ok := c.(*ast.Text); ok {
+					b.Write(t.Segment.Value(source))
+				}
+			}
+			return ast.WalkSkipChildren, nil
+		case *mathInlineNode:
+			b.WriteString(v.Formula)
+			return ast.WalkSkipChildren, nil
+		}
+		return ast.WalkContinue, nil
+	})
+	hText := strings.Join(strings.Fields(strings.TrimSpace(b.String())), " ")
+	if hText == "" {
+		var raw bytes.Buffer
+		lines := h.Lines()
+		for i := 0; i < lines.Len(); i++ {
+			seg := lines.At(i)
+			raw.Write(seg.Value(source))
+		}
+		hText = strings.TrimSpace(raw.String())
+	}
+	hText = strings.ReplaceAll(hText, `\$`, `$`)
+	hText = strings.ReplaceAll(hText, `\~`, `~`)
+	return hText
+}
+
+// ExtractHeadingAnchors parses md with Ghostbook's exact Goldmark engine and returns
+// every H2/H3 heading in document order together with its rendered plain text and exact HTML id attribute.
+func ExtractHeadingAnchors(md string) []ChapterHeadingAnchor {
+	source := []byte(md)
+	reader := text.NewReader(source)
+	doc := mdEngine.Parser().Parse(reader)
+	var out []ChapterHeadingAnchor
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		h, ok := n.(*ast.Heading)
+		if !ok || (h.Level != 2 && h.Level != 3) {
+			return ast.WalkContinue, nil
+		}
+		idStr := ""
+		if rawID, found := h.AttributeString("id"); found {
+			switch v := rawID.(type) {
+			case []byte:
+				idStr = string(v)
+			case string:
+				idStr = v
+			}
+		}
+		out = append(out, ChapterHeadingAnchor{
+			Level: h.Level,
+			Text:  extractHeadingPlainText(h, source),
+			ID:    idStr,
+		})
+		return ast.WalkSkipChildren, nil
+	})
+	return out
+}
+
 func extractHeadingsFromAST(doc ast.Node, source []byte) (string, []string) {
 	var title string
 	var headings []string
@@ -1405,44 +1489,7 @@ func extractHeadingsFromAST(doc ast.Node, source []byte) (string, []string) {
 		if !ok || h.Level > 3 {
 			return ast.WalkContinue, nil
 		}
-		var b strings.Builder
-		_ = ast.Walk(h, func(cur ast.Node, childEntering bool) (ast.WalkStatus, error) {
-			if !childEntering {
-				return ast.WalkContinue, nil
-			}
-			switch v := cur.(type) {
-			case *ast.Text:
-				b.Write(v.Segment.Value(source))
-				if v.SoftLineBreak() || v.HardLineBreak() {
-					b.WriteByte(' ')
-				}
-			case *ast.String:
-				b.Write(v.Value)
-			case *ast.CodeSpan:
-				for c := v.FirstChild(); c != nil; c = c.NextSibling() {
-					if t, ok := c.(*ast.Text); ok {
-						b.Write(t.Segment.Value(source))
-					}
-				}
-				return ast.WalkSkipChildren, nil
-			case *mathInlineNode:
-				b.WriteString(v.Formula)
-				return ast.WalkSkipChildren, nil
-			}
-			return ast.WalkContinue, nil
-		})
-		hText := strings.Join(strings.Fields(strings.TrimSpace(b.String())), " ")
-		if hText == "" {
-			var raw bytes.Buffer
-			lines := h.Lines()
-			for i := 0; i < lines.Len(); i++ {
-				seg := lines.At(i)
-				raw.Write(seg.Value(source))
-			}
-			hText = strings.TrimSpace(raw.String())
-		}
-		hText = strings.ReplaceAll(hText, `\$`, `$`)
-		hText = strings.ReplaceAll(hText, `\~`, `~`)
+		hText := extractHeadingPlainText(h, source)
 		if title == "" && h.Level == 1 {
 			title = hText
 		}
