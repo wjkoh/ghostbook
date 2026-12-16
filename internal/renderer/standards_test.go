@@ -571,8 +571,8 @@ func isInsideArticleProseTable(n *html.Node) bool {
 func TestWebStandards_VNuHTML5Validation(t *testing.T) {
 	vnuBin, err := exec.LookPath("vnu")
 	if err != nil {
-		if os.Getenv("CI") != "" {
-			t.Fatalf("vnu (W3C Nu HTML Checker) is required in CI but not found in PATH: %v", err)
+		if os.Getenv("GHOSTBOOK_REQUIRE_WEB_VALIDATORS") == "1" {
+			t.Fatalf("vnu (W3C Nu HTML Checker) is required (GHOSTBOOK_REQUIRE_WEB_VALIDATORS=1) but not found in PATH: %v", err)
 		}
 		t.Skip("vnu not found in PATH (enter nix develop to run W3C HTML5 validation)")
 	}
@@ -600,5 +600,52 @@ func TestWebStandards_VNuHTML5Validation(t *testing.T) {
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("vnu HTML5 validation failed:\n%s", string(out))
+	}
+}
+
+func TestWebStandards_BiomeCSSAndJSLint(t *testing.T) {
+	biomeBin, err := exec.LookPath("biome")
+	if err != nil {
+		if os.Getenv("GHOSTBOOK_REQUIRE_WEB_VALIDATORS") == "1" {
+			t.Fatalf("biome is required (GHOSTBOOK_REQUIRE_WEB_VALIDATORS=1) but not found in PATH: %v", err)
+		}
+		t.Skip("biome not found in PATH (enter nix develop to run CSS/JS lint)")
+	}
+
+	var files []string
+	roots := []string{
+		filepath.Join("assets"),
+		filepath.Join("..", "..", "deploy", "examples"),
+	}
+	for _, root := range roots {
+		err := filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if d.IsDir() {
+				if d.Name() == "vendor" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			switch strings.ToLower(filepath.Ext(p)) {
+			case ".css", ".js":
+				files = append(files, p)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walk %s: %v", root, err)
+		}
+	}
+	if len(files) < 6 {
+		t.Fatalf("expected at least 6 CSS/JS asset files, found %d (%v)", len(files), files)
+	}
+
+	args := append([]string{"lint", "--diagnostic-level=error"}, files...)
+	cmd := exec.Command(biomeBin, args...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("biome CSS/JS lint failed:\n%s", string(out))
 	}
 }
