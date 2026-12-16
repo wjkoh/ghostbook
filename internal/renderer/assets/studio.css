@@ -121,6 +121,7 @@
     --syn-num: #0550ae;
     --syn-op: #0550ae;
     --syn-comment: #525962;
+    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%23141413' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   }
 
   [data-theme="sepia"] {
@@ -173,6 +174,7 @@
     --syn-num: #064594;
     --syn-op: #064594;
     --syn-comment: #594e40;
+    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%232b241c' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   }
 
   [data-theme="dark"] {
@@ -225,6 +227,7 @@
     --syn-num: #79c0ff;
     --syn-op: #ff7b72;
     --syn-comment: #98a2b3;
+    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%23eceef2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   }
 }
 
@@ -1082,10 +1085,16 @@
     opacity: 0.9;
   }
   .theme-select {
-    background: var(--bg-surface);
+    appearance: none;
+    -webkit-appearance: none;
+    background-color: var(--bg-surface);
+    background-image: var(--select-chevron);
+    background-repeat: no-repeat;
+    background-position: right 9px center;
+    background-size: 12px 12px;
     color: var(--text-primary);
     border: 1px solid var(--border-subtle);
-    padding: 5px 8px;
+    padding: 5px 28px 5px 10px;
     border-radius: 6px;
     font-family: var(--font-sans);
     font-size: 12px;
@@ -2685,7 +2694,9 @@
     .theme-select {
       max-width: 118px;
       font-size: 11px;
-      padding: 4px 6px;
+      padding: 4px 24px 4px 8px;
+      background-position: right 7px center;
+      background-size: 11px 11px;
     }
     .icon-btn, .studio-btn {
       padding: 4px 7px;
