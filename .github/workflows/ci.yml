@@ -67,5 +67,17 @@ jobs:
       - name: Check flake evaluation
         run: nix flake check --no-build
 
+      - name: Validate web standards (W3C vnu + Biome)
+        run: |
+          nix develop -c biome lint --diagnostic-level=error \
+            internal/renderer/assets/studio.css \
+            internal/renderer/assets/studio.js \
+            internal/renderer/assets/guide.js \
+            internal/renderer/assets/theme-init.js \
+            internal/renderer/assets/diagram-init.js \
+            internal/renderer/assets/print-init.js \
+            deploy/examples/workspace.css
+          nix develop -c go test -v -run 'TestWebStandards_' ./internal/renderer
+
       - name: Build and test Nix package
         run: nix build --no-link

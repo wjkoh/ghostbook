@@ -21,7 +21,7 @@
   <div class="main-column">
     <header class="studio-topbar">
       <div class="topbar-left">
-        <button class="icon-btn" id="sidebarToggleBtn" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
+        <button type="button" class="icon-btn" id="sidebarToggleBtn" aria-controls="bookSidebar" aria-expanded="false" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
         <a href="/" class="studio-btn">{{ui $lang "back_to_reader"}}</a>
       </div>
       <div class="topbar-right">
@@ -55,12 +55,12 @@
           </ol>
           <div class="copy-row">
             <div class="copy-code-box" id="claudeMcpUrl">{{.BaseURL}}/u/you@example.com:&lt;secret-key&gt;/mcp</div>
-            <button class="studio-btn primary" data-copy-target="claudeMcpUrl">Copy MCP URL</button>
+            <button type="button" class="studio-btn primary" data-copy-target="claudeMcpUrl">Copy MCP URL</button>
           </div>
           <p class="guide-helper-label"><strong>Using Claude Code CLI in Terminal?</strong> Run this single command:</p>
           <div class="copy-row">
             <div class="copy-code-box" id="claudeCliCmd">claude mcp add --transport http {{.Book.DisplayMCPName}} {{.BaseURL}}/u/you@example.com:&lt;secret-key&gt;/mcp</div>
-            <button class="studio-btn" data-copy-target="claudeCliCmd">Copy Command</button>
+            <button type="button" class="studio-btn" data-copy-target="claudeCliCmd">Copy Command</button>
           </div>
         </div>
 
@@ -75,7 +75,7 @@
           </ol>
           <div class="copy-row">
             <div class="copy-code-box" id="chatgptMcpUrl">{{.BaseURL}}/u/you@example.com:&lt;secret-key&gt;/mcp</div>
-            <button class="studio-btn primary" data-copy-target="chatgptMcpUrl">Copy MCP URL</button>
+            <button type="button" class="studio-btn primary" data-copy-target="chatgptMcpUrl">Copy MCP URL</button>
           </div>
         </div>
 
@@ -85,7 +85,7 @@
           <p><strong>Gemini Web App:</strong> Navigate to <strong>Settings → Connected Apps → Add custom app link</strong> and paste your personal <strong>MCP Server URL</strong>:</p>
           <div class="copy-row">
             <div class="copy-code-box" id="geminiWebMcpUrl">{{.BaseURL}}/u/you@example.com:&lt;secret-key&gt;/mcp</div>
-            <button class="studio-btn primary" data-copy-target="geminiWebMcpUrl">Copy MCP URL</button>
+            <button type="button" class="studio-btn primary" data-copy-target="geminiWebMcpUrl">Copy MCP URL</button>
           </div>
           <p class="guide-helper-label"><strong>Using a local MCP JSON config?</strong> Add this block to your client's <code>mcp_config.json</code>:</p>
           <div class="copy-row">
@@ -96,7 +96,7 @@
     }
   }
 }</div>
-            <button class="studio-btn" data-copy-target="geminiJsonConfig">Copy JSON</button>
+            <button type="button" class="studio-btn" data-copy-target="geminiJsonConfig">Copy JSON</button>
           </div>
         </div>
 
@@ -126,32 +126,32 @@
 
         <div class="prompt-card">
           <div class="prompt-text" id="prompt1">“Read the table of contents and Chapter 1, then summarize the key claims and any gaps we should tighten.”</div>
-          <button class="studio-btn" data-copy-target="prompt1">Copy Prompt</button>
+          <button type="button" class="studio-btn" data-copy-target="prompt1">Copy Prompt</button>
         </div>
 
         <div class="prompt-card">
           <div class="prompt-text" id="prompt2">“Search the book for ‘TODO’ to list all open action items across chapters and help me draft resolutions.”</div>
-          <button class="studio-btn" data-copy-target="prompt2">Copy Prompt</button>
+          <button type="button" class="studio-btn" data-copy-target="prompt2">Copy Prompt</button>
         </div>
 
         <div class="prompt-card">
           <div class="prompt-text" id="prompt3">“Read Chapter 2 and surgically patch Section 2 to clarify the workflow, or insert an inline [Comment] blockquote if we need co-author sign-off first.”</div>
-          <button class="studio-btn" data-copy-target="prompt3">Copy Prompt</button>
+          <button type="button" class="studio-btn" data-copy-target="prompt3">Copy Prompt</button>
         </div>
 
         <div class="prompt-card">
           <div class="prompt-text" id="prompt4">“List the recent Git changes across the book and show me the unified diff of the latest commit.”</div>
-          <button class="studio-btn" data-copy-target="prompt4">Copy Prompt</button>
+          <button type="button" class="studio-btn" data-copy-target="prompt4">Copy Prompt</button>
         </div>
 
         <div class="prompt-card">
           <div class="prompt-text" id="prompt5">“Read STYLE_GUIDE and BOOK_CONFIG, summarize our current editorial rules, and update banned_words or agent instructions if needed.”</div>
-          <button class="studio-btn" data-copy-target="prompt5">Copy Prompt</button>
+          <button type="button" class="studio-btn" data-copy-target="prompt5">Copy Prompt</button>
         </div>
 
         <div class="prompt-card">
           <div class="prompt-text" id="prompt6">“Reconstruct this attached PDF or slide deck into the right existing chapter using Markdown tables for numbers, fenced mermaid for flows, clean fenced svg under 15 KB for key charts, and factual text captions for photos. Sanitize any confidential third-party terms.”</div>
-          <button class="studio-btn" data-copy-target="prompt6">Copy Prompt</button>
+          <button type="button" class="studio-btn" data-copy-target="prompt6">Copy Prompt</button>
         </div>
 
         <!-- 6. ALL 13 TOOLS TABLE -->
@@ -160,8 +160,8 @@
         <table>
           <thead>
             <tr>
-              <th>MCP Tool Name</th>
-              <th>What It Does</th>
+              <th scope="col">MCP Tool Name</th>
+              <th scope="col">What It Does</th>
             </tr>
           </thead>
           <tbody>

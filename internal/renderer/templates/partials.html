@@ -1,10 +1,10 @@
 {{define "agent_discovery_links"}}
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141413'/%3E%3Cpath d='M8 10.5c0-.8.7-1.5 1.5-1.5h4.2c1.2 0 2.3.5 2.3 1.7V23c-.5-.8-1.4-1.2-2.5-1.2H9.5c-.8 0-1.5-.7-1.5-1.5v-9.8zm16 0c0-.8-.7-1.5-1.5-1.5h-4.2c-1.2 0-2.3.5-2.3 1.7V23c.5-.8 1.4-1.2 2.5-1.2h4c.8 0 1.5-.7 1.5-1.5v-9.8z' fill='none' stroke='%23fcfcfa' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='7'%20fill='%23141413'/%3E%3Cpath%20d='M8%2010.5c0-.8.7-1.5%201.5-1.5h4.2c1.2%200%202.3.5%202.3%201.7V23c-.5-.8-1.4-1.2-2.5-1.2H9.5c-.8%200-1.5-.7-1.5-1.5v-9.8zm16%200c0-.8-.7-1.5-1.5-1.5h-4.2c-1.2%200-2.3.5-2.3%201.7V23c.5-.8%201.4-1.2%202.5-1.2h4c.8%200%201.5-.7%201.5-1.5v-9.8z'%20fill='none'%20stroke='%23fcfcfa'%20stroke-width='1.8'%20stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="service-desc" type="application/vnd.oai.openapi+json" href="/openapi.json">
   <link rel="service-doc" href="/api-docs">
   <link rel="alternate" type="application/rss+xml" href="/feed.xml" title="Editorial Timeline RSS">
-  <link rel="llms-txt" type="text/markdown" href="/llms.txt" title="Book Index (llms.txt)">
-  <link rel="llms-full-txt" type="text/markdown" href="/llms-full.txt" title="Full Raw Markdown">
+  <link rel="alternate" type="text/markdown" href="/llms.txt" title="Book Index (llms.txt)">
+  <link rel="alternate" type="text/markdown" href="/llms-full.txt" title="Full Raw Markdown">
   <meta name="llms-txt" content="/llms.txt">
   <meta name="llms-full-txt" content="/llms-full.txt">
   <meta name="mcp-server" content="/u/<email>:<secret-key>/mcp">
@@ -56,11 +56,11 @@
 {{define "sidebar"}}
   {{$lang := .Book.DisplayLanguage}}
   <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
-  <aside class="book-sidebar" id="bookSidebar">
+  <aside class="book-sidebar" id="bookSidebar" aria-label="{{ui $lang "toc"}}">
     <div class="sidebar-brand">
       <div class="sidebar-brand-top">
         <div class="sidebar-kicker">{{.Book.DisplayKicker}}</div>
-        <button class="sidebar-close-btn" id="sidebarCloseBtn" aria-label="{{ui $lang "close_toc"}}">✕</button>
+        <button type="button" class="sidebar-close-btn" id="sidebarCloseBtn" aria-label="{{ui $lang "close_toc"}}">✕</button>
       </div>
       <a href="/" class="sidebar-title">{{.Book.DisplayTitle}}</a>
       <div class="sidebar-meta">
@@ -75,11 +75,11 @@
       <span class="kbd-hint" aria-hidden="true">⌘K</span>
     </form>
 
-    <nav class="toc-nav">
-      <a href="/timeline" class="toc-item {{if eq .ActiveStudioPage "home"}}active{{end}}">
+    <nav class="toc-nav" aria-label="{{ui $lang "toc"}}">
+      <a href="/timeline" class="toc-item {{if eq .ActiveStudioPage "home"}}active{{end}}"{{if eq .ActiveStudioPage "home"}} aria-current="page"{{end}}>
         <span>{{ui $lang "timeline"}}</span>
       </a>
-      <a href="/board" class="toc-item toc-item-board {{if eq .ActiveStudioPage "board"}}active{{end}}" id="navSidebarBoard">
+      <a href="/board" class="toc-item toc-item-board {{if eq .ActiveStudioPage "board"}}active{{end}}" id="navSidebarBoard"{{if eq .ActiveStudioPage "board"}} aria-current="page"{{end}}>
         <span>{{ui $lang "board"}}</span>
         {{if gt (len .Book.BoardOpenItems) 0}}<span class="toc-count-badge">{{len .Book.BoardOpenItems}}</span>{{end}}
       </a>
@@ -88,22 +88,22 @@
       {{if .StartsNewPart}}
       <button type="button" class="toc-part-header" data-part-header="{{.PartTitle}}" aria-expanded="true">{{sidebarPartTitle .PartTitle}}</button>
       {{end}}
-      <a href="/chapters/{{.Slug}}" class="toc-item {{if .PartTitle}}in-part{{end}} {{if gt .Depth 0}}depth-{{.Depth}}{{end}} {{if eq .Slug $.ActiveChapterSlug}}active{{end}}" data-slug="{{.Slug}}" data-part="{{.PartTitle}}" data-parent="{{.ParentSlug}}" data-depth="{{.Depth}}">
+      <a href="/chapters/{{.Slug}}" class="toc-item {{if .PartTitle}}in-part{{end}} {{if gt .Depth 0}}depth-{{.Depth}}{{end}} {{if eq .Slug $.ActiveChapterSlug}}active{{end}}"{{if eq .Slug $.ActiveChapterSlug}} aria-current="page"{{end}} data-slug="{{.Slug}}" data-part="{{.PartTitle}}" data-parent="{{.ParentSlug}}" data-depth="{{.Depth}}">
         <span>{{sidebarChapterTitle .Title}}</span>
       </a>
       {{end}}
 
       <div class="toc-section-label">{{ui $lang "studio_export"}}</div>
-      <a href="/guide" class="toc-item {{if eq .ActiveStudioPage "guide"}}active{{end}}">
+      <a href="/guide" class="toc-item {{if eq .ActiveStudioPage "guide"}}active{{end}}"{{if eq .ActiveStudioPage "guide"}} aria-current="page"{{end}}>
         <span>{{ui $lang "setup_guide"}}</span>
       </a>
-      <a href="/STYLE_GUIDE" class="toc-item {{if eq .ActiveChapterSlug "STYLE_GUIDE"}}active{{end}}">
+      <a href="/STYLE_GUIDE" class="toc-item {{if eq .ActiveChapterSlug "STYLE_GUIDE"}}active{{end}}"{{if eq .ActiveChapterSlug "STYLE_GUIDE"}} aria-current="page"{{end}}>
         <span>{{ui $lang "style_guide"}}</span>
       </a>
-      <a href="/changelog" class="toc-item {{if eq .ActiveStudioPage "changelog"}}active{{end}}">
+      <a href="/changelog" class="toc-item {{if eq .ActiveStudioPage "changelog"}}active{{end}}"{{if eq .ActiveStudioPage "changelog"}} aria-current="page"{{end}}>
         <span>{{ui $lang "commit_log"}}</span>
       </a>
-      <a href="/print" class="toc-item {{if eq .ActiveStudioPage "print"}}active{{end}}">
+      <a href="/print" class="toc-item {{if eq .ActiveStudioPage "print"}}active{{end}}"{{if eq .ActiveStudioPage "print"}} aria-current="page"{{end}}>
         <span>{{ui $lang "full_print"}}</span>
       </a>
     </nav>

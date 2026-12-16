@@ -184,6 +184,10 @@ func RenderTimelineRSS(book *RenderedBook, baseURL string) ([]byte, error) {
 	}
 
 	bookTitle := book.DisplayTitle()
+	rssLang := strings.ToLower(strings.TrimSpace(book.DisplayLanguage()))
+	if rssLang == "" || rssLang == "en" {
+		rssLang = "en-us"
+	}
 	doc := rssDocument{
 		Version: "2.0",
 		AtomNS:  "http://www.w3.org/2005/Atom",
@@ -191,7 +195,7 @@ func RenderTimelineRSS(book *RenderedBook, baseURL string) ([]byte, error) {
 			Title:         bookTitle + " · Editorial Timeline",
 			Link:          base + "/timeline",
 			Description:   fmt.Sprintf("Recent editorial milestones across %s, grouped by topic and editing session with minor copy-edits filtered out.", bookTitle),
-			Language:      "en-us",
+			Language:      rssLang,
 			Generator:     "Ghostbook",
 			LastBuildDate: lastBuildDate,
 			AtomLink: rssAtomLink{

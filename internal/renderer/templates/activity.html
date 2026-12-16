@@ -20,7 +20,7 @@
   <div class="main-column">
     <header class="studio-topbar">
       <div class="topbar-left">
-        <button class="icon-btn" id="sidebarToggleBtn" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
+        <button type="button" class="icon-btn" id="sidebarToggleBtn" aria-controls="bookSidebar" aria-expanded="false" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
         <a href="/timeline" class="studio-btn">{{ui $lang "back_timeline"}}</a>
         <a href="/changelog" class="studio-btn">{{ui $lang "commit_log"}}</a>
       </div>
@@ -50,18 +50,18 @@
           </colgroup>
           <thead>
             <tr>
-              <th>Timestamp (UTC)</th>
-              <th>Author</th>
-              <th>Protocol &amp; Tool</th>
-              <th>Target</th>
-              <th>Status</th>
-              <th>Duration</th>
+              <th scope="col">Timestamp (UTC)</th>
+              <th scope="col">Author</th>
+              <th scope="col">Protocol &amp; Tool</th>
+              <th scope="col">Target</th>
+              <th scope="col">Status</th>
+              <th scope="col">Duration</th>
             </tr>
           </thead>
           <tbody>
             {{range .Entries}}
             <tr>
-              <td style="white-space:nowrap;" title="{{.TimestampISO}}">{{formatTimestamp .TimestampISO}}</td>
+              <td style="white-space:nowrap;"><time datetime="{{.TimestampISO}}" title="{{.TimestampISO}}">{{formatTimestamp .TimestampISO}}</time></td>
               <td><a href="/activity?author={{.AuthorID}}" class="activity-author-link" title="Filter audit log by {{.AuthorID}}"><strong>{{.AuthorID}}</strong></a></td>
               <td><div class="activity-tool-cell"><span class="rev-pill">{{.Protocol}}</span> <code>{{.ToolName}}</code></div></td>
               <td><div class="activity-target-cell">{{if .ChapterSlug}}{{$href := activityTargetHref .ChapterSlug}}{{if $href}}<a href="{{$href}}" class="activity-target-link">{{.ChapterSlug}}</a>{{else}}{{.ChapterSlug}}{{end}}{{else}}—{{end}}{{if .GitCommitSHA}} <a href="/rev/{{.GitCommitSHA}}" class="rev-pill" style="text-decoration:none;">{{.GitCommitSHA}}</a>{{end}}</div></td>

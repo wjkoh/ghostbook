@@ -22,7 +22,7 @@
   <div class="main-column">
     <header class="studio-topbar">
       <div class="topbar-left">
-        <button class="icon-btn" id="sidebarToggleBtn" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
+        <button type="button" class="icon-btn" id="sidebarToggleBtn" aria-controls="bookSidebar" aria-expanded="false" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
       </div>
       <div class="topbar-right">
         <a href="/board" class="studio-btn">{{ui $lang "board"}}{{if gt (len .Book.BoardOpenItems) 0}} ({{len .Book.BoardOpenItems}}){{end}}</a>
@@ -67,12 +67,12 @@
         {{end}}
 
         {{if gt .Book.PendingTimelineCommits 0}}
-        <div class="timeline-pending-banner" id="timelinePendingBanner">
+        <div class="timeline-pending-banner" id="timelinePendingBanner" role="status">
           <span><strong>{{ui $lang "active_session"}}</strong> {{.Book.PendingTimelineCommits}} recent {{if eq .Book.PendingTimelineCommits 1}}commit{{else}}commits{{end}} ({{if eq .Book.PendingStartRevision .Book.PendingEndRevision}}r{{.Book.PendingEndRevision}}{{else}}r{{.Book.PendingStartRevision}} → r{{.Book.PendingEndRevision}}{{end}}) settling before next timeline update.</span>
           <a href="/changelog" class="provenance-chip">{{ui $lang "commit_log_arrow"}}</a>
         </div>
         {{else if .ShowTimelineLLMHint}}
-        <div class="timeline-pending-banner timeline-llm-hint" id="timelineLlmHint">
+        <div class="timeline-pending-banner timeline-llm-hint" id="timelineLlmHint" role="note">
           <span><strong>{{ui $lang "timeline_llm_hint_lead"}}</strong> {{ui $lang "timeline_llm_hint_body"}}</span>
         </div>
         {{end}}
@@ -119,7 +119,7 @@
         {{end}}
       </article>
 
-      <nav class="chapter-pager">
+      <nav class="chapter-pager" aria-label="Chapter pagination">
         <a href="/changelog" class="pager-link">
           <span class="pager-label">{{ui $lang "audit_trail"}}</span>
           <span class="pager-title">{{ui $lang "commit_log"}}</span>

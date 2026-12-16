@@ -20,7 +20,7 @@
   <div class="main-column">
     <header class="studio-topbar">
       <div class="topbar-left">
-        <button class="icon-btn" id="sidebarToggleBtn" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
+        <button type="button" class="icon-btn" id="sidebarToggleBtn" aria-controls="bookSidebar" aria-expanded="false" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
         <a href="/timeline" class="studio-btn">{{ui $lang "back_timeline"}}</a>
       </div>
       <div class="topbar-right">
@@ -32,7 +32,7 @@
       <article class="book-prose" id="ssrSearchRoot">
         <h1>{{ui $lang "search_book"}}</h1>
         <form action="/search" method="GET" class="ssr-search-bar" id="ssrSearchForm" role="search">
-          <input type="search" name="q" id="searchPageInput" class="form-input ssr-search-main-input" value="{{.Query}}" placeholder="{{ui $lang "search_input_ph"}}" autofocus>
+          <input type="search" name="q" id="searchPageInput" class="form-input ssr-search-main-input" value="{{.Query}}" placeholder="{{ui $lang "search_input_ph"}}" aria-label="{{ui $lang "search_aria"}}" autofocus>
           <select name="slug" class="form-input ssr-search-slug-select" aria-label="{{ui $lang "search_all_chapters"}}">
             <option value="">{{ui $lang "search_all_chapters"}}</option>
             {{range .Book.Chapters}}

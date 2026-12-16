@@ -440,7 +440,7 @@ func TestSidebarAndTopbarParity_AcrossAllStudioPages(t *testing.T) {
 		t.Fatalf("RenderGuidePage: %v", err)
 	}
 
-	sidebarRe := regexp.MustCompile(`(?s)<aside class="book-sidebar" id="bookSidebar">(.*?)</aside>`)
+	sidebarRe := regexp.MustCompile(`(?s)<aside class="book-sidebar" id="bookSidebar"[^>]*>(.*?)</aside>`)
 	tocItemRe := regexp.MustCompile(`(?s)<a href="([^"]+)" class="toc-item([^"]*)"[^>]*>\s*<span>([^<]+)</span>`)
 	activeClassRe := regexp.MustCompile(`\bactive\b`)
 
@@ -943,8 +943,8 @@ func TestSuiteD_HTMLAgentDiscoveryAndJSONLD_UT_MD_DISC_01_to_03(t *testing.T) {
 
 		for _, tc := range cases {
 			for _, shared := range []string{
-				`<link rel="llms-txt" type="text/markdown" href="/llms.txt"`,
-				`<link rel="llms-full-txt" type="text/markdown" href="/llms-full.txt"`,
+				`<link rel="alternate" type="text/markdown" href="/llms.txt"`,
+				`<link rel="alternate" type="text/markdown" href="/llms-full.txt"`,
 				`<meta name="llms-txt" content="/llms.txt">`,
 				`<meta name="llms-full-txt" content="/llms-full.txt">`,
 				`<link rel="alternate" type="text/markdown" href="` + tc.wantMDPath + `"`,

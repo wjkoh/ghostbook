@@ -888,13 +888,15 @@ func TestBrowserEndToEnd_BT01_to_BT05(t *testing.T) {
 			time.Sleep(150 * time.Millisecond)
 
 			checkResult := cdp.evalString(t, fmt.Sprintf(`(() => {
-				const llms = document.querySelector('link[rel="llms-txt"]');
-				const llmsFull = document.querySelector('link[rel="llms-full-txt"]');
-				const alt = document.querySelector('link[rel="alternate"][type="text/markdown"]');
+				const llms = document.querySelector('link[rel="alternate"][href="/llms.txt"]');
+				const llmsFull = document.querySelector('link[rel="alternate"][href="/llms-full.txt"]');
+				const alt = document.querySelector('link[rel="alternate"][type="text/markdown"][href="' + %q + '"]');
 				const meta = document.querySelector('meta[name="markdown-url"]');
+				const metaLlms = document.querySelector('meta[name="llms-txt"]');
+				const metaLlmsFull = document.querySelector('meta[name="llms-full-txt"]');
 				const ldEl = document.getElementById('agentDiscoveryJsonLd');
-				if (!llms || llms.getAttribute('href') !== '/llms.txt') return 'bad-llms';
-				if (!llmsFull || llmsFull.getAttribute('href') !== '/llms-full.txt') return 'bad-llms-full';
+				if (!llms || llms.getAttribute('href') !== '/llms.txt' || !metaLlms || metaLlms.getAttribute('content') !== '/llms.txt') return 'bad-llms';
+				if (!llmsFull || llmsFull.getAttribute('href') !== '/llms-full.txt' || !metaLlmsFull || metaLlmsFull.getAttribute('content') !== '/llms-full.txt') return 'bad-llms-full';
 				if (!alt || alt.getAttribute('href') !== %q) return 'bad-alt:' + (alt ? alt.getAttribute('href') : 'null');
 				if (!meta || meta.getAttribute('content') !== %q) return 'bad-meta:' + (meta ? meta.getAttribute('content') : 'null');
 				if (!ldEl) return 'missing-jsonld';
@@ -904,7 +906,7 @@ func TestBrowserEndToEnd_BT01_to_BT05(t *testing.T) {
 				try { parsed = JSON.parse(ldEl.textContent); } catch (e) { return 'invalid-json:' + e.message; }
 				if (parsed['@context'] !== 'https://schema.org' || parsed['@type'] !== %q) return 'bad-ld-type:' + parsed['@type'];
 				return 'ok';
-			})()`, dp.wantMDHref, dp.wantMDHref, dp.wantLDType))
+			})()`, dp.wantMDHref, dp.wantMDHref, dp.wantMDHref, dp.wantLDType))
 			if checkResult != "ok" {
 				t.Fatalf("BT-13/BT-16 failed on %s: %s", dp.path, checkResult)
 			}

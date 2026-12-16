@@ -161,16 +161,16 @@
   </style>
 </head>
 <body data-markdown-url="{{.MarkdownPath}}">
-  <div class="print-toolbar">
+  <header class="print-toolbar">
     <div class="print-toolbar-left">
       <a href="/" class="studio-btn">← Back to Interactive Studio</a>
       <span class="print-toolbar-meta">US-Letter Grayscale-Laser-Printer Edition · Revision <strong>r{{.Book.HeadRevisionNumber}} ({{.Book.HeadCommitSHA}})</strong> · {{len .Book.Chapters}} {{if eq (len .Book.Chapters) 1}}Chapter{{else}}Chapters{{end}} · {{formatNumber .TotalWords}} Words</span>
     </div>
     <div>
-      <button class="studio-btn primary" id="btnPrintBook">⎙ Print / Save as US-Letter PDF</button>
+      <button type="button" class="studio-btn primary" id="btnPrintBook">⎙ Print / Save as US-Letter PDF</button>
     </div>
-  </div>
-  <main class="print-container">
+  </header>
+  <main class="print-container" id="mainContent" tabindex="-1">
     <section class="print-cover book-prose">
       <div style="font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;margin-bottom:8px;">{{.Book.DisplayKicker}}</div>
       <h1 style="font-size:32px;margin-bottom:12px;">{{.Book.DisplayTitle}}</h1>
@@ -178,7 +178,7 @@
       <p style="font-size:12.5px;color:#222;">Compiled from Git Revision <strong>r{{.Book.HeadRevisionNumber}} ({{.Book.HeadCommitSHA}})</strong> · {{len .Book.Chapters}} {{if eq (len .Book.Chapters) 1}}Chapter{{else}}Chapters{{end}} ({{formatNumber .TotalWords}} Words) · Formatted for US Letter (8.5in × 11.0in) Monochrome Laser Printing</p>
     </section>
 
-    <section class="print-toc book-prose" id="printToc">
+    <nav class="print-toc book-prose" id="printToc" aria-label="Table of Contents">
       <h2 style="margin-top:0;font-size:18px;">Table of Contents</h2>
       <ul class="print-toc-list">
         {{range .Book.Chapters}}
@@ -191,7 +191,7 @@
         </li>
         {{end}}
       </ul>
-    </section>
+    </nav>
 
     {{range .Book.Chapters}}
     {{if .StartsNewPart}}

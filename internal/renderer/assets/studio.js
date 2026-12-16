@@ -30,11 +30,22 @@ function setReaderTheme(themePref) {
   if (sel) sel.value = pref;
 }
 
+function syncSidebarToggleAria() {
+  const btn = document.getElementById('sidebarToggleBtn');
+  const sb = document.getElementById('bookSidebar');
+  if (!btn || !sb) return;
+  const expanded = window.innerWidth <= 900
+    ? sb.classList.contains('mobile-open')
+    : !sb.classList.contains('collapsed');
+  btn.setAttribute('aria-expanded', String(expanded));
+}
+
 function closeMobileSidebar() {
   const sb = document.getElementById('bookSidebar');
   const bd = document.getElementById('sidebarBackdrop');
   if (sb) sb.classList.remove('mobile-open');
   if (bd) bd.classList.remove('open');
+  syncSidebarToggleAria();
 }
 
 function toggleSidebar() {
@@ -47,6 +58,7 @@ function toggleSidebar() {
   } else {
     sb.classList.toggle('collapsed');
   }
+  syncSidebarToggleAria();
 }
 
 function toggleTocPart(headerEl) {
@@ -87,14 +99,18 @@ function setExpandedH2Section(sectionIdx, forceToggle) {
     });
   }
 
-  subs.forEach(el => el.classList.toggle('sub-folded', nextFolded));
+  subs.forEach(el => {
+    el.classList.toggle('sub-folded', nextFolded);
+  });
   if (chev) chev.textContent = nextFolded ? '▸' : '▾';
 }
 
 function getHeadingPlainText(hEl) {
   if (!hEl) return '';
   const clone = hEl.cloneNode(true);
-  clone.querySelectorAll('.heading-anchor').forEach(el => el.remove());
+  clone.querySelectorAll('.heading-anchor').forEach(el => {
+    el.remove();
+  });
   return (clone.textContent || '').trim();
 }
 
@@ -718,7 +734,9 @@ function namespaceClonedSVGIds(svgEl, prefix) {
   const idMap = new Map();
   const withIds = [];
   if (svgEl.hasAttribute('id')) withIds.push(svgEl);
-  svgEl.querySelectorAll('[id]').forEach((el) => withIds.push(el));
+  svgEl.querySelectorAll('[id]').forEach((el) => {
+    withIds.push(el);
+  });
 
   withIds.forEach((el) => {
     const oldId = el.getAttribute('id');
@@ -1097,6 +1115,7 @@ function initBoardInteractions() {
   const statQuestionTotal = document.getElementById('statQuestionTotal');
   const statOverdueTotal = document.getElementById('statOverdueTotal');
   const statResolvedTotal = document.getElementById('statResolvedTotal');
+  const liveStatus = document.getElementById('boardFilterLiveStatus');
 
   let activeOwner = '';
   let onlyOverdue = false;
@@ -1106,7 +1125,9 @@ function initBoardInteractions() {
   if (params.get('owner')) {
     activeOwner = params.get('owner').toLowerCase().trim();
     ownerPills.forEach((p) => {
-      p.classList.toggle('active', (p.getAttribute('data-owner') || '') === activeOwner);
+      const isSelected = (p.getAttribute('data-owner') || '') === activeOwner;
+      p.classList.toggle('active', isSelected);
+      p.setAttribute('aria-pressed', String(isSelected));
     });
   }
   if (params.get('chapter') && chapterSelect) {
@@ -1151,7 +1172,9 @@ function initBoardInteractions() {
     if (kanbanView) kanbanView.hidden = activeView === 'list';
     if (tableView) tableView.hidden = activeView !== 'list';
     viewButtons.forEach((btn) => {
-      btn.classList.toggle('active', btn.getAttribute('data-board-view') === activeView);
+      const isSelected = btn.getAttribute('data-board-view') === activeView;
+      btn.classList.toggle('active', isSelected);
+      btn.setAttribute('aria-pressed', String(isSelected));
     });
     if (persist) {
       syncBoardURL();
@@ -1220,12 +1243,19 @@ function initBoardInteractions() {
     if (statQuestionTotal) statQuestionTotal.textContent = String(colCounts.Question);
     if (statOverdueTotal) statOverdueTotal.textContent = String(overdueVisible);
     if (statResolvedTotal) statResolvedTotal.textContent = String(colCounts.Resolved);
+    if (liveStatus) {
+      liveStatus.textContent = openVisible + ' open, ' + colCounts.Resolved + ' resolved';
+    }
   }
 
   ownerPills.forEach((pill) => {
     pill.addEventListener('click', () => {
       activeOwner = (pill.getAttribute('data-owner') || '').toLowerCase();
-      ownerPills.forEach((p) => p.classList.toggle('active', p === pill));
+      ownerPills.forEach((p) => {
+        const isSelected = p === pill;
+        p.classList.toggle('active', isSelected);
+        p.setAttribute('aria-pressed', String(isSelected));
+      });
       applyBoardFilters();
       syncBoardURL();
     });
@@ -1358,6 +1388,8 @@ function initStudioEventBindings() {
   const toggleBtn = document.getElementById('sidebarToggleBtn');
   if (toggleBtn) {
     toggleBtn.addEventListener('click', toggleSidebar);
+    syncSidebarToggleAria();
+    window.addEventListener('resize', syncSidebarToggleAria);
   }
   document.querySelectorAll('.toc-part-header').forEach((headerEl) => {
     headerEl.addEventListener('click', () => toggleTocPart(headerEl));

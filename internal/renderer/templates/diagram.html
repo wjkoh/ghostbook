@@ -24,10 +24,15 @@
     body { display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 24px; }
     pre.mermaid { margin: 0; padding: 0; width: 100%; text-align: center; max-width: 100%; }
     pre.mermaid svg { max-width: 100%; height: auto; }
+    main { width: 100%; display: flex; align-items: center; justify-content: center; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
   </style>
 </head>
 <body data-active-slug="{{.ActiveChapter.Slug}}" data-active-rev="{{.ActiveChapter.LastCommitSHA}}" data-diagram-index="{{.DiagramIndex}}" data-markdown-url="{{.MarkdownPath}}">
-  <pre class="mermaid" id="standaloneMermaidPre">{{.DiagramSource}}</pre>
+  <main id="mainContent" tabindex="-1">
+    <h1 class="sr-only">Diagram {{.DiagramIndex}} · {{.ActiveChapter.Title}}</h1>
+    <pre class="mermaid" id="standaloneMermaidPre">{{.DiagramSource}}</pre>
+  </main>
   <script src="/static/vendor/mermaid/mermaid.min.js"></script>
   <script src="{{diagramInitJSURL}}"></script>
 </body>

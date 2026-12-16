@@ -225,7 +225,7 @@ fmt.Println("<script>safe</script>")
 		`<blockquote class="editorial-callout editorial-callout-archive" data-callout="archive" data-callout-date="2026-11-29">`,
 		`<span class="editorial-callout-badge">Comment</span><span class="editorial-callout-author">Alice Chen</span>`,
 		`<span class="editorial-callout-badge">TODO</span><span class="editorial-callout-author">Bob Rivera</span>`,
-		`<span class="editorial-callout-date" title="2026-11-29">Nov 29, 2026</span>`,
+		`<time class="editorial-callout-date" datetime="2026-11-29" title="2026-11-29">Nov 29, 2026</time>`,
 		`<div class="editorial-callout-body">`,
 		`Editorial inline comment stays untouched.`,
 		`Editorial inline todo stays untouched.`,
@@ -593,7 +593,7 @@ func TestMonographCraft_SlideMixedLandscapePortraitPrint_UT_SLIDE_HTML_01_CSS_01
 		`Save Slides PDF`,
 		`max-width: 7.1in !important;`,
 		`content: attr(data-svg-print-ref);`,
-		`<section class="print-slides-deck" aria-hidden="true">`,
+		`<div class="print-slides-deck" aria-hidden="true">`,
 		`<figure class="print-slide-page"><img src="data:image/svg`,
 	} {
 		if !strings.Contains(slidePageStr, want) {

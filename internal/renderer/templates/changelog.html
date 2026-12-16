@@ -20,7 +20,7 @@
   <div class="main-column">
     <header class="studio-topbar">
       <div class="topbar-left">
-        <button class="icon-btn" id="sidebarToggleBtn" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
+        <button type="button" class="icon-btn" id="sidebarToggleBtn" aria-controls="bookSidebar" aria-expanded="false" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
         <a href="/timeline" class="studio-btn">{{ui $lang "back_timeline"}}</a>
       </div>
       <div class="topbar-right">
@@ -44,11 +44,11 @@
             </colgroup>
             <thead>
               <tr>
-                <th>{{ui $lang "col_revision"}}</th>
-                <th>{{ui $lang "col_author"}}</th>
-                <th>{{ui $lang "col_timestamp_utc"}}</th>
-                <th>{{ui $lang "col_summary"}}</th>
-                <th>{{ui $lang "col_modified_chapters"}}</th>
+                <th scope="col">{{ui $lang "col_revision"}}</th>
+                <th scope="col">{{ui $lang "col_author"}}</th>
+                <th scope="col">{{ui $lang "col_timestamp_utc"}}</th>
+                <th scope="col">{{ui $lang "col_summary"}}</th>
+                <th scope="col">{{ui $lang "col_modified_chapters"}}</th>
               </tr>
             </thead>
             <tbody>
@@ -56,7 +56,7 @@
               <tr>
                 <td><a href="/rev/{{.ShortSHA}}" class="rev-pill" style="text-decoration:none;">{{if gt .RevisionNumber 0}}r{{.RevisionNumber}} · {{end}}{{.ShortSHA}}</a></td>
                 <td><strong>{{.AuthorName}}</strong></td>
-                <td title="{{.TimestampISO}}" style="font-size:12.5px;">{{formatTimestamp .TimestampISO}}</td>
+                <td style="font-size:12.5px;"><time datetime="{{.TimestampISO}}" title="{{.TimestampISO}}">{{formatTimestamp .TimestampISO}}</time></td>
                 <td>{{.CommitMessage}}</td>
                 <td><div style="display:flex;flex-wrap:wrap;gap:4px;">{{range .FilesChanged}}<span class="ledger-file-pill">{{.}}</span>{{end}}</div></td>
               </tr>

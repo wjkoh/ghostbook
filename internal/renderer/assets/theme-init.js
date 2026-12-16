@@ -1,5 +1,7 @@
 (function() {
   var pref = 'system';
+  var annMeta = null;
+  var annId = '';
   try {
     pref = localStorage.getItem('ghostbook_theme') || 'system';
   } catch (_) {}
@@ -9,8 +11,8 @@
   document.documentElement.setAttribute('data-theme', resolved);
 
   try {
-    var annMeta = document.querySelector('meta[name="ghostbook-announcement-id"]');
-    var annId = annMeta ? annMeta.getAttribute('content') : '';
+    annMeta = document.querySelector('meta[name="ghostbook-announcement-id"]');
+    annId = annMeta ? annMeta.getAttribute('content') : '';
     if (annId && localStorage.getItem('ghostbook_announcement_dismissed') === annId) {
       document.documentElement.setAttribute('data-announcement-dismissed', 'true');
     }

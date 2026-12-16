@@ -170,11 +170,11 @@
 <body data-active-slug="{{.ActiveChapter.Slug}}" data-active-title="{{.ActiveChapter.Title}}" data-active-rev="{{.ActiveChapter.LastCommitSHA}}" data-active-rev-num="{{.ActiveChapter.RevisionNumber}}" data-lifecycle-status="{{.ActiveChapter.LifecycleStatus}}" data-markdown-url="{{.MarkdownPath}}">
 {{template "skip_link" .}}
 {{if .ActiveChapter.HasSlides}}
-<section class="print-slides-deck" aria-hidden="true">
+<div class="print-slides-deck" aria-hidden="true">
   {{range .ActiveChapter.PrintSlides}}
   <figure class="print-slide-page"><img src="{{.DataURI}}" alt="{{.Alt}}" decoding="async"></figure>
   {{end}}
-</section>
+</div>
 {{end}}
 {{template "announcement_bar" .}}
 <div class="layout-shell">
@@ -184,7 +184,7 @@
     {{$lang := .Book.DisplayLanguage}}
     <header class="studio-topbar">
       <div class="topbar-left">
-        <button class="icon-btn" id="sidebarToggleBtn" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
+        <button type="button" class="icon-btn" id="sidebarToggleBtn" aria-controls="bookSidebar" aria-expanded="false" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
       </div>
 
       <div class="topbar-right">
@@ -203,7 +203,7 @@
 
     <main class="chapter-container has-prose-grid" id="mainContent" tabindex="-1">
       {{if .ActiveChapter.IsPermalinkView}}
-      <div class="permalink-banner status-{{.ActiveChapter.LifecycleStatus}}" id="permalinkLineageBanner" data-status="{{.ActiveChapter.LifecycleStatus}}">
+      <div class="permalink-banner status-{{.ActiveChapter.LifecycleStatus}}" id="permalinkLineageBanner" role="status" data-status="{{.ActiveChapter.LifecycleStatus}}">
         <div class="permalink-banner-row">
           {{if eq .ActiveChapter.LifecycleStatus "outdated"}}
           <div class="permalink-banner-text">
@@ -270,16 +270,16 @@
             <span id="chapterRevBadge" class="rev-pill">{{.ActiveChapter.LastCommitSHA}}</span>
           </a>
           <span>· <strong id="chapterLastAuthor">{{.ActiveChapter.LastAuthor}}</strong></span>
-          <span>· <span id="chapterLastUpdated" title="{{.ActiveChapter.LastUpdatedISO}}">{{formatTimestamp .ActiveChapter.LastUpdatedISO}}</span></span>
+          <span>· <time id="chapterLastUpdated" datetime="{{.ActiveChapter.LastUpdatedISO}}" title="{{.ActiveChapter.LastUpdatedISO}}">{{formatTimestamp .ActiveChapter.LastUpdatedISO}}</time></span>
           <span>· {{formatNumber .ActiveChapter.WordCount}} {{ui $lang "words_unit"}}</span>
         </div>
         <div class="provenance-actions">
-          <button class="provenance-chip" id="btnCopyPermalink" data-label-copied="{{ui $lang "permalink_copied"}}" title="Copy permanent link to revision r{{.ActiveChapter.RevisionNumber}} ({{.ActiveChapter.LastCommitSHA}})">{{ui $lang "copy_permalink"}}</button>
+          <button type="button" class="provenance-chip" id="btnCopyPermalink" data-label-copied="{{ui $lang "permalink_copied"}}" title="Copy permanent link to revision r{{.ActiveChapter.RevisionNumber}} ({{.ActiveChapter.LastCommitSHA}})">{{ui $lang "copy_permalink"}}</button>
         </div>
       </div>
 
       {{if eq .ActiveChapter.Slug "STYLE_GUIDE"}}
-      <section class="style-governance-card" id="styleGuideGovernanceBanner">
+      <section class="style-governance-card" id="styleGuideGovernanceBanner" aria-label="Live Agent Instructions and Book Configuration">
         <div class="style-governance-header">
           <div>
             <strong>Live Agent Instructions &amp; Book Configuration</strong>
@@ -340,7 +340,7 @@
       </article>
 
       {{if or .ActiveChapter.PrevSlug .ActiveChapter.NextSlug}}
-      <nav class="chapter-pager">
+      <nav class="chapter-pager" aria-label="Chapter pagination">
         {{if .ActiveChapter.PrevSlug}}
         <a href="/chapters/{{.ActiveChapter.PrevSlug}}" class="pager-link">
           <span class="pager-label">{{ui $lang "prev_chapter"}}</span>

@@ -21,13 +21,13 @@
   <div class="main-column">
     <header class="studio-topbar">
       <div class="topbar-left">
-        <button class="icon-btn" id="sidebarToggleBtn" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
+        <button type="button" class="icon-btn" id="sidebarToggleBtn" aria-controls="bookSidebar" aria-expanded="false" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
         <a href="/timeline" class="studio-btn">{{ui $lang "back_timeline"}}</a>
       </div>
       <div class="topbar-right">
         <div class="board-view-toggle" role="group" aria-label="Board View">
-          <button type="button" class="board-view-btn active" id="btnBoardViewKanban" data-board-view="kanban">{{ui $lang "board_view_kanban"}}</button>
-          <button type="button" class="board-view-btn" id="btnBoardViewList" data-board-view="list">{{ui $lang "board_view_list"}}</button>
+          <button type="button" class="board-view-btn active" id="btnBoardViewKanban" data-board-view="kanban" aria-pressed="true">{{ui $lang "board_view_kanban"}}</button>
+          <button type="button" class="board-view-btn" id="btnBoardViewList" data-board-view="list" aria-pressed="false">{{ui $lang "board_view_list"}}</button>
         </div>
         {{template "theme_select" .}}
       </div>
@@ -85,16 +85,17 @@
           </div>
           {{if .Owners}}
           <div class="board-owner-pills" id="boardOwnerPills" role="group" aria-label="{{ui $lang "col_owner"}}">
-            <button type="button" class="board-owner-chip active" data-owner="">{{ui $lang "board_all_owners"}}</button>
+            <button type="button" class="board-owner-chip active" data-owner="" aria-pressed="true">{{ui $lang "board_all_owners"}}</button>
             {{range .Owners}}
-            <button type="button" class="board-owner-chip" data-owner="{{lower .Name}}">{{.Name}} <span class="board-chip-count">{{.Count}}</span></button>
+            <button type="button" class="board-owner-chip" data-owner="{{lower .Name}}" aria-pressed="false">{{.Name}} <span class="board-chip-count">{{.Count}}</span></button>
             {{end}}
           </div>
           {{end}}
         </div>
+        <div id="boardFilterLiveStatus" class="sr-only" aria-live="polite" aria-atomic="true"></div>
       </section>
 
-      <section class="board-kanban-grid" id="boardKanbanView">
+      <section class="board-kanban-grid" id="boardKanbanView" aria-label="{{ui $lang "board_view_kanban"}}">
         <div class="board-column" data-board-col="TODO">
           <div class="board-column-header">
             <span class="board-col-dot dot-todo" aria-hidden="true"></span>
@@ -103,13 +104,13 @@
           </div>
           <div class="board-column-cards">
             {{range .TodoItems}}
-            <article class="board-card board-card-todo" data-board-card="open" data-kind="TODO" data-owners="{{joinOwnersLower .Owners}}" data-chapter="{{.ChapterSlug}}" data-overdue="{{if .IsOverdue}}1{{else}}0{{end}}" data-search="{{lower .Excerpt}} {{lower .AuthorLabel}} {{lower .ChapterName}}">
+            <div class="board-card board-card-todo" data-board-card="open" data-kind="TODO" data-owners="{{joinOwnersLower .Owners}}" data-chapter="{{.ChapterSlug}}" data-overdue="{{if .IsOverdue}}1{{else}}0{{end}}" data-search="{{lower .Excerpt}} {{lower .AuthorLabel}} {{lower .ChapterName}}">
               <div class="board-card-top">
                 <div class="board-card-badges">
                   <span class="editorial-callout-badge board-badge-todo">TODO</span>
                   {{if .IsOverdue}}<span class="editorial-callout-stale">{{.AgeDays}}{{ui $lang "board_overdue_suffix"}}</span>{{end}}
                 </div>
-                {{if .DateISO}}<span class="board-card-date" title="{{.DateISO}}">{{uiDate $lang .DateISO}}</span>{{end}}
+                {{if .DateISO}}<time class="board-card-date" datetime="{{.DateISO}}" title="{{.DateISO}}">{{uiDate $lang .DateISO}}</time>{{end}}
               </div>
               <p class="board-card-body">{{.Excerpt}}</p>
               <div class="board-card-source">
@@ -122,7 +123,7 @@
                 </div>
                 <button type="button" class="board-copy-btn" data-copy-prompt="{{.AIPrompt}}" data-label-default="{{ui $lang "board_copy_prompt"}}" data-label-copied="{{ui $lang "board_copied"}}">{{ui $lang "board_copy_prompt"}}</button>
               </div>
-            </article>
+            </div>
             {{end}}
             <div class="board-col-empty" data-col-empty="TODO"{{if .TodoItems}} hidden{{end}}>{{ui $lang "board_empty"}}</div>
           </div>
@@ -136,13 +137,13 @@
           </div>
           <div class="board-column-cards">
             {{range .CommentItems}}
-            <article class="board-card board-card-comment" data-board-card="open" data-kind="Comment" data-owners="{{joinOwnersLower .Owners}}" data-chapter="{{.ChapterSlug}}" data-overdue="{{if .IsOverdue}}1{{else}}0{{end}}" data-search="{{lower .Excerpt}} {{lower .AuthorLabel}} {{lower .ChapterName}}">
+            <div class="board-card board-card-comment" data-board-card="open" data-kind="Comment" data-owners="{{joinOwnersLower .Owners}}" data-chapter="{{.ChapterSlug}}" data-overdue="{{if .IsOverdue}}1{{else}}0{{end}}" data-search="{{lower .Excerpt}} {{lower .AuthorLabel}} {{lower .ChapterName}}">
               <div class="board-card-top">
                 <div class="board-card-badges">
                   <span class="editorial-callout-badge board-badge-comment">Comment</span>
                   {{if .IsOverdue}}<span class="editorial-callout-stale">{{.AgeDays}}{{ui $lang "board_overdue_suffix"}}</span>{{end}}
                 </div>
-                {{if .DateISO}}<span class="board-card-date" title="{{.DateISO}}">{{uiDate $lang .DateISO}}</span>{{end}}
+                {{if .DateISO}}<time class="board-card-date" datetime="{{.DateISO}}" title="{{.DateISO}}">{{uiDate $lang .DateISO}}</time>{{end}}
               </div>
               <p class="board-card-body">{{.Excerpt}}</p>
               <div class="board-card-source">
@@ -155,7 +156,7 @@
                 </div>
                 <button type="button" class="board-copy-btn" data-copy-prompt="{{.AIPrompt}}" data-label-default="{{ui $lang "board_copy_prompt"}}" data-label-copied="{{ui $lang "board_copied"}}">{{ui $lang "board_copy_prompt"}}</button>
               </div>
-            </article>
+            </div>
             {{end}}
             <div class="board-col-empty" data-col-empty="Comment"{{if .CommentItems}} hidden{{end}}>{{ui $lang "board_empty"}}</div>
           </div>
@@ -170,13 +171,13 @@
           </div>
           <div class="board-column-cards">
             {{range .QuestionItems}}
-            <article class="board-card board-card-question" data-board-card="open" data-kind="Question" data-owners="{{joinOwnersLower .Owners}}" data-chapter="{{.ChapterSlug}}" data-overdue="{{if .IsOverdue}}1{{else}}0{{end}}" data-search="{{lower .Excerpt}} {{lower .AuthorLabel}} {{lower .ChapterName}}">
+            <div class="board-card board-card-question" data-board-card="open" data-kind="Question" data-owners="{{joinOwnersLower .Owners}}" data-chapter="{{.ChapterSlug}}" data-overdue="{{if .IsOverdue}}1{{else}}0{{end}}" data-search="{{lower .Excerpt}} {{lower .AuthorLabel}} {{lower .ChapterName}}">
               <div class="board-card-top">
                 <div class="board-card-badges">
                   <span class="editorial-callout-badge board-badge-question">Question</span>
                   {{if .IsOverdue}}<span class="editorial-callout-stale">{{.AgeDays}}{{ui $lang "board_overdue_suffix"}}</span>{{end}}
                 </div>
-                {{if .DateISO}}<span class="board-card-date" title="{{.DateISO}}">{{uiDate $lang .DateISO}}</span>{{end}}
+                {{if .DateISO}}<time class="board-card-date" datetime="{{.DateISO}}" title="{{.DateISO}}">{{uiDate $lang .DateISO}}</time>{{end}}
               </div>
               <p class="board-card-body">{{.Excerpt}}</p>
               <div class="board-card-source">
@@ -189,7 +190,7 @@
                 </div>
                 <button type="button" class="board-copy-btn" data-copy-prompt="{{.AIPrompt}}" data-label-default="{{ui $lang "board_copy_prompt"}}" data-label-copied="{{ui $lang "board_copied"}}">{{ui $lang "board_copy_prompt"}}</button>
               </div>
-            </article>
+            </div>
             {{end}}
             <div class="board-col-empty" data-col-empty="Question" hidden>{{ui $lang "board_empty"}}</div>
           </div>
@@ -204,12 +205,12 @@
           </div>
           <div class="board-column-cards">
             {{range .ResolvedItems}}
-            <article class="board-card board-card-resolved" data-board-card="resolved" data-kind="{{.Kind}}" data-owners="{{joinOwnersLower .Owners}}" data-chapter="{{.ChapterSlug}}" data-overdue="0" data-search="{{lower .Excerpt}} {{lower .ResolvedBy}} {{lower .AuthorLabel}} {{lower .ChapterName}}">
+            <div class="board-card board-card-resolved" data-board-card="resolved" data-kind="{{.Kind}}" data-owners="{{joinOwnersLower .Owners}}" data-chapter="{{.ChapterSlug}}" data-overdue="0" data-search="{{lower .Excerpt}} {{lower .ResolvedBy}} {{lower .AuthorLabel}} {{lower .ChapterName}}">
               <div class="board-card-top">
                 <div class="board-card-badges">
                   <span class="editorial-callout-badge board-badge-resolved">✓ {{.Kind}}</span>
                 </div>
-                <span class="board-card-date" title="{{.ResolvedDateISO}}">{{uiDate $lang .ResolvedDateISO}}</span>
+                <time class="board-card-date" datetime="{{.ResolvedDateISO}}" title="{{.ResolvedDateISO}}">{{uiDate $lang .ResolvedDateISO}}</time>
               </div>
               <p class="board-card-body">{{.Excerpt}}</p>
               <div class="board-card-source">
@@ -219,14 +220,14 @@
                 <span class="board-resolved-meta">{{ui $lang "board_resolved_by"}} <strong>{{.ResolvedBy}}</strong></span>
                 <a href="/rev/{{.CommitSHA}}" class="rev-pill">r{{.RevisionNumber}} · {{.CommitSHA}}</a>
               </div>
-            </article>
+            </div>
             {{end}}
             <div class="board-col-empty" data-col-empty="Resolved"{{if .ResolvedItems}} hidden{{end}}>{{ui $lang "board_empty"}}</div>
           </div>
         </div>
       </section>
 
-      <section class="board-table-wrap" id="boardTableView" hidden>
+      <section class="board-table-wrap" id="boardTableView" aria-label="{{ui $lang "board_view_list"}}" hidden>
         <div class="table-scroll-wrap">
           <table class="ledger-table board-table">
             <colgroup>
@@ -239,12 +240,12 @@
             </colgroup>
             <thead>
               <tr>
-                <th>{{ui $lang "col_type"}}</th>
-                <th>{{ui $lang "col_summary"}}</th>
-                <th>{{ui $lang "col_owner"}}</th>
-                <th>{{ui $lang "col_chapter"}}</th>
-                <th>{{ui $lang "col_date"}}</th>
-                <th>{{ui $lang "col_action"}}</th>
+                <th scope="col">{{ui $lang "col_type"}}</th>
+                <th scope="col">{{ui $lang "col_summary"}}</th>
+                <th scope="col">{{ui $lang "col_owner"}}</th>
+                <th scope="col">{{ui $lang "col_chapter"}}</th>
+                <th scope="col">{{ui $lang "col_date"}}</th>
+                <th scope="col">{{ui $lang "col_action"}}</th>
               </tr>
             </thead>
             <tbody>
@@ -259,7 +260,7 @@
                 <td class="board-table-summary">{{.Excerpt}}</td>
                 <td><div class="board-card-owners">{{if .Owners}}{{range .Owners}}<span class="board-owner-tag">{{.}}</span>{{end}}{{else}}—{{end}}</div></td>
                 <td class="board-table-chapter"><a href="{{.ChapterHref}}" class="board-chapter-link">{{.ChapterName}}</a></td>
-                <td style="white-space:nowrap;">{{if .DateISO}}{{uiDate $lang .DateISO}}{{else}}—{{end}}</td>
+                <td style="white-space:nowrap;">{{if .DateISO}}<time datetime="{{.DateISO}}" title="{{.DateISO}}">{{uiDate $lang .DateISO}}</time>{{else}}—{{end}}</td>
                 <td style="white-space:nowrap;"><button type="button" class="board-copy-btn" data-copy-prompt="{{.AIPrompt}}" data-label-default="{{ui $lang "board_copy_prompt"}}" data-label-copied="{{ui $lang "board_copied"}}">{{ui $lang "board_copy_prompt"}}</button></td>
               </tr>
               {{end}}

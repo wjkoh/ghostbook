@@ -20,7 +20,7 @@
   <div class="main-column">
     <header class="studio-topbar">
       <div class="topbar-left">
-        <button class="icon-btn" id="sidebarToggleBtn" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
+        <button type="button" class="icon-btn" id="sidebarToggleBtn" aria-controls="bookSidebar" aria-expanded="false" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
         <a href="/chapters/{{.ActiveChapter.Slug}}" class="studio-btn">{{ui $lang "back_to_chapter"}}</a>
       </div>
       <div class="topbar-right">
@@ -44,7 +44,7 @@
                 <strong>{{.Heading}}</strong>
                 <a href="/chapters/{{$.ActiveChapter.Slug}}/rev/{{.LastCommitSHA}}" class="rev-pill" style="text-decoration:none;">{{.LastCommitSHA}}</a>
               </div>
-              <div style="font-size:12.5px;color:var(--text-secondary);">Attributed to <strong>{{.LastAuthor}}</strong> · lines {{.StartLine}}–{{.EndLine}} · {{formatTimestamp .LastUpdatedISO}}</div>
+              <div style="font-size:12.5px;color:var(--text-secondary);">Attributed to <strong>{{.LastAuthor}}</strong> · lines {{.StartLine}}–{{.EndLine}} · <time datetime="{{.LastUpdatedISO}}" title="{{.LastUpdatedISO}}">{{formatTimestamp .LastUpdatedISO}}</time></div>
             </div>
             {{end}}
           {{else}}
@@ -59,15 +59,17 @@
             <div class="studio-card-header">
               <div>
                 <strong>{{$c.AuthorName}}</strong>
-                <span style="font-size:12px;color:var(--text-muted);">· {{formatTimestamp $c.TimestampISO}}</span>
+                <span style="font-size:12px;color:var(--text-muted);">· <time datetime="{{$c.TimestampISO}}" title="{{$c.TimestampISO}}">{{formatTimestamp $c.TimestampISO}}</time></span>
               </div>
-              <a href="/chapters/{{$.ActiveChapter.Slug}}/rev/{{$c.CommitSHA}}" class="rev-pill" style="text-decoration:none;">{{if gt $c.RevisionNumber 0}}r{{$c.RevisionNumber}} · {{end}}{{$c.CommitSHA}}</a>
+              <div class="history-card-actions">
+                <a href="/chapters/{{$.ActiveChapter.Slug}}/rev/{{$c.CommitSHA}}" class="provenance-chip">{{ui $lang "open_snapshot"}}</a>
+                <a href="/chapters/{{$.ActiveChapter.Slug}}/rev/{{$c.CommitSHA}}" class="rev-pill" style="text-decoration:none;">{{if gt $c.RevisionNumber 0}}r{{$c.RevisionNumber}} · {{end}}{{$c.CommitSHA}}</a>
+              </div>
             </div>
             <div style="font-size:14px;margin-bottom:10px;">{{$c.CommitMessage}}</div>
             <details class="ssr-diff-details" {{if eq $idx 0}}open{{end}}>
               <summary class="ssr-diff-summary">
                 <span>{{ui $lang "unified_diff"}}</span>
-                <a href="/chapters/{{$.ActiveChapter.Slug}}/rev/{{$c.CommitSHA}}" class="provenance-chip" data-stop-propagation="true">{{ui $lang "open_snapshot"}}</a>
               </summary>
               <div class="diff-box" style="margin-top:8px;">{{formatUnifiedDiffHTML $c.UnifiedDiff}}</div>
             </details>

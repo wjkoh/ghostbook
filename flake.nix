@@ -25,6 +25,8 @@
           go-tools
           buf
           git
+          validator-nu
+          biome
         ];
         shellHook = ''
           if [ -d .git ] && [ -d .githooks ]; then

@@ -1198,7 +1198,7 @@ func (r *ghostbookASTHTMLRenderer) renderEditorialCallout(w util.BufWriter, sour
 		}
 		_, _ = w.WriteString(`</div><div class="editorial-callout-header-right">`)
 		if n.DateLabel != "" {
-			_, _ = w.WriteString(`<span class="editorial-callout-date" title="` + html.EscapeString(n.DateISO) + `">` + html.EscapeString(n.DateLabel) + `</span>`)
+			_, _ = w.WriteString(`<time class="editorial-callout-date" datetime="` + html.EscapeString(n.DateISO) + `" title="` + html.EscapeString(n.DateISO) + `">` + html.EscapeString(n.DateLabel) + `</time>`)
 		}
 		_, _ = w.WriteString("</div></div>\n<div class=\"editorial-callout-body\">\n")
 	} else {
