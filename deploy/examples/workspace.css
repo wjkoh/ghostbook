@@ -1,11 +1,11 @@
 /*
- * Ghostbook Additive Custom CSS Example: Confluence / Workspace Skin
+ * GhostBook Additive Custom CSS Example: Confluence / Workspace Skin
  *
  * Usage:
  *   ghostbook --custom-css-file deploy/examples/workspace.css
  *   GHOSTBOOK_CUSTOM_CSS_FILE=deploy/examples/workspace.css ghostbook
  *
- * Because Ghostbook wraps built-in styles in CSS @layer declarations,
+ * Because GhostBook wraps built-in styles in CSS @layer declarations,
  * unlayered rules here override stock tokens cleanly without !important,
  * while preserving dark/sepia modes, mobile drawers, KaTeX, SVG figures,
  * and mixed landscape/portrait print layouts.

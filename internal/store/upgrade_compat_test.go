@@ -219,7 +219,7 @@ func TestUpgradeCompatibility_V01xUnversionedSchemaPreservesAllData(t *testing.T
 	dbPath := filepath.Join(tmp, "v0118_unversioned.db")
 
 	// First create a real current-schema DB, populate every table, then reset PRAGMA user_version = 0
-	// to simulate an existing production Ghostbook v0.1.17 / v0.1.18 database before schema versioning.
+	// to simulate an existing production GhostBook v0.1.17 / v0.1.18 database before schema versioning.
 	stInit, err := store.Open(dbPath)
 	if err != nil {
 		t.Fatalf("init seed db: %v", err)
@@ -262,7 +262,7 @@ func TestUpgradeCompatibility_V01xUnversionedSchemaPreservesAllData(t *testing.T
 	}
 	_ = stInit.Close()
 
-	// Reset user_version back to 0 as produced by Ghostbook <= v0.1.18
+	// Reset user_version back to 0 as produced by GhostBook <= v0.1.18
 	rawDB := openRawSQLite(t, dbPath)
 	if _, err := rawDB.Exec(`PRAGMA user_version = 0`); err != nil {
 		t.Fatalf("reset user_version: %v", err)

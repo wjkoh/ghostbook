@@ -1,5 +1,5 @@
 [Unit]
-Description=Apply staged Ghostbook binary when idle
+Description=Apply staged GhostBook binary when idle
 After=network-online.target ghostbook.service
 
 [Service]

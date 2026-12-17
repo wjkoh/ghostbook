@@ -73,7 +73,7 @@ func TestSuiteB_HTTPRawMarkdownAndPermalinks_UT_MD_HTTP_01_to_14(t *testing.T) {
 		if hdr.Get("X-Book-Revision-Number") != "r1" || hdr.Get("X-Book-Head-Revision-Number") != "r1" || hdr.Get("X-Chapter-Is-Latest") != "true" {
 			t.Fatalf("unexpected /llms.txt revision headers: %v", hdr)
 		}
-		if !strings.Contains(body, "# Ghostbook") || !strings.Contains(body, "/chapters/01-system-architecture.md") {
+		if !strings.Contains(body, "# GhostBook") || !strings.Contains(body, "/chapters/01-system-architecture.md") {
 			t.Fatalf("unexpected /llms.txt body:\n%s", body)
 		}
 
@@ -115,7 +115,7 @@ func TestSuiteB_HTTPRawMarkdownAndPermalinks_UT_MD_HTTP_01_to_14(t *testing.T) {
 			t.Fatalf("GET /llms-full.txt status = %d", stFull)
 		}
 		assertMarkdownHeaders(t, "/llms-full.txt", hdrFull)
-		if strings.Contains(bodyFull, "<!DOCTYPE") || !strings.Contains(bodyFull, "# Ghostbook (Complete Raw Markdown Edition)") {
+		if strings.Contains(bodyFull, "<!DOCTYPE") || !strings.Contains(bodyFull, "# GhostBook (Complete Raw Markdown Edition)") {
 			t.Fatalf("unexpected /llms-full.txt body")
 		}
 
@@ -129,7 +129,7 @@ func TestSuiteB_HTTPRawMarkdownAndPermalinks_UT_MD_HTTP_01_to_14(t *testing.T) {
 
 		if _, err := eng.PatchChapter(ctx, &engine.PatchChapterInput{
 			Slug:          "01-system-architecture",
-			OldText:       "Ghostbook bundles pure-Go",
+			OldText:       "GhostBook bundles pure-Go",
 			NewText:       "pure-Go Git Updated R2",
 			CommitMessage: "Update ch1 in r2",
 		}); err != nil {
@@ -141,7 +141,7 @@ func TestSuiteB_HTTPRawMarkdownAndPermalinks_UT_MD_HTTP_01_to_14(t *testing.T) {
 			if stH != http.StatusOK || hdrH.Get("X-Book-Revision-Number") != "r1" || hdrH.Get("X-Chapter-Is-Latest") != "false" {
 				t.Fatalf("%s unexpected status=%d hdr=%v", histRoute, stH, hdrH)
 			}
-			if !strings.Contains(bodyH, "Ghostbook bundles pure-Go") || strings.Contains(bodyH, "pure-Go Git Updated R2") {
+			if !strings.Contains(bodyH, "GhostBook bundles pure-Go") || strings.Contains(bodyH, "pure-Go Git Updated R2") {
 				t.Fatalf("%s did not return exact r1 chapter content", histRoute)
 			}
 		}
@@ -992,7 +992,7 @@ func TestFrontPageEditorialTimeline_HomeScopingChangelogAndLLMsTxt_UT_TL_05(t *t
 	}
 
 	stTLMD, mdTimeline, hdrTLMD := fetchHTTP(t, http.MethodGet, ts.URL+"/timeline.md", nil)
-	if stTLMD != http.StatusOK || !strings.HasPrefix(hdrTLMD.Get("Content-Type"), "text/markdown") || !strings.Contains(mdTimeline, "# Timeline · Ghostbook") || !strings.Contains(mdTimeline, "Render Pipeline Tuning") {
+	if stTLMD != http.StatusOK || !strings.HasPrefix(hdrTLMD.Get("Content-Type"), "text/markdown") || !strings.Contains(mdTimeline, "# Timeline · GhostBook") || !strings.Contains(mdTimeline, "Render Pipeline Tuning") {
 		t.Fatalf("expected GET /timeline.md to return complete pure Markdown timeline (including oldest #25), status=%d body:\n%s", stTLMD, mdTimeline)
 	}
 	_, mdTimelineNeg, hdrNeg := fetchHTTP(t, http.MethodGet, ts.URL+"/timeline", map[string]string{"Accept": "text/markdown"})
@@ -1017,8 +1017,8 @@ func TestPureSSRRoutes_SearchHistoryActivityAndCSP_UT_SSR_04(t *testing.T) {
 	carol, _ := st.ResolveAuthorName(ctx, "carol")
 	if _, err := eng.PatchChapter(engine.WithAuthor(ctx, carol), &engine.PatchChapterInput{
 		Slug:          "01-system-architecture",
-		OldText:       "Ghostbook bundles pure-Go",
-		NewText:       "Ghostbook bundles pure-Go (v2 benchmark)",
+		OldText:       "GhostBook bundles pure-Go",
+		NewText:       "GhostBook bundles pure-Go (v2 benchmark)",
 		CommitMessage: "Add pure-Go Git AUM for SSR history diff verification",
 	}); err != nil {
 		t.Fatalf("PatchChapter: %v", err)
@@ -1061,7 +1061,7 @@ func TestPureSSRRoutes_SearchHistoryActivityAndCSP_UT_SSR_04(t *testing.T) {
 		`id="ssrCommitsList"`,
 		`Carol Park`,
 		`diff-line-add`,
-		`Ghostbook bundles pure-Go (v2 benchmark)`,
+		`GhostBook bundles pure-Go (v2 benchmark)`,
 	} {
 		if !strings.Contains(htmlHist, want) {
 			t.Fatalf("GET /chapters/01-system-architecture/history missing %q", want)
@@ -1126,7 +1126,7 @@ func TestBookConfigHTTPEndpoints_IT_HTTP_01(t *testing.T) {
 	// Commit src/book.json and verify pinned /rev/{sha}/book.json returns 200 immutable JSON
 	patchOut, err := eng.PatchChapter(ctx, &engine.PatchChapterInput{
 		Slug:          "BOOK_CONFIG",
-		OldText:       `"title": "Ghostbook"`,
+		OldText:       `"title": "GhostBook"`,
 		NewText:       `"title": "HTTP Config Book"`,
 		CommitMessage: "Create src/book.json via engine",
 	})

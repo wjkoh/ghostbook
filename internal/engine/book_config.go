@@ -109,7 +109,7 @@ type EffectiveBookConfig struct {
 func defaultEffectiveBookConfig(base EngineConfig) EffectiveBookConfig {
 	title := strings.TrimSpace(base.BookTitle)
 	if title == "" {
-		title = "Ghostbook"
+		title = "GhostBook"
 	}
 	kicker := strings.TrimSpace(base.BookKicker)
 	if kicker == "" {

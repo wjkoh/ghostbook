@@ -1,8 +1,8 @@
 # Third-Party Embedded Assets & Licenses
 
-Ghostbook itself is licensed under the Apache License, Version 2.0 (see [LICENSE](./LICENSE)).
+GhostBook itself is licensed under the Apache License, Version 2.0 (see [LICENSE](./LICENSE)).
 
-To guarantee zero external CDN requests, strict Content-Security-Policy compliance, and identical cross-platform typography inside a single static binary, Ghostbook embeds the following permissively licensed third-party assets under `internal/renderer/assets/vendor/`, verified by [`VENDOR_CHECKSUMS.sha256`](./VENDOR_CHECKSUMS.sha256):
+To guarantee zero external CDN requests, strict Content-Security-Policy compliance, and identical cross-platform typography inside a single static binary, GhostBook embeds the following permissively licensed third-party assets under `internal/renderer/assets/vendor/`, verified by [`VENDOR_CHECKSUMS.sha256`](./VENDOR_CHECKSUMS.sha256):
 
 | Component | Path | License | Upstream Project |
 | :--- | :--- | :--- | :--- |

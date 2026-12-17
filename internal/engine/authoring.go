@@ -154,7 +154,7 @@ func ValidateMarkdownBinaryEmbedsDelta(slug, currentContent, updatedContent stri
 		seenCounts[target]++
 		if seenCounts[target] > prevCounts[target] {
 			return fmt.Errorf(
-				"%w: embedded base64 binaries and local or unhosted image/PDF paths (%s) are not supported. Ghostbook is text-native: reconstruct tables as Markdown, flows as fenced mermaid, charts as clean fenced svg targeting under 15 KB with real <text> labels, <title>, and <desc>, and photos as factual text captions or external https:// links, then retry",
+				"%w: embedded base64 binaries and local or unhosted image/PDF paths (%s) are not supported. GhostBook is text-native: reconstruct tables as Markdown, flows as fenced mermaid, charts as clean fenced svg targeting under 15 KB with real <text> labels, <title>, and <desc>, and photos as factual text captions or external https:// links, then retry",
 				ErrInvalidArgument,
 				truncateUTF8(target, 64),
 			)

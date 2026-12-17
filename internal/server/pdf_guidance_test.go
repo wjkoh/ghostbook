@@ -217,7 +217,7 @@ func TestMCP_PDFGuidanceAndRejectionPassthrough(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(patchErrText, "/Users/alice/slide4.png") || !strings.Contains(patchErrText, "Ghostbook is text-native") {
+	if !strings.Contains(patchErrText, "/Users/alice/slide4.png") || !strings.Contains(patchErrText, "GhostBook is text-native") {
 		t.Fatalf("expected MCP patch_chapter rejection with offending token and guide, got: %s", patchErrText)
 	}
 

@@ -1,5 +1,5 @@
 {
-  description = "Ghostbook: Single-binary collaborative living book where humans read cleanly on the web and only AI agents write";
+  description = "GhostBook: Single-binary collaborative living book where humans read cleanly on the web and only AI agents write";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";

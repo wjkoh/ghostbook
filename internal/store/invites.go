@@ -17,7 +17,7 @@ import (
 
 const (
 	DefaultResendEndpoint = "https://api.resend.com/emails"
-	DefaultBookTitle      = "Ghostbook"
+	DefaultBookTitle      = "GhostBook"
 )
 
 // MailConfig configures outgoing operational alerts and co-author onboarding invites via Resend.

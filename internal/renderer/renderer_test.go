@@ -1106,9 +1106,9 @@ func TestSidebarPoweredByCredit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RenderHomePage: %v", err)
 	}
-	wantLink := `<a href="https://github.com/wjkoh/ghostbook" target="_blank" rel="noopener noreferrer">Ghostbook</a>`
+	wantLink := `<a href="https://github.com/wjkoh/ghostbook" target="_blank" rel="noopener noreferrer">GhostBook</a>`
 	if !strings.Contains(string(homeHTML), wantLink) {
-		t.Fatalf("expected sidebar Powered by Ghostbook link in home page")
+		t.Fatalf("expected sidebar Powered by GhostBook link in home page")
 	}
 
 	chHTML, err := renderer.RenderChapterPage(renderer.ChapterPageData{Book: book, ActiveChapter: ch, BaseURL: "https://docs.example.com"})
@@ -1116,7 +1116,7 @@ func TestSidebarPoweredByCredit(t *testing.T) {
 		t.Fatalf("RenderChapterPage: %v", err)
 	}
 	if !strings.Contains(string(chHTML), wantLink) {
-		t.Fatalf("expected sidebar Powered by Ghostbook link in chapter page")
+		t.Fatalf("expected sidebar Powered by GhostBook link in chapter page")
 	}
 
 	printHTML, err := renderer.RenderPrintPage(renderer.PrintPageData{Book: book, BaseURL: "https://docs.example.com"})
@@ -1124,7 +1124,7 @@ func TestSidebarPoweredByCredit(t *testing.T) {
 		t.Fatalf("RenderPrintPage: %v", err)
 	}
 	if strings.Contains(string(printHTML), "https://github.com/wjkoh/ghostbook") {
-		t.Fatalf("did not expect Ghostbook credit link in /print output")
+		t.Fatalf("did not expect GhostBook credit link in /print output")
 	}
 
 	book.HidePoweredBy = true
@@ -1133,7 +1133,7 @@ func TestSidebarPoweredByCredit(t *testing.T) {
 		t.Fatalf("RenderHomePage(HidePoweredBy=true): %v", err)
 	}
 	if strings.Contains(string(hiddenHTML), `<footer class="sidebar-footer">`) || strings.Contains(string(hiddenHTML), "https://github.com/wjkoh/ghostbook") {
-		t.Fatalf("expected Powered by Ghostbook footer to be suppressed when HidePoweredBy is true")
+		t.Fatalf("expected Powered by GhostBook footer to be suppressed when HidePoweredBy is true")
 	}
 }
 

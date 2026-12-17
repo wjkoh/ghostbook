@@ -1,4 +1,4 @@
-# Ghostbook Vendored Asset SHA-256 Checksums
+# GhostBook Vendored Asset SHA-256 Checksums
 # KaTeX (MIT) | Mermaid (MIT) | Scalar OpenAPI Viewer (MIT) | Literata, Source Sans 3, JetBrains Mono Latin woff2 (SIL OFL-1.1)
 # Verify with: shasum -a 256 -c VENDOR_CHECKSUMS.sha256 (macOS) or sha256sum -c VENDOR_CHECKSUMS.sha256 (Linux)
 00ba27973ba2965d3e7e03ee0f2c66491956cda2ecf8cc6066c969696577f47b  internal/renderer/assets/vendor/fonts/jetbrains-mono-italic.woff2

@@ -616,7 +616,7 @@ func mcpBrowserHintMiddleware(eng *engine.BookEngine, next http.Handler) http.Ha
 		case "/mcp/":
 			guideHref = "../guide"
 		}
-		bookTitle := "Ghostbook"
+		bookTitle := "GhostBook"
 		if eng != nil {
 			if t := strings.TrimSpace(eng.BookTitle()); t != "" {
 				bookTitle = t

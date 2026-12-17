@@ -127,7 +127,7 @@ func TestConcurrentReadersAndSearchersDuringBuild(t *testing.T) {
 					errCh <- fmt.Errorf("reader %d ReadChapter: %w", id, err)
 					return
 				}
-				if _, err := eng.SearchBook(ctx, &engine.SearchBookInput{Query: "Ghostbook", Limit: 5}); err != nil {
+				if _, err := eng.SearchBook(ctx, &engine.SearchBookInput{Query: "GhostBook", Limit: 5}); err != nil {
 					errCh <- fmt.Errorf("reader %d SearchBook: %w", id, err)
 					return
 				}

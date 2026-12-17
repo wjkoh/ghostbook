@@ -1,5 +1,5 @@
 [Unit]
-Description=Ghostbook Collaborative Book Authoring Studio
+Description=GhostBook Collaborative Book Authoring Studio
 After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=60s

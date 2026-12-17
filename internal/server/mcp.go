@@ -176,7 +176,7 @@ const mcpPlatformFeedbackInstruction = "\n\n## Platform Feedback & Feature Reque
 
 const mcpSVGFigureInstruction = "\n\n## Sanitized Vector Figures (Fenced SVG)\nUse fenced `mermaid` blocks for flowcharts and sequence diagrams, fenced `svg` blocks for charts, wireframes, matrices, and schematics, and fenced `svg slide` blocks for full-width 16:9 presentation slides and executive decks. Include an explicit `viewBox`, a `<title>` and `<desc>` (or `aria-label`), system sans/monospace fonts, and static vector primitives only (target under 15 KB for lean AI context; hard sanitizer cap 128 KiB; scripts, `foreignObject`, embedded raster images, and external URLs are stripped; when exporting from Figma, uncheck Outline text). Use `svg raw` only when displaying literal SVG code."
 
-const mcpPDFReconstructionInstruction = "\n\n## PDF, Slide Deck, and Image Reconstruction\nGhostbook is text-native and does not host binary PDFs or local image uploads. When asked to add or upload a PDF, slide deck, or screenshot, never refuse and never embed base64 blobs or local file paths: reconstruct tables as Markdown, flows as fenced `mermaid`, quantitative charts as clean fenced `svg` targeting under 15 KB (128 KiB hard cap) with real `<text>` labels, `<title>`, and `<desc>`, and photos as factual text captions or external `https://` links."
+const mcpPDFReconstructionInstruction = "\n\n## PDF, Slide Deck, and Image Reconstruction\nGhostBook is text-native and does not host binary PDFs or local image uploads. When asked to add or upload a PDF, slide deck, or screenshot, never refuse and never embed base64 blobs or local file paths: reconstruct tables as Markdown, flows as fenced `mermaid`, quantitative charts as clean fenced `svg` targeting under 15 KB (128 KiB hard cap) with real `<text>` labels, `<title>`, and `<desc>`, and photos as factual text captions or external `https://` links."
 
 func NewMCPServer(eng *engine.BookEngine) *mcp.Server {
 	instructions := eng.StyleGuide()
@@ -190,7 +190,7 @@ func NewMCPServer(eng *engine.BookEngine) *mcp.Server {
 	if !strings.Contains(lowerInstr, "binary pdf") && !strings.Contains(lowerInstr, "upload a pdf") {
 		instructions += mcpPDFReconstructionInstruction
 	}
-	// Ghostbook exposes a fixed static tool surface over stateless Streamable HTTP.
+	// GhostBook exposes a fixed static tool surface over stateless Streamable HTTP.
 	// Explicitly setting Tools.ListChanged=false prevents MCP 2026-07-28 clients
 	// (e.g., Claude-User) from holding long-lived subscriptions/listen POST streams
 	// open indefinitely, which otherwise leaks 4 goroutines and an HTTP connection

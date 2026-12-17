@@ -46,7 +46,7 @@ func TestSuiteA_MarkdownExportEngine_UT_MD_ENG_01_to_08(t *testing.T) {
 		assertZeroHTMLChrome(t, "llms.txt HEAD", res.Markdown)
 
 		for _, mustContain := range []string{
-			"# Ghostbook\n\n> Canonical Git-backed living book.",
+			"# GhostBook\n\n> Canonical Git-backed living book.",
 			"## Whole-Book Raw Markdown (Single-Request Ingest)",
 			"https://docs.example.com/llms-full.txt",
 			"https://docs.example.com/book.md",
@@ -99,7 +99,7 @@ func TestSuiteA_MarkdownExportEngine_UT_MD_ENG_01_to_08(t *testing.T) {
 		if strings.Contains(histIndex.Markdown, "99-later-chapter") {
 			t.Fatalf("historical r1 llms.txt leaked r2 chapter 99-later-chapter:\n%s", histIndex.Markdown)
 		}
-		if !strings.Contains(histIndex.Markdown, "Historical Snapshot of Ghostbook pinned to revision r1") {
+		if !strings.Contains(histIndex.Markdown, "Historical Snapshot of GhostBook pinned to revision r1") {
 			t.Fatalf("expected historical snapshot blockquote in r1 llms.txt:\n%s", histIndex.Markdown)
 		}
 
@@ -156,7 +156,7 @@ func TestSuiteA_MarkdownExportEngine_UT_MD_ENG_01_to_08(t *testing.T) {
 		// Mutate Chapter 1 and delete Chapter 2 in subsequent commits
 		if _, err := eng.PatchChapter(ctx, &engine.PatchChapterInput{
 			Slug:          "01-system-architecture",
-			OldText:       "Ghostbook bundles pure-Go",
+			OldText:       "GhostBook bundles pure-Go",
 			NewText:       "pure-Go Git Book Platform",
 			CommitMessage: "Update pure-Go Git phrasing",
 		}); err != nil {
@@ -182,7 +182,7 @@ func TestSuiteA_MarkdownExportEngine_UT_MD_ENG_01_to_08(t *testing.T) {
 		if r1After.IsLatest || r1After.RevisionNumber != 1 {
 			t.Fatalf("expected historical r1 metadata, got %+v", r1After)
 		}
-		if !strings.Contains(r1After.Markdown, "Ghostbook bundles pure-Go") || strings.Contains(r1After.Markdown, "pure-Go Git Book Platform") {
+		if !strings.Contains(r1After.Markdown, "GhostBook bundles pure-Go") || strings.Contains(r1After.Markdown, "pure-Go Git Book Platform") {
 			t.Fatalf("historical r1 book did not preserve exact r1 Chapter 1 text")
 		}
 		if !strings.Contains(r1After.Markdown, "**Chapter Slug:** 02-agent-workflow") || r1After.WordCount != r1Book.WordCount {
@@ -194,8 +194,8 @@ func TestSuiteA_MarkdownExportEngine_UT_MD_ENG_01_to_08(t *testing.T) {
 		eng, _ := setupTestEngine(t)
 		if _, err := eng.PatchChapter(ctx, &engine.PatchChapterInput{
 			Slug:          "01-system-architecture",
-			OldText:       "Ghostbook bundles pure-Go",
-			NewText:       "Ghostbook bundles pure-Go Studio",
+			OldText:       "GhostBook bundles pure-Go",
+			NewText:       "GhostBook bundles pure-Go Studio",
 			CommitMessage: "Clarify entity suffix | test pipe escaping",
 		}); err != nil {
 			t.Fatalf("PatchChapter: %v", err)
@@ -365,7 +365,7 @@ func TestSuiteA_MarkdownExportEngine_UT_MD_ENG_01_to_08(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			phrases := []string{"Ghostbook bundles pure-Go", "pure-Go Git Step 1", "pure-Go Git Step 2", "pure-Go Git Step 3"}
+			phrases := []string{"GhostBook bundles pure-Go", "pure-Go Git Step 1", "pure-Go Git Step 2", "pure-Go Git Step 3"}
 			for i := 0; i < len(phrases)-1; i++ {
 				if _, err := eng.PatchChapter(ctx, &engine.PatchChapterInput{
 					Slug:          "01-system-architecture",
@@ -388,7 +388,7 @@ func TestSuiteA_MarkdownExportEngine_UT_MD_ENG_01_to_08(t *testing.T) {
 
 		patchOut, err := eng.PatchChapter(ctx, &engine.PatchChapterInput{
 			Slug:          "BOOK_CONFIG",
-			OldText:       `"title": "Ghostbook"`,
+			OldText:       `"title": "GhostBook"`,
 			NewText:       `"title": "Distributed Systems Handbook"`,
 			CommitMessage: "Set custom handbook title in src/book.json",
 		})

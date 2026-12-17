@@ -196,7 +196,7 @@ func RenderTimelineRSS(book *RenderedBook, baseURL string) ([]byte, error) {
 			Link:          base + "/timeline",
 			Description:   fmt.Sprintf("Recent editorial milestones across %s, grouped by topic and editing session with minor copy-edits filtered out.", bookTitle),
 			Language:      rssLang,
-			Generator:     "Ghostbook",
+			Generator:     "GhostBook",
 			LastBuildDate: lastBuildDate,
 			AtomLink: rssAtomLink{
 				Href: base + "/feed.xml",

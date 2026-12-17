@@ -109,10 +109,10 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		pprofAddr        = fs.String("pprof-addr", "", "Optional loopback-only pprof HTTP listen address (e.g. 127.0.0.1:6060)")
 		dataDir          = fs.String("data-dir", firstNonEmpty(os.Getenv("GHOSTBOOK_DATA_DIR"), "./data"), "Directory for Git repo and SQLite WAL database")
 		baseURL          = fs.String("base-url", firstNonEmpty(os.Getenv("GHOSTBOOK_BASE_URL"), "http://127.0.0.1:8090"), "Public base URL for the book, RSS feed, and OpenAPI spec")
-		bookTitle        = fs.String("book-title", "", "Book display title (defaults to GHOSTBOOK_TITLE or \"Ghostbook\")")
+		bookTitle        = fs.String("book-title", "", "Book display title (defaults to GHOSTBOOK_TITLE or \"GhostBook\")")
 		bookKicker       = fs.String("book-kicker", "", "Sidebar kicker subtitle (defaults to GHOSTBOOK_KICKER or \"Living Book\")")
 		mcpName          = fs.String("mcp-name", "", "MCP server identifier (defaults to GHOSTBOOK_MCP_NAME or \"ghostbook\")")
-		hidePoweredBy    = fs.Bool("hide-powered-by", parseEnvBool("GHOSTBOOK_HIDE_POWERED_BY"), "Hide the 'Powered by Ghostbook' link in the reader sidebar footer")
+		hidePoweredBy    = fs.Bool("hide-powered-by", parseEnvBool("GHOSTBOOK_HIDE_POWERED_BY"), "Hide the 'Powered by GhostBook' link in the reader sidebar footer")
 		authorsFile      = fs.String("authors-file", "", "Optional path to JSON file defining co-authors (defaults to GHOSTBOOK_AUTHORS_FILE)")
 		allowedHosts     = fs.String("allowed-hosts", "", "Comma-separated list of allowed HTTP Host headers (defaults to GHOSTBOOK_ALLOWED_HOSTS)")
 		urlPrefixStrip   = fs.String("url-prefix-strip", "", "Optional reverse-proxy URL path prefix to strip before routing (defaults to GHOSTBOOK_URL_PREFIX_STRIP)")
@@ -151,7 +151,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			return err
 		}
 	}
-	effectiveTitle := firstNonEmpty(*bookTitle, os.Getenv("GHOSTBOOK_TITLE"), "Ghostbook")
+	effectiveTitle := firstNonEmpty(*bookTitle, os.Getenv("GHOSTBOOK_TITLE"), "GhostBook")
 	effectiveKicker := firstNonEmpty(*bookKicker, os.Getenv("GHOSTBOOK_KICKER"), "Living Book")
 	effectiveMCPName := firstNonEmpty(*mcpName, os.Getenv("GHOSTBOOK_MCP_NAME"), "ghostbook")
 	effectiveAuthorsFile := firstNonEmpty(*authorsFile, os.Getenv("GHOSTBOOK_AUTHORS_FILE"))
@@ -331,7 +331,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			log.Printf("Ghostbook loopback pprof listening on %s", pprofLn.Addr().String())
+			log.Printf("GhostBook loopback pprof listening on %s", pprofLn.Addr().String())
 			if pErr := pprofSrv.Serve(pprofLn); pErr != nil && !errors.Is(pErr, http.ErrServerClosed) {
 				log.Printf("warning: pprof server stopped with error: %v", pErr)
 			}
@@ -396,7 +396,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			"language", snap.DisplayLanguage(),
 		)
 	}
-	log.Printf("%s (Ghostbook %s) listening on %s (base=%s, data=%s)", effectiveTitle, version, ln.Addr().String(), *baseURL, *dataDir)
+	log.Printf("%s (GhostBook %s) listening on %s (base=%s, data=%s)", effectiveTitle, version, ln.Addr().String(), *baseURL, *dataDir)
 	serveErr := httpSrv.Serve(ln)
 	cancelRun()
 	<-shutdownDone
@@ -681,7 +681,7 @@ func runDemoCommand(ctx context.Context, args []string, out io.Writer) error {
 	if ephemeral {
 		storageMode = effectiveDataDir + " (ephemeral, cleaned up on exit)"
 	}
-	_, _ = fmt.Fprintf(out, "\nGhostbook Interactive Demo (%s) listening on %s\n", version, boundAddr)
+	_, _ = fmt.Fprintf(out, "\nGhostBook Interactive Demo (%s) listening on %s\n", version, boundAddr)
 	_, _ = fmt.Fprintf(out, "Book:    Atlas Systems Handbook (r%d · %s)\n", demoRes.HeadRevision, demoRes.HeadSHA)
 	_, _ = fmt.Fprintf(out, "Data:    %s\n\n", storageMode)
 	_, _ = fmt.Fprintf(out, "Explore in your browser:\n")

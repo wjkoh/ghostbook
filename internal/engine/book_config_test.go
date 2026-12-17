@@ -262,7 +262,7 @@ func TestBookConfig_FirstTimeBootstrapLintAndRevert_UT_CFG_04_05_07(t *testing.T
 		Slug:                "BOOK_CONFIG",
 		ExpectedRevisionSHA: initRead.RevisionSHA,
 		Patches: []engine.ChapterPatchHunk{
-			{OldText: `"title": "Ghostbook"`, NewText: `"title": "Storage Systems Guide"`},
+			{OldText: `"title": "GhostBook"`, NewText: `"title": "Storage Systems Guide"`},
 			{OldText: `"hide_powered_by": false`, NewText: `"hide_powered_by": true`},
 			{OldText: `"forbid_em_dash": true`, NewText: `"forbid_em_dash": false`},
 			{OldText: `"banned_words": []`, NewText: `"banned_words": ["deprecated-v0"]`},

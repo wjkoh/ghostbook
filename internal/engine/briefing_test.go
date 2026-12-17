@@ -76,8 +76,8 @@ func TestTimelineSemanticClusteringInterleavingAndCallouts_UT_TL_02(t *testing.T
 	// r2: Bob edits Chapter 1
 	if _, err := eng.PatchChapter(ctx, &engine.PatchChapterInput{
 		Slug:          "01-system-architecture",
-		OldText:       "Ghostbook bundles pure-Go",
-		NewText:       "Ghostbook bundles pure-Go (42ms p99 rebuild)",
+		OldText:       "GhostBook bundles pure-Go",
+		NewText:       "GhostBook bundles pure-Go (42ms p99 rebuild)",
 		CommitMessage: "Add pure-Go Git benchmark",
 	}); err != nil {
 		t.Fatalf("patch r2: %v", err)

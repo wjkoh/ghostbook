@@ -67,7 +67,7 @@ func TestRun_FlagErrorsAndInvalidListenAddr(t *testing.T) {
 		"-data-dir", t.TempDir(),
 		"-addr", "127.0.0.1:999999",
 		"-send-invites=true",
-		"-mail-from=Ghostbook <ghostbook@example.com>",
+		"-mail-from=GhostBook <ghostbook@example.com>",
 		"-resend-api-key=re_invalid_key",
 		"-remote-url=http://127.0.0.1:1/nonexistent.git",
 	}, io.Discard); err == nil {
@@ -447,7 +447,7 @@ func TestRun_DemoSubcommand(t *testing.T) {
 	}
 
 	banner := outBuf.String()
-	if !strings.Contains(banner, "Ghostbook Interactive Demo") || !strings.Contains(banner, "/u/alice@example.com:") {
+	if !strings.Contains(banner, "GhostBook Interactive Demo") || !strings.Contains(banner, "/u/alice@example.com:") {
 		t.Fatalf("expected demo startup banner with alice MCP URL, got:\n%s", banner)
 	}
 }

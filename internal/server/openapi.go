@@ -14,7 +14,7 @@ import (
 func buildOpenAPISpecDocument(baseURL, bookTitle string) map[string]any {
 	type prop map[string]any
 	if strings.TrimSpace(bookTitle) == "" {
-		bookTitle = "Ghostbook"
+		bookTitle = "GhostBook"
 	}
 
 	paths := map[string]any{}
@@ -330,7 +330,7 @@ func ServeOpenAPISpecWithTitleFn(baseURL string, titleFn func() string, allowedH
 			bookTitle = strings.TrimSpace(titleFn())
 		}
 		if bookTitle == "" {
-			bookTitle = "Ghostbook"
+			bookTitle = "GhostBook"
 		}
 		spec := buildOpenAPISpecDocument(baseURL, bookTitle)
 		serverURL := resolveSafeOpenAPIServerURL(baseURL, allowedHosts, r)
@@ -389,7 +389,7 @@ func ServeOpenAPIDocs(engOpt ...*engine.BookEngine) http.HandlerFunc {
 			return
 		}
 		baseURL := ""
-		bookTitle := "Ghostbook"
+		bookTitle := "GhostBook"
 		bookLang := "en"
 		if eng != nil {
 			baseURL = eng.BaseURL()

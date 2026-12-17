@@ -48,7 +48,7 @@ Lead paragraph with inline math \(\alpha + \beta\) and a [cross-link](02-ops.md)
 
 ` + "```mermaid" + `
 flowchart LR
-  A[Client] --> B[Ghostbook]
+  A[Client] --> B[GhostBook]
 ` + "```" + `
 `
 	chHTML, chTitle, _, chWords, err := renderer.RenderMarkdownToHTML(chMD)

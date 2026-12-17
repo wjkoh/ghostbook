@@ -15,7 +15,7 @@ import (
 )
 
 // TestUpgradeCompatibility_LegacyGitRepoWithoutBookConfigOrStyleGuide verifies that upgrading
-// Ghostbook against an existing older Git book repository (containing only src/SUMMARY.md and
+// GhostBook against an existing older Git book repository (containing only src/SUMMARY.md and
 // chapters, with no src/book.json or src/STYLE_GUIDE.md) loads cleanly, preserves all historical
 // commits without mutating Git, and accepts subsequent agent patches including fenced SVG figures.
 func TestUpgradeCompatibility_LegacyGitRepoWithoutBookConfigOrStyleGuide(t *testing.T) {
@@ -102,7 +102,7 @@ func TestUpgradeCompatibility_LegacyGitRepoWithoutBookConfigOrStyleGuide(t *test
 		ExpectedRevisionSHA: "r1",
 		OldText:             "This chapter predates book.json and fenced SVG support.",
 		NewText:             "This chapter now includes an agent-authored vector chart.\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 100\"><title>Legacy Upgrade Check</title><rect x=\"0\" y=\"0\" width=\"320\" height=\"100\" fill=\"#ffffff\"/></svg>\n```",
-		CommitMessage:       "Add vector chart after Ghostbook upgrade",
+		CommitMessage:       "Add vector chart after GhostBook upgrade",
 	})
 	if err != nil {
 		t.Fatalf("PatchChapter on upgraded legacy repo: %v", err)

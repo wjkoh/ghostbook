@@ -71,5 +71,5 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release create "$TAG" dist/* \
-            --title "Ghostbook $TAG" \
+            --title "GhostBook $TAG" \
             --generate-notes

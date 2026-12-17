@@ -105,7 +105,7 @@ func truncateUTF8(s string, maxRunes int) string {
 	return string(runes[:maxRunes]) + "…"
 }
 
-// EngineConfig holds optional runtime branding and editorial customization for a Ghostbook instance.
+// EngineConfig holds optional runtime branding and editorial customization for a GhostBook instance.
 type EngineConfig struct {
 	BookTitle         string
 	BookKicker        string
@@ -232,7 +232,7 @@ func NewBookEngineWithConfig(repoDir string, st *store.Store, baseURL string, cf
 		baseURL = "http://127.0.0.1:8090"
 	}
 	if strings.TrimSpace(cfg.BookTitle) == "" {
-		cfg.BookTitle = "Ghostbook"
+		cfg.BookTitle = "GhostBook"
 	}
 	if strings.TrimSpace(cfg.BookKicker) == "" {
 		cfg.BookKicker = "Living Book"
@@ -403,7 +403,7 @@ func (e *BookEngine) resolveEffectiveAuthor(ctx context.Context, override string
 	}
 	return &store.Author{
 		ID:          "ghostbook",
-		DisplayName: "Ghostbook Agent",
+		DisplayName: "GhostBook Agent",
 		GitEmail:    "agent@ghostbook.local",
 		RoleBadge:   "Author",
 	}

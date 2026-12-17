@@ -53,7 +53,7 @@ func (c *cdpClient) screenshotWithOptions(t *testing.T, outPath string, fullPage
 }
 
 // TestDemoVisualAudit_AllPages runs headless Chrome against a live SeedDemoBook instance,
-// auditing every Ghostbook page across Light, Sepia, Dark, Desktop (1440px, 1180px), and
+// auditing every GhostBook page across Light, Sepia, Dark, Desktop (1440px, 1180px), and
 // Mobile (390px) viewports for overflow, rendering errors, and external network leaks.
 // Set DEMO_VISUAL_QA_DIR=/path/to/dir to export PNG screenshots for visual inspection.
 func TestDemoVisualAudit_AllPages(t *testing.T) {

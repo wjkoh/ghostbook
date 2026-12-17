@@ -176,8 +176,8 @@ func TestComputeChapterBlame_SameSecondSequentialCommits(t *testing.T) {
 	// Perform two rapid back-to-back patches in the same wall-clock second by different authors.
 	if _, err := eng.PatchChapter(engine.WithAuthor(ctx, alice), &engine.PatchChapterInput{
 		Slug:    "01-system-architecture",
-		OldText: "Ghostbook bundles pure-Go Git storage",
-		NewText: "Ghostbook bundles embedded pure-Go Git storage",
+		OldText: "GhostBook bundles pure-Go Git storage",
+		NewText: "GhostBook bundles embedded pure-Go Git storage",
 	}); err != nil {
 		t.Fatalf("alice patch: %v", err)
 	}

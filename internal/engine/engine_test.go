@@ -59,8 +59,8 @@ func TestPatchChapter_ExactMatchAndGitCommit(t *testing.T) {
 		t.Fatalf("read chapter: %v", err)
 	}
 
-	oldPhrase := "Ghostbook bundles pure-Go"
-	newPhrase := "Ghostbook bundles pure-Go (San Francisco & New York)"
+	oldPhrase := "GhostBook bundles pure-Go"
+	newPhrase := "GhostBook bundles pure-Go (San Francisco & New York)"
 	patchOut, err := eng.PatchChapter(ctx, &engine.PatchChapterInput{
 		Slug:          "01-system-architecture",
 		OldText:       oldPhrase,
@@ -672,7 +672,7 @@ func TestChapterPermalinkLineage_OutdatedRenamedMovedDeletedAndRestored(t *testi
 	// 3. In-place title rename (same slug, new H1 title) -> r1 permalink becomes "renamed"
 	renameTitleOut, err := eng.RenameChapter(ctxAlice, &engine.RenameChapterInput{
 		OldSlug:       "03-editorial-lineage",
-		NewTitle:      "Chapter 3: Core Architecture Pillars of Ghostbook",
+		NewTitle:      "Chapter 3: Core Architecture Pillars of GhostBook",
 		CommitMessage: "Rename chapter 3 H1 title in place",
 	})
 	if err != nil {
@@ -1231,10 +1231,10 @@ func TestStartPeriodicGitHubSync_CoalescesWriteBurst(t *testing.T) {
 	}()
 
 	// Submit a rapid burst of 4 sequential patches separated by 25ms (< 150ms debounce)
-	oldText := "Ghostbook bundles pure-Go Git storage"
+	oldText := "GhostBook bundles pure-Go Git storage"
 	var lastSHA string
 	for i := 1; i <= 4; i++ {
-		nextText := fmt.Sprintf("Ghostbook bundles pure-Go Git storage v%d", i)
+		nextText := fmt.Sprintf("GhostBook bundles pure-Go Git storage v%d", i)
 		out, err := eng.PatchChapter(ctxAlice, &engine.PatchChapterInput{
 			Slug:          "01-system-architecture",
 			OldText:       oldText,
@@ -1278,9 +1278,9 @@ func TestCommitHistoryCache_PermalinkAndHistoryHitCacheConcurrently(t *testing.T
 	ctx := context.Background()
 
 	// Create a multi-commit history covering edits, a slug rename, and a deletion with replacement.
-	oldText := "Ghostbook bundles pure-Go Git storage"
+	oldText := "GhostBook bundles pure-Go Git storage"
 	for i := 1; i <= 5; i++ {
-		nextText := fmt.Sprintf("Ghostbook bundles pure-Go Git storage rev %d", i)
+		nextText := fmt.Sprintf("GhostBook bundles pure-Go Git storage rev %d", i)
 		if _, err := eng.PatchChapter(ctx, &engine.PatchChapterInput{
 			Slug:          "01-system-architecture",
 			OldText:       oldText,
@@ -1423,7 +1423,7 @@ func TestCommitHistoryCache_PermalinkAndHistoryHitCacheConcurrently(t *testing.T
 	patchOut, err := eng.PatchChapter(ctx, &engine.PatchChapterInput{
 		Slug:          "01-system-architecture",
 		OldText:       oldText,
-		NewText:       "Ghostbook bundles pure-Go Git storage final",
+		NewText:       "GhostBook bundles pure-Go Git storage final",
 		CommitMessage: "Incremental chain update check",
 		AuthorName:    "Alice Smith",
 	})
@@ -1458,8 +1458,8 @@ func TestSyncWithRemote_AlertThresholdAndRecovery(t *testing.T) {
 		"https://docs.example.com",
 		0,
 		store.MailConfig{
-			BookTitle:  "Ghostbook",
-			From:       "Ghostbook <ghostbook@example.com>",
+			BookTitle:  "GhostBook",
+			From:       "GhostBook <ghostbook@example.com>",
 			ReplyTo:    "Alice Smith <alice@example.com>",
 			Recipients: []string{"Alice Smith <alice@example.com>"},
 		},

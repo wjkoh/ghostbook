@@ -469,7 +469,7 @@ func TestOpenAPISpec_And_PeriodicGitRemoteSync(t *testing.T) {
 	_, err = eng.PatchChapter(ctxBob, &engine.PatchChapterInput{
 		Slug:          "00-preface",
 		OldText:       "## 1. Beyond Browser Editors",
-		NewText:       "## 1. Beyond Browser Editors (Ghostbook)",
+		NewText:       "## 1. Beyond Browser Editors (GhostBook)",
 		CommitMessage: "Push chapter patch to bare remote origin",
 	})
 	if err != nil {
@@ -731,7 +731,7 @@ func TestStudioWebRoutes_And_GitHubWebhookHMAC(t *testing.T) {
 		"/healthz",
 		"/timeline",
 		"/search",
-		"/search?q=Ghostbook",
+		"/search?q=GhostBook",
 		"/activity",
 		"/chapters/01-system-architecture/history",
 		"/guide",
@@ -1175,7 +1175,7 @@ func TestMCPPlatformFeedback_EndToEndAndSilentFrictionTelemetry(t *testing.T) {
 	}))
 	defer mockResend.Close()
 
-	alerter := store.NewAlertNotifier("re_test_key", mockResend.URL, "https://docs.example.com", 0, store.MailConfig{BookTitle: "Ghostbook", From: "Ghostbook <ghostbook@example.com>", ReplyTo: "Alice <alice@example.com>", Recipients: []string{"Alice <alice@example.com>", "Ops <ops@example.com>"}})
+	alerter := store.NewAlertNotifier("re_test_key", mockResend.URL, "https://docs.example.com", 0, store.MailConfig{BookTitle: "GhostBook", From: "GhostBook <ghostbook@example.com>", ReplyTo: "Alice <alice@example.com>", Recipients: []string{"Alice <alice@example.com>", "Ops <ops@example.com>"}})
 	eng.SetAlertNotifier(alerter)
 
 	carol, err := st.ResolveAuthorName(ctx, "carol")
@@ -1439,7 +1439,7 @@ func TestMCPBookConfigHotReload_IT_MCP_01(t *testing.T) {
 		Arguments: map[string]any{
 			"slug": "BOOK_CONFIG",
 			"patches": []map[string]any{
-				{"old_text": `"title": "Ghostbook"`, "new_text": `"title": "MCP Hot-Reload Book"`},
+				{"old_text": `"title": "GhostBook"`, "new_text": `"title": "MCP Hot-Reload Book"`},
 				{"old_text": `"hide_powered_by": false`, "new_text": `"hide_powered_by": true`},
 			},
 			"commit_message": "Customize title and hide sidebar credit via MCP",

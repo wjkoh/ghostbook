@@ -16,8 +16,8 @@ import (
 )
 
 var testMailConfig = store.MailConfig{
-	BookTitle:  "Ghostbook",
-	From:       "Ghostbook <ghostbook@example.com>",
+	BookTitle:  "GhostBook",
+	From:       "GhostBook <ghostbook@example.com>",
 	ReplyTo:    "Alice Chen <alice@example.com>",
 	Recipients: []string{"Alice Chen <alice@example.com>", "Ops Bot <ops@example.com>"},
 }
@@ -226,15 +226,15 @@ func TestFTS5_EnglishUnicodeAndSanitization(t *testing.T) {
 	st := openTestStore(t)
 	ctx := context.Background()
 
-	if err := st.IndexChapterFTS(ctx, "01-architecture", "Chapter 1: System Architecture", "SQLite FTS5 Git", "Ghostbook uses embedded SQLite and 협업 문서 엔진 indexing."); err != nil {
+	if err := st.IndexChapterFTS(ctx, "01-architecture", "Chapter 1: System Architecture", "SQLite FTS5 Git", "GhostBook uses embedded SQLite and 협업 문서 엔진 indexing."); err != nil {
 		t.Fatalf("IndexChapterFTS: %v", err)
 	}
-	if err := st.IndexChapterFTS(ctx, "01-architecture", "Chapter 1: System Architecture Updated", "SQLite FTS5 Git", "Ghostbook uses embedded SQLite and 협업 문서 엔진 indexing."); err != nil {
+	if err := st.IndexChapterFTS(ctx, "01-architecture", "Chapter 1: System Architecture Updated", "SQLite FTS5 Git", "GhostBook uses embedded SQLite and 협업 문서 엔진 indexing."); err != nil {
 		t.Fatalf("IndexChapterFTS update: %v", err)
 	}
 
 	// 1. Search English phrase with punctuation/operators that would break raw FTS5 syntax
-	hits, err := st.SearchFTS(ctx, `"embedded SQLite" (Ghostbook) -+/*`, 0)
+	hits, err := st.SearchFTS(ctx, `"embedded SQLite" (GhostBook) -+/*`, 0)
 	if err != nil || len(hits) != 1 {
 		t.Fatalf("SearchFTS English failed: hits=%+v err=%v", hits, err)
 	}
@@ -429,7 +429,7 @@ func TestBatchFTS_And_BackupToFile(t *testing.T) {
 	}
 
 	stEmpty := openTestStore(t)
-	if err := stEmpty.IndexChapterFTS(ctx, "01-architecture", "Chapter 1", "Section 1", "Ghostbook backup check"); err != nil {
+	if err := stEmpty.IndexChapterFTS(ctx, "01-architecture", "Chapter 1", "Section 1", "GhostBook backup check"); err != nil {
 		t.Fatalf("IndexChapterFTS: %v", err)
 	}
 	if err := stEmpty.BackupToFile(ctx, "   "); err == nil {
@@ -444,7 +444,7 @@ func TestBatchFTS_And_BackupToFile(t *testing.T) {
 		t.Fatalf("Open backup DB: %v", err)
 	}
 	defer func() { _ = stRestored.Close() }()
-	restoredHits, err := stRestored.SearchFTS(ctx, "Ghostbook backup", 5, "01-architecture")
+	restoredHits, err := stRestored.SearchFTS(ctx, "GhostBook backup", 5, "01-architecture")
 	if err != nil || len(restoredHits) != 1 {
 		t.Fatalf("expected 1 FTS hit in backed-up SQLite DB, got %+v (err=%v)", restoredHits, err)
 	}
@@ -682,7 +682,7 @@ func TestPlatformFeedback_CRUDRateLimitAndResendMock(t *testing.T) {
 		t.Fatalf("expected second feedback notification not dropped by cooldown, got len=%d", len(captured))
 	}
 	gotMsg := captured[0]
-	if !strings.HasPrefix(gotMsg.Subject, "[Ghostbook Feedback #1] feature_request from Carol Park: Header Injection Attempt") {
+	if !strings.HasPrefix(gotMsg.Subject, "[GhostBook Feedback #1] feature_request from Carol Park: Header Injection Attempt") {
 		t.Fatalf("unexpected feedback subject: %q", gotMsg.Subject)
 	}
 	if strings.ContainsAny(gotMsg.Subject, "\r\n") || strings.ContainsAny(gotMsg.ReplyTo, "\r\n") {

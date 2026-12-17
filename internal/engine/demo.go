@@ -28,9 +28,9 @@ type DemoSeedResult struct {
 	RetiredDraftSHA     string
 }
 
-// SeedDemoBook populates a fresh Ghostbook engine and SQLite store with a realistic
+// SeedDemoBook populates a fresh GhostBook engine and SQLite store with a realistic
 // multi-author, multi-commit living book ("Atlas Systems Handbook") so users and automated
-// browser checks can immediately explore every Ghostbook view without external API keys.
+// browser checks can immediately explore every GhostBook view without external API keys.
 //
 // If the repository already has more than 1 commit (for example when resuming a persisted
 // --data-dir), SeedDemoBook preserves the existing history and returns Seeded=false.
@@ -505,7 +505,7 @@ Living Demo Edition · Co-Authors: Alice Chen, Bob Rivera, Carol Park
 
 ## 1. Purpose of This Demo Book
 
-This local demo instance runs **Ghostbook** with a complete multi-author Git history, live SQLite FTS5 search, KaTeX math, self-hosted Mermaid diagrams, sanitized agent-authored SVG figures, and pre-registered co-authors. Every chapter below simulates a real engineering and product handbook maintained exclusively by AI agents over remote MCP and ConnectRPC.
+This local demo instance runs **GhostBook** with a complete multi-author Git history, live SQLite FTS5 search, KaTeX math, self-hosted Mermaid diagrams, sanitized agent-authored SVG figures, and pre-registered co-authors. Every chapter below simulates a real engineering and product handbook maintained exclusively by AI agents over remote MCP and ConnectRPC.
 
 > A living book compounds institutional reasoning only when every change preserves who wrote it, why it changed, and which decision it superseded.
 
@@ -565,7 +565,7 @@ When a co-author's assistant submits a surgical patch, the engine verifies the o
 ` + "```mermaid" + `
 sequenceDiagram
     participant Client as AI Client
-    participant Server as Ghostbook Engine
+    participant Server as GhostBook Engine
     participant Git as Local Git Repo
     participant Remote as Git Remote
     Client->>Server: patch_chapter(slug, expected_sha, hunks)
@@ -661,7 +661,7 @@ $$P(\text{quorum}) = \sum_{k=\lceil (n+1)/2 \rceil}^{n} \binom{n}{k} p^k (1 - p)
 
 ## 2. Optimistic Locking Protocol
 
-Agents must pass the revision SHA or sequential number returned by read_chapter when submitting a patch. If another co-author's agent committed first, Ghostbook rejects the stale write cleanly instead of clobbering prose.
+Agents must pass the revision SHA or sequential number returned by read_chapter when submitting a patch. If another co-author's agent committed first, GhostBook rejects the stale write cleanly instead of clobbering prose.
 
 > [!IMPORTANT]
 > Always read the live chapter revision immediately before patching and pass expected_revision_sha so concurrent agent sessions fail closed instead of overwriting sibling edits.
@@ -733,7 +733,7 @@ Living Demo Edition · Co-Authors: Alice Chen, Bob Rivera, Carol Park
 
 ## 1. Zero-Dependency Runtime
 
-Ghostbook compiles with CGO_ENABLED=0 and runs behind Caddy with automatic Let's Encrypt TLS, loopback-only pprof diagnostics, and staged idle-window upgrades.
+GhostBook compiles with CGO_ENABLED=0 and runs behind Caddy with automatic Let's Encrypt TLS, loopback-only pprof diagnostics, and staged idle-window upgrades.
 
 ` + "```caddy" + `
 book.example.com {
@@ -760,7 +760,7 @@ book.example.com {
 ` + "```svg" + `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 368" width="840" height="368" role="img" aria-label="Single-VM Traffic Boundary and 42 MB Steady RSS Memory Budget Schematic">
   <title>Single-VM Traffic Boundary &amp; 42 MB Memory Footprint</title>
-  <desc>Annotated deployment wireframe showing public HTTPS termination in Caddy, blocked debug routes, loopback-only Ghostbook runtime, and a 42 MB steady RSS breakdown.</desc>
+  <desc>Annotated deployment wireframe showing public HTTPS termination in Caddy, blocked debug routes, loopback-only GhostBook runtime, and a 42 MB steady RSS breakdown.</desc>
   <defs>
     <marker id="gb-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4a5568"/>
@@ -797,11 +797,11 @@ book.example.com {
   <rect x="234" y="168" width="144" height="22" rx="4" fill="#fef2f2" stroke="#f3c6c6" stroke-width="1"/>
   <text x="306" y="183" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#b42318">✕ /debug* → 404</text>
 
-  <!-- Arrow: Caddy -> Ghostbook Loopback -->
+  <!-- Arrow: Caddy -> GhostBook Loopback -->
   <line x1="390" y1="148" x2="448" y2="148" stroke="#4a5568" stroke-width="1.5" marker-end="url(#gb-arrow)"/>
   <text x="419" y="139" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#555555">127.0.0.1</text>
 
-  <!-- Callout 2: Ghostbook Binary -->
+  <!-- Callout 2: GhostBook Binary -->
   <rect x="454" y="96" width="208" height="106" rx="7" fill="#ffffff" stroke="#9a6700" stroke-width="1.4"/>
   <circle cx="470" cy="112" r="9" fill="#9a6700"/>
   <text x="470" y="116" text-anchor="middle" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="700" fill="#ffffff">2</text>
@@ -813,7 +813,7 @@ book.example.com {
   <text x="466" y="176" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#555555">Single-writer lock · Atomic HTML +</text>
   <text x="466" y="191" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#555555">Markdown twins · Idle staged swaps</text>
 
-  <!-- Arrow: Ghostbook -> Git Remote -->
+  <!-- Arrow: GhostBook -> Git Remote -->
   <line x1="662" y1="148" x2="704" y2="148" stroke="#4a5568" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#gb-arrow)"/>
   <text x="683" y="139" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#555555">SSH</text>
 
@@ -845,14 +845,14 @@ book.example.com {
   <text x="755" y="294" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="600" fill="#ffffff">Buffers · 7 MB</text>
 
   <!-- Footnote legend -->
-  <text x="20" y="330" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" fill="#555555">① Caddy handles TLS termination and blocks /debug* at the edge.  ② Ghostbook binds loopback-only with CGO_ENABLED=0.</text>
+  <text x="20" y="330" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" fill="#555555">① Caddy handles TLS termination and blocks /debug* at the edge.  ② GhostBook binds loopback-only with CGO_ENABLED=0.</text>
   <text x="20" y="348" font-family="Source Sans 3, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" fill="#555555">③ Background Git sync mirrors every attributed commit off-box using pinned SSH known_hosts verification.</text>
 </svg>
 ` + "```" + `
 
 ## 3. Operational Verification Checklist
 
-- Confirm Ghostbook binds strictly to 127.0.0.1:8090 with no public firewall port on 8090.
+- Confirm GhostBook binds strictly to 127.0.0.1:8090 with no public firewall port on 8090.
 - Pin GitHub SSH host keys via GITHUB_KNOWN_HOSTS_PATH instead of disabling verification.
 - Verify /healthz returns HTTP 200 and matches HEAD before promoting staged binaries.
 

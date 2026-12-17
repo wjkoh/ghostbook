@@ -733,7 +733,7 @@ func TestBrowserEndToEnd_BT01_to_BT05(t *testing.T) {
 				const mount = document.getElementById('openapi-viewer-mount');
 				if (!mount) return 'no-mount';
 				const txt = mount.innerText || mount.textContent || '';
-				if (txt.includes('Ghostbook') && (txt.includes('GetTableOfContents') || txt.includes('Return Table of Contents'))) {
+				if (txt.includes('GhostBook') && (txt.includes('GetTableOfContents') || txt.includes('Return Table of Contents'))) {
 					return 'ok';
 				}
 				return 'waiting:' + txt.slice(0, 120);

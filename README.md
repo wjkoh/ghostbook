@@ -1,18 +1,18 @@
-# Ghostbook
+# GhostBook
 
 A single-binary collaborative book studio where a team maintains one living Single Source of Truth, humans read cleanly on the web, and only AI agents write.
 
-Read the design essay: [Ghostbook: A Knowledge Base Only AI Agents Can Write](https://wjkoh.com/posts/ghostbook-a-knowledge-base-only-ai-agents-can-write/).
+Read the design essay: [GhostBook: A Knowledge Base Only AI Agents Can Write](https://wjkoh.com/posts/ghostbook-a-knowledge-base-only-ai-agents-can-write/).
 
-Every team member connects Ghostbook to the AI app they already use: the Claude app, ChatGPT app, Gemini, Antigravity, Cursor, or CLI coding agents. Their AI agents read and edit the same project book simultaneously over remote MCP and ConnectRPC, committing every change to Git under that teammate's name and email with optimistic revision locks. Because the book always holds the latest numbers, decisions, and architecture in one canonical corpus, any teammate can ask their agent to derive a one-pager, a full report, an executive memo, or a slide deck directly from the book in seconds.
+Every team member connects GhostBook to the AI app they already use: the Claude app, ChatGPT app, Gemini, Antigravity, Cursor, or CLI coding agents. Their AI agents read and edit the same project book simultaneously over remote MCP and ConnectRPC, committing every change to Git under that teammate's name and email with optimistic revision locks. Because the book always holds the latest numbers, decisions, and architecture in one canonical corpus, any teammate can ask their agent to derive a one-pager, a full report, an executive memo, or a slide deck directly from the book in seconds.
 
-Under the hood, Ghostbook ships as a single static Go binary with embedded Git, pure-Go SQLite FTS5 search, immutable revision permalinks, raw Markdown HTTP twins, an RSS 2.0 timeline feed, and 13 authoring tools. There is no web editor, no Node.js runtime, and no external CDN dependency.
+Under the hood, GhostBook ships as a single static Go binary with embedded Git, pure-Go SQLite FTS5 search, immutable revision permalinks, raw Markdown HTTP twins, an RSS 2.0 timeline feed, and 13 authoring tools. There is no web editor, no Node.js runtime, and no external CDN dependency.
 
-## Before and After Ghostbook
+## Before and After GhostBook
 
-| Workflow | Before Ghostbook | After Ghostbook |
+| Workflow | Before GhostBook | After GhostBook |
 | :--- | :--- | :--- |
-| **Multi-person AI collaboration** | Each teammate chats in an isolated Claude, ChatGPT, or Gemini thread and manually copy-pastes snippets into shared docs. | Every teammate connects their preferred AI app to the same Ghostbook URL. All agents read and patch the same living chapters simultaneously. |
+| **Multi-person AI collaboration** | Each teammate chats in an isolated Claude, ChatGPT, or Gemini thread and manually copy-pastes snippets into shared docs. | Every teammate connects their preferred AI app to the same GhostBook URL. All agents read and patch the same living chapters simultaneously. |
 | **Deriving one-pagers, reports, and decks** | Someone spends hours reconciling five stale docs and Slack threads before drafting a memo or slide deck, and numbers drift immediately. | Any teammate asks their agent to read the live book and generate a one-pager, board report, or slide deck grounded in the latest revision. |
 | **Concurrent edits without overwrites** | Parallel edits clobber each other or create conflicting copies like Strategy_v7_FINAL_bob.docx. | Optimistic Git revision locks require exact patches against the latest SHA, so concurrent agents merge cleanly and never silently overwrite work. |
 | **Provenance and audit trail** | Nobody remembers who changed a pricing assumption, when a metric moved, or why a section disappeared. | Every agent edit writes a real Git commit attributed to the human co-author, with section-level Git blame, unified diffs, and immutable /rev/rN permalinks. |
@@ -22,17 +22,17 @@ Under the hood, Ghostbook ships as a single static Go binary with embedded Git, 
 ## Real-World Use Cases
 
 - **Product and strategy launch books:** A founder using Claude, a product lead using ChatGPT, and an engineer using Antigravity or Cursor co-author one living strategy book covering market research, pricing, roadmap, and risks. Before a leadership review, any of them tells their agent to pull Chapters 1 through 4 and draft a 2-page executive brief or a 12-slide board deck that matches the book's exact numbers.
-- **Engineering architecture handbooks:** Backend, infrastructure, and security engineers connect their coding agents to one Ghostbook. When an engineer ships a schema or protocol change, their agent patches the relevant chapter, updates the Mermaid diagram, and leaves a TODO callout for another teammate to verify a benchmark.
+- **Engineering architecture handbooks:** Backend, infrastructure, and security engineers connect their coding agents to one GhostBook. When an engineer ships a schema or protocol change, their agent patches the relevant chapter, updates the Mermaid diagram, and leaves a TODO callout for another teammate to verify a benchmark.
 - **Investment memos and research bibles:** Analysts and partners continuously update diligence findings, competitor profiles, and meeting briefings through their AI assistants. On committee day, they export a print-ready US-Letter packet or generate a tailored LP one-pager directly from the latest revision.
 - **Cross-functional deal and onboarding playbooks:** Sales, legal, and operations teams keep one canonical playbook updated after every customer call, letting any teammate's AI agent answer questions via SQLite FTS5 search or draft customer-specific proposals without hunting through folders.
 
-## How Ghostbook Compares to Open-Source Alternatives
+## How GhostBook Compares to Open-Source Alternatives
 
-Ghostbook is intentionally narrow: a single self-hosted Go binary with no browser editor, where every write comes from an AI agent over MCP or ConnectRPC into Git. Compare it side by side with other self-hosted, OSI open-source knowledge bases:
+GhostBook is intentionally narrow: a single self-hosted Go binary with no browser editor, where every write comes from an AI agent over MCP or ConnectRPC into Git. Compare it side by side with other self-hosted, OSI open-source knowledge bases:
 
 | Project | License & Stack | Storage & Provenance | Authoring & MCP | Best Choice When |
 | :--- | :--- | :--- | :--- | :--- |
-| **Ghostbook** | Apache 2.0 · Single static Go binary, SQLite FTS5 | Embedded Git with per-author commits, section blame, optimistic SHA locks, and /rev/rN permalinks | Agent-only writes via built-in MCP, ConnectRPC, and OpenAPI; live STYLE_GUIDE.md instructions; /llms.txt and .md twins | Teams collaborating across Claude, ChatGPT, Gemini, or coding agents who want one Git-audited, read-only web book in 30 to 60 MB RAM |
+| **GhostBook** | Apache 2.0 · Single static Go binary, SQLite FTS5 | Embedded Git with per-author commits, section blame, optimistic SHA locks, and /rev/rN permalinks | Agent-only writes via built-in MCP, ConnectRPC, and OpenAPI; live STYLE_GUIDE.md instructions; /llms.txt and .md twins | Teams collaborating across Claude, ChatGPT, Gemini, or coding agents who want one Git-audited, read-only web book in 30 to 60 MB RAM |
 | **BookStack** | MIT · PHP (Laravel) + MySQL or MariaDB | SQL database organized into shelves, books, chapters, and pages; page revisions without native Git | Browser WYSIWYG and Markdown editor; no built-in MCP server (community bridges over REST API) | Non-technical teams needing direct browser editing with structured shelves, books, and role permissions |
 | **Wiki.js** | AGPL-3.0 · Node.js / TypeScript + PostgreSQL | Relational database with optional Git repository synchronization | Browser-first modular wiki with optional built-in MCP server (/_mcp) | Teams wanting a customizable browser wiki with granular permissions and many authentication providers |
 | **Docmost** | AGPL-3.0 core · Node.js / TypeScript + PostgreSQL + Redis | Relational database and Redis with page history and Mermaid/Excalidraw/Draw.io diagrams | Real-time multiplayer browser editor; built-in MCP and enterprise governance live in paid Enterprise Edition | Teams wanting Notion-like live multiplayer typing directly in the browser |
@@ -42,69 +42,69 @@ Ghostbook is intentionally narrow: a single self-hosted Go binary with no browse
 
 ### Choosing Quickly
 
-- **Choose Ghostbook** when teammates work in different AI apps (Claude, ChatGPT, Gemini, Antigravity, Cursor) and you want zero-maintenance single-binary hosting, real per-author Git commits, live style-guide enforcement, and clean reading without browser editing.
+- **Choose GhostBook** when teammates work in different AI apps (Claude, ChatGPT, Gemini, Antigravity, Cursor) and you want zero-maintenance single-binary hosting, real per-author Git commits, live style-guide enforcement, and clean reading without browser editing.
 - **Choose BookStack, Wiki.js, Docmost, or OtterWiki** when humans need to type, format, or co-edit directly inside a browser UI.
 - **Choose SilverBullet** for a programmable live Markdown workspace with Space Lua, or **mdBook / MkDocs / Hugo** when an all-engineering team already manages documentation through Git pull requests.
 
 ## Preview
 
-The screenshots below were captured from a live 10-commit Ghostbook session authored entirely through Streamable HTTP MCP calls across three co-authors.
+The screenshots below were captured from a live 10-commit GhostBook session authored entirely through Streamable HTTP MCP calls across three co-authors.
 
 ### Editorial Timeline & Open Callouts (Light Mode)
 
-![Ghostbook editorial timeline with synthesized milestones, revision badges, and open editorial callouts](docs/screenshots/01-timeline.png)
+![GhostBook editorial timeline with synthesized milestones, revision badges, and open editorial callouts](docs/screenshots/01-timeline.png)
 
 ### Chapter Reader with Mermaid Diagrams & KaTeX Math (Light Mode)
 
-![Ghostbook chapter view rendering a Mermaid architecture diagram, KaTeX display math, and a comparative table](docs/screenshots/02-chapter.png)
+![GhostBook chapter view rendering a Mermaid architecture diagram, KaTeX display math, and a comparative table](docs/screenshots/02-chapter.png)
 
 ### Agent-Authored Vector Figures (Sanitized SVG, Light Mode)
 
-![Ghostbook chapter view rendering a Caddy code block, sizing table, and an agent-authored sanitized SVG traffic boundary and memory schematic](docs/screenshots/05-svg-figures.png)
+![GhostBook chapter view rendering a Caddy code block, sizing table, and an agent-authored sanitized SVG traffic boundary and memory schematic](docs/screenshots/05-svg-figures.png)
 
 ### Full-Width Executive Slide Decks (Fenced SVG Slides, Light Mode)
 
 Author 16:9 presentation slides directly inside chapters with fenced `svg slide` blocks. Use **Save Slides PDF** in the chapter topbar to export only the 16:9 widescreen slides with zero speaker notes, comments, or browser margins, or use **Save PDF** / `Cmd+P` (`Ctrl+P` on Windows/Linux) to print a mixed PDF with all slides first (US Letter Landscape) followed by speaker notes, prose, and comments in US Letter Portrait with 1-line slide cross-references.
 
-![Ghostbook chapter view rendering a full-width 16:9 executive briefing SVG slide with Save Slides PDF in the topbar plus Present and Open SVG footer controls](docs/screenshots/06-svg-slides.png)
+![GhostBook chapter view rendering a full-width 16:9 executive briefing SVG slide with Save Slides PDF in the topbar plus Present and Open SVG footer controls](docs/screenshots/06-svg-slides.png)
 
 ### Full-Viewport Slide Present Mode (Screen-Share Ready)
 
 Click any `svg slide` or press **Present** to open a distraction-free matte dark presentation stage with a minimal pill HUD (`← · 1 / 2 · → · ×`) that auto-fades after 1 second of desktop inactivity (2.5 seconds on touchscreens with 44 px thumb targets and iOS safe-area insets) and supports `←` / `→` arrow keys on desktop plus left/right swipe on mobile (`Esc` to close). Pair it with your browser's native full-screen button to present live over Zoom or in a conference room directly from the canonical book without exporting slides.
 
-![Ghostbook full-viewport slide Present mode rendering a 16:9 Atlas Systems executive slide on a matte dark stage with a minimal auto-fading navigation pill](docs/screenshots/07-present-mode.png)
+![GhostBook full-viewport slide Present mode rendering a 16:9 Atlas Systems executive slide on a matte dark stage with a minimal auto-fading navigation pill](docs/screenshots/07-present-mode.png)
 
 ### Site-Wide Dismissible Announcement Bar (book.json, Light Mode)
 
 Configure an optional `announcement` block in `src/book.json` (`BOOK_CONFIG`) to display a thin, muted full-width strip above the navigation bar across `/` and every chapter page. Readers can dismiss it per browser (persisted by `id` in `localStorage` with zero pre-paint flash under strict CSP), and it is automatically hidden in Present mode, print views (`/print` and `Cmd+P`), and raw Markdown exports.
 
-![Ghostbook chapter view with a full-width dismissible top announcement bar above the sidebar and Contents menu bar](docs/screenshots/08-announcement-bar.png)
+![GhostBook chapter view with a full-width dismissible top announcement bar above the sidebar and Contents menu bar](docs/screenshots/08-announcement-bar.png)
 
 ### Read-Only Action Board (`/board`, Light Mode)
 
 Open `TODO`, `Comment`, and `Question` editorial callouts across every chapter surface in a filterable Kanban and table system view (`/board` and `/board.md`) alongside `Recently Resolved (14d)` items derived from Git commit diffs. Filter by owner, chapter, text, or `14d+` overdue status with shareable URLs and hand any card straight to an AI agent via **Copy AI Prompt**.
 
-![Ghostbook Action Board aggregating open TODOs, review comments, open questions, overdue flags, and owner filters](docs/screenshots/09-action-board.png)
+![GhostBook Action Board aggregating open TODOs, review comments, open questions, overdue flags, and owner filters](docs/screenshots/09-action-board.png)
 
 ### Operator Custom CSS (`--custom-css-file`) & Korean UI Localization (`language: "ko"`)
 
-Pass `--custom-css-file deploy/examples/workspace.css` to reskin Ghostbook into a sans-serif Confluence-style workspace without forking templates, and set `"language": "ko"` in `src/book.json` to localize reader chrome, dates, **Save PDF** (`PDF로 저장`), and the Action Board (`작업 보드`) with zero restart.
+Pass `--custom-css-file deploy/examples/workspace.css` to reskin GhostBook into a sans-serif Confluence-style workspace without forking templates, and set `"language": "ko"` in `src/book.json` to localize reader chrome, dates, **Save PDF** (`PDF로 저장`), and the Action Board (`작업 보드`) with zero restart.
 
-![Ghostbook Action Board with deploy/examples/workspace.css and Korean UI chrome localization](docs/screenshots/10-workspace-css-ko.png)
+![GhostBook Action Board with deploy/examples/workspace.css and Korean UI chrome localization](docs/screenshots/10-workspace-css-ko.png)
 
-![Ghostbook chapter view with deploy/examples/workspace.css, Korean topbar controls, and Save PDF button](docs/screenshots/11-chapter-workspace-css-ko.png)
+![GhostBook chapter view with deploy/examples/workspace.css, Korean topbar controls, and Save PDF button](docs/screenshots/11-chapter-workspace-css-ko.png)
 
 ### Section-Level Git Blame & Unified Diffs (Dark Mode)
 
-![Ghostbook chapter history showing multi-author Git blame attribution and commit unified diffs](docs/screenshots/03-history-blame.png)
+![GhostBook chapter history showing multi-author Git blame attribution and commit unified diffs](docs/screenshots/03-history-blame.png)
 
 ### Co-Author Remote MCP Setup Guide (Dark Mode)
 
-![Ghostbook co-author setup guide with personalized remote MCP endpoint and Claude Code CLI snippet](docs/screenshots/04-mcp-guide.png)
+![GhostBook co-author setup guide with personalized remote MCP endpoint and Claude Code CLI snippet](docs/screenshots/04-mcp-guide.png)
 
 ## Quickstart
 
-Build or install Ghostbook with Go 1.26.2 or newer, or download a precompiled binary from [GitHub Releases](https://github.com/wjkoh/ghostbook/releases).
+Build or install GhostBook with Go 1.26.2 or newer, or download a precompiled binary from [GitHub Releases](https://github.com/wjkoh/ghostbook/releases).
 
 ```bash
 go install github.com/wjkoh/ghostbook/cmd/ghostbook@latest
@@ -130,7 +130,7 @@ go run github.com/wjkoh/ghostbook/cmd/ghostbook@latest demo
 nix run github:wjkoh/ghostbook -- demo
 ```
 
-Or if Ghostbook is already installed:
+Or if GhostBook is already installed:
 
 ```bash
 ghostbook demo
@@ -140,7 +140,7 @@ By default, `ghostbook demo` runs on `http://127.0.0.1:8090` in an ephemeral tem
 
 ### Start Your Own Book
 
-Register your first co-author. Ghostbook creates a local SQLite database and prints your personalized Setup Guide and remote MCP URLs:
+Register your first co-author. GhostBook creates a local SQLite database and prints your personalized Setup Guide and remote MCP URLs:
 
 ```bash
 ghostbook authors add \
@@ -220,10 +220,10 @@ Every option can be passed as a CLI flag or set through an environment variable.
 | --pprof-addr | GHOSTBOOK_PPROF_ADDR | disabled | Optional loopback-only pprof address such as 127.0.0.1:6060. |
 | --data-dir | GHOSTBOOK_DATA_DIR | ./data | Directory storing repo/ and book_studio.db. |
 | --base-url | GHOSTBOOK_BASE_URL | http://127.0.0.1:8090 | Canonical public URL for links, RSS, and OpenAPI. |
-| --book-title | GHOSTBOOK_TITLE | Ghostbook | Display title shown in headers, RSS, and /llms.txt. |
+| --book-title | GHOSTBOOK_TITLE | GhostBook | Display title shown in headers, RSS, and /llms.txt. |
 | --book-kicker | GHOSTBOOK_KICKER | Living Book | Subtitle displayed in the reader sidebar. |
 | --mcp-name | GHOSTBOOK_MCP_NAME | ghostbook | MCP server identifier advertised in setup snippets. |
-| --hide-powered-by | GHOSTBOOK_HIDE_POWERED_BY | false | Hide the Powered by Ghostbook link in the reader sidebar footer. |
+| --hide-powered-by | GHOSTBOOK_HIDE_POWERED_BY | false | Hide the Powered by GhostBook link in the reader sidebar footer. |
 | --authors-file | GHOSTBOOK_AUTHORS_FILE | empty | JSON array of co-authors synced on startup without rotating existing secret keys. |
 | --allowed-hosts | GHOSTBOOK_ALLOWED_HOSTS | empty | Comma-separated Host header allowlist for reverse-proxy deployments. |
 | --url-prefix-strip | GHOSTBOOK_URL_PREFIX_STRIP | empty | Optional subpath prefix stripped before routing. |
@@ -274,15 +274,15 @@ Example `announcement` block in `src/book.json` (accepts `https://`, `http://`, 
 
 ### Why a Single Small VM (Not Cloud Run or Cloudflare Workers)
 
-Ghostbook is a single-writer stateful server backed by a local Git repository and a SQLite WAL database on POSIX disk, plus background Git remote sync and editorial timeline goroutines.
+GhostBook is a single-writer stateful server backed by a local Git repository and a SQLite WAL database on POSIX disk, plus background Git remote sync and editorial timeline goroutines.
 
 - **Do not use Google Cloud Run or serverless containers for a writable book:** Local container disks are ephemeral, edits disappear on scale-to-zero or container recycles, and network filesystems such as GCS FUSE do not provide the POSIX file locking required by SQLite WAL.
-- **Do not try to run Ghostbook inside Cloudflare Workers:** Workers execute JavaScript and WebAssembly isolates rather than a persistent Linux binary with local Git and SQLite storage.
-- **Use one small VM or always-on host with a persistent disk:** Ghostbook typically uses 30 to 60 MB of RAM, so a single GCE Always Free e2-micro VM, a small VPS, or a home server runs Ghostbook and a TLS reverse proxy comfortably for free or a few dollars per month. Pair it with a private GitHub repository via GITHUB_REMOTE_URL for automatic off-box Git backups.
+- **Do not try to run GhostBook inside Cloudflare Workers:** Workers execute JavaScript and WebAssembly isolates rather than a persistent Linux binary with local Git and SQLite storage.
+- **Use one small VM or always-on host with a persistent disk:** GhostBook typically uses 30 to 60 MB of RAM, so a single GCE Always Free e2-micro VM, a small VPS, or a home server runs GhostBook and a TLS reverse proxy comfortably for free or a few dollars per month. Pair it with a private GitHub repository via GITHUB_REMOTE_URL for automatic off-box Git backups.
 
 ### Recommended Setup: GCE Always Free e2-micro + Caddy + Cloudflare DNS
 
-Remote MCP clients such as the Claude app, ChatGPT app, and Gemini require a valid public HTTPS certificate. Ghostbook intentionally binds plain HTTP on loopback, so you place an HTTPS reverse proxy in front of it.
+Remote MCP clients such as the Claude app, ChatGPT app, and Gemini require a valid public HTTPS certificate. GhostBook intentionally binds plain HTTP on loopback, so you place an HTTPS reverse proxy in front of it.
 
 Caddy is not strictly required; Nginx, Traefik, HAProxy, or Cloudflare Tunnel work too. Caddy is the recommended default because it provisions and renews Let's Encrypt TLS certificates automatically with zero certbot maintenance and handles HTTP-to-HTTPS redirects and compression in a 25-line config file.
 
@@ -297,20 +297,20 @@ grep ghostbook-linux-amd64 SHA256SUMS | sha256sum -c -
 sudo install -m 0755 ghostbook-linux-amd64 /usr/local/bin/ghostbook
 ```
 
-4. **Configure co-authors and start Ghostbook on loopback:** Copy [deploy/authors.example.json](deploy/authors.example.json) to /etc/ghostbook/authors.json and [deploy/ghostbook.service.example](deploy/ghostbook.service.example) to /etc/systemd/system/ghostbook.service, update the domain and title, and enable the service.
+4. **Configure co-authors and start GhostBook on loopback:** Copy [deploy/authors.example.json](deploy/authors.example.json) to /etc/ghostbook/authors.json and [deploy/ghostbook.service.example](deploy/ghostbook.service.example) to /etc/systemd/system/ghostbook.service, update the domain and title, and enable the service.
 5. **Install Caddy and configure HTTPS:** Copy [deploy/Caddyfile.example](deploy/Caddyfile.example) to /etc/caddy/Caddyfile, replace book.example.com with your domain, and reload Caddy.
 
-### Caddy Best Practices for Ghostbook
+### Caddy Best Practices for GhostBook
 
-- **Bind Ghostbook strictly to loopback:** Run Ghostbook with --addr=127.0.0.1:8090 so all public traffic passes through Caddy over HTTPS.
+- **Bind GhostBook strictly to loopback:** Run GhostBook with --addr=127.0.0.1:8090 so all public traffic passes through Caddy over HTTPS.
 - **Disable proxy buffering on MCP routes:** Keep flush_interval -1 on the MCP route matcher in [deploy/Caddyfile.example](deploy/Caddyfile.example) so Streamable HTTP MCP responses flush immediately.
 - **Block debug endpoints at the edge:** Return 404 for /debug paths in Caddy and bind optional --pprof-addr strictly to 127.0.0.1:6060.
 - **Disable Caddy's admin endpoint on single-purpose VMs:** Include admin off in the global Caddyfile block unless you need live API reloads.
-- **Enforce Host allowlisting and security headers:** Set Strict-Transport-Security and X-Content-Type-Options: nosniff in Caddy, and pass --allowed-hosts=book.example.com to Ghostbook.
+- **Enforce Host allowlisting and security headers:** Set Strict-Transport-Security and X-Content-Type-Options: nosniff in Caddy, and pass --allowed-hosts=book.example.com to GhostBook.
 
 ### Zero-Open-Port Option: Cloudflare Tunnel
 
-If you prefer to host Ghostbook on a home server, office Mac mini, or private VM with zero inbound firewall ports open, bind Ghostbook to 127.0.0.1:8090 and route a Cloudflare Tunnel via cloudflared directly to http://127.0.0.1:8090. Disable Cloudflare Bot Fight Mode and AI scraper blocking for that hostname so Claude, ChatGPT, and Gemini MCP connectors and link fetchers are not challenged.
+If you prefer to host GhostBook on a home server, office Mac mini, or private VM with zero inbound firewall ports open, bind GhostBook to 127.0.0.1:8090 and route a Cloudflare Tunnel via cloudflared directly to http://127.0.0.1:8090. Disable Cloudflare Bot Fight Mode and AI scraper blocking for that hostname so Claude, ChatGPT, and Gemini MCP connectors and link fetchers are not challenged.
 
 ### Deployment Templates and Docker
 
@@ -318,16 +318,16 @@ Sample configurations live in the deploy directory:
 
 - [deploy/authors.example.json](deploy/authors.example.json) shows the declarative co-author schema.
 - [deploy/Caddyfile.example](deploy/Caddyfile.example) configures automatic HTTPS, HSTS, SSE flush settings for MCP, and blocks /debug paths.
-- [deploy/ghostbook.service.example](deploy/ghostbook.service.example) runs Ghostbook as an unprivileged systemd service bound to 127.0.0.1:8090.
+- [deploy/ghostbook.service.example](deploy/ghostbook.service.example) runs GhostBook as an unprivileged systemd service bound to 127.0.0.1:8090.
 - [deploy/ghostbook-apply-staged.sh](deploy/ghostbook-apply-staged.sh), [deploy/ghostbook-upgrade.service.example](deploy/ghostbook-upgrade.service.example), and [deploy/ghostbook-upgrade.timer.example](deploy/ghostbook-upgrade.timer.example) implement zero-interruption upgrades that snapshot `book_studio.db`, promote staged binaries during an idle window, and automatically roll back both binary and database if `/healthz` fails.
 
 ### Upgrading, Backups & Database Compatibility
 
-Ghostbook keeps all canonical book prose in plain Git files (`data/repo/src/*.md`) and operational metadata (co-authors, hashed tokens, audit log, FTS5 index, feedback, editorial timeline) in a single SQLite database (`data/book_studio.db`) tracked with SQLite `PRAGMA user_version`.
+GhostBook keeps all canonical book prose in plain Git files (`data/repo/src/*.md`) and operational metadata (co-authors, hashed tokens, audit log, FTS5 index, feedback, editorial timeline) in a single SQLite database (`data/book_studio.db`) tracked with SQLite `PRAGMA user_version`.
 
 - **Check supported schema version:** Run `ghostbook version` (prints `ghostbook vX.Y.Z (schema vN)`) or inspect `schema_version` in `GET /healthz`. When two releases share the same schema version, upgrading or rolling back is a drop-in binary swap with zero database migration.
-- **Automatic pre-migration backup:** Whenever a newer binary opens an existing SQLite database with an older `user_version`, Ghostbook runs an atomic online SQLite backup (`VACUUM INTO book_studio.db.pre-vN.bak`, mode `0600`) before applying additive transactional migrations.
-- **Fail-closed downgrade guard:** If an older binary opens a database whose `PRAGMA user_version` is newer than the binary supports, Ghostbook refuses to start rather than risking silent schema corruption.
+- **Automatic pre-migration backup:** Whenever a newer binary opens an existing SQLite database with an older `user_version`, GhostBook runs an atomic online SQLite backup (`VACUUM INTO book_studio.db.pre-vN.bak`, mode `0600`) before applying additive transactional migrations.
+- **Fail-closed downgrade guard:** If an older binary opens a database whose `PRAGMA user_version` is newer than the binary supports, GhostBook refuses to start rather than risking silent schema corruption.
 - **CI backward-compatibility gate:** Every commit and release runs `TestSchemaSQLMatchesCurrentSchemaVersion` (preventing unversioned edits to `internal/store/schema.sql`) and `TestUpgradeCompatibility_*` against frozen legacy SQLite and Git repository fixtures.
 
 To back up, upgrade, or roll back manually on a standalone VM:
@@ -358,6 +358,6 @@ docker run -p 127.0.0.1:8090:8090 -v "$(pwd)/data:/data" ghostbook
 
 ## License and Governance
 
-Ghostbook is licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for full terms.
+GhostBook is licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for full terms.
 
-This repository is published as a read-only open-source release. GitHub Issues, Discussions, and external pull requests are disabled. You are welcome to use, deploy, and fork Ghostbook freely under the Apache 2.0 license.
+This repository is published as a read-only open-source release. GitHub Issues, Discussions, and external pull requests are disabled. You are welcome to use, deploy, and fork GhostBook freely under the Apache 2.0 license.

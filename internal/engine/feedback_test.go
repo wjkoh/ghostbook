@@ -57,7 +57,7 @@ func TestReportPlatformFeedback_ValidationAliasesAuditContextAndOfflineResilienc
 		_, _ = w.Write([]byte(`{"id":"re_ok_001"}`))
 	}))
 	defer okSrv.Close()
-	eng.SetAlertNotifier(store.NewAlertNotifier("re_test", okSrv.URL, "https://docs.example.com", 0, store.MailConfig{BookTitle: "Ghostbook", From: "Ghostbook <ghostbook@example.com>", ReplyTo: "Alice <alice@example.com>", Recipients: []string{"Alice <alice@example.com>"}}))
+	eng.SetAlertNotifier(store.NewAlertNotifier("re_test", okSrv.URL, "https://docs.example.com", 0, store.MailConfig{BookTitle: "GhostBook", From: "GhostBook <ghostbook@example.com>", ReplyTo: "Alice <alice@example.com>", Recipients: []string{"Alice <alice@example.com>"}}))
 
 	longSummary := "Multi-line\r\nsummary " + strings.Repeat("x", 260)
 	longDetails := strings.Repeat("d", 8500)
@@ -100,8 +100,8 @@ func TestReportPlatformFeedback_ValidationAliasesAuditContextAndOfflineResilienc
 	}))
 	defer failSrv.Close()
 	eng.SetAlertNotifier(store.NewAlertNotifier("re_test", failSrv.URL, "https://docs.example.com", 0, store.MailConfig{
-		BookTitle:  "Ghostbook",
-		From:       "Ghostbook <ghostbook@example.com>",
+		BookTitle:  "GhostBook",
+		From:       "GhostBook <ghostbook@example.com>",
 		Recipients: []string{"ops@example.com"},
 	}))
 

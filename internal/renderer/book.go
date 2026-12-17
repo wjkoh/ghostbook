@@ -316,7 +316,7 @@ func (b *RenderedBook) DisplayTitle() string {
 	if b != nil && strings.TrimSpace(b.BookTitle) != "" {
 		return strings.TrimSpace(b.BookTitle)
 	}
-	return "Ghostbook"
+	return "GhostBook"
 }
 
 func (b *RenderedBook) DisplayKicker() string {
@@ -722,7 +722,7 @@ func (t *mermaidASTTransformer) Transform(doc *ast.Document, reader text.Reader,
 }
 
 // ParseSVGFenceInfo classifies a Markdown code fence info string as a rendered
-// Ghostbook SVG figure (default or "slide" variant) versus literal code ("svg raw",
+// GhostBook SVG figure (default or "slide" variant) versus literal code ("svg raw",
 // "svg code", "svg source", or any non-SVG language).
 func ParseSVGFenceInfo(info string) (bool, string) {
 	fields := strings.Fields(strings.TrimSpace(info))
@@ -1443,7 +1443,7 @@ func extractHeadingPlainText(h *ast.Heading, source []byte) string {
 	return hText
 }
 
-// ExtractHeadingAnchors parses md with Ghostbook's exact Goldmark engine and returns
+// ExtractHeadingAnchors parses md with GhostBook's exact Goldmark engine and returns
 // every H2/H3 heading in document order together with its rendered plain text and exact HTML id attribute.
 func ExtractHeadingAnchors(md string) []ChapterHeadingAnchor {
 	source := []byte(md)

@@ -39,7 +39,7 @@ const defaultStyleGuideMarkdown = `# Editorial Style Guide
 6. **Surgical Authoring and Inline Editorial Callouts:** Always call ` + "`read_chapter`" + ` before calling ` + "`patch_chapter`" + ` and pass ` + "`expected_revision_sha`" + ` to prevent concurrent edit collisions. Record review questions or open action items directly in chapter Markdown using blockquote callouts (for example, ` + "`> **[TODO · Co-Author Name · YYYY-MM-DD]:** ...`" + ` or ` + "`> **[Comment · Co-Author Name · YYYY-MM-DD]:** ...`" + `) and delete the callout once resolved.
 7. **Text-First Diagrams and Sanitized Vector Figures:** Use fenced ` + "`mermaid`" + ` blocks for flowcharts and sequence diagrams, fenced ` + "`svg`" + ` blocks for charts, wireframes, matrices, and schematics, and fenced ` + "`svg slide`" + ` blocks for full-width 16:9 presentation slides and executive decks (rendered edge-to-edge without card padding, with slide footer controls and keyboard-navigable full-screen lightbox). Include an explicit ` + "`viewBox`" + `, a ` + "`<title>`" + ` and ` + "`<desc>`" + ` (or ` + "`aria-label`" + `), system sans/monospace fonts, and static vector primitives only (target under 15 KB for lean AI context; hard sanitizer cap 128 KiB; scripts, ` + "`foreignObject`" + `, embedded raster images, and external URLs are stripped). When exporting vectors from Figma, uncheck Outline text so labels stay compact and agent-editable. Use ` + "`svg raw`" + ` only when displaying literal SVG code.
 8. **Earned Page Attribution & Single Last-Updated Date:** Below each living chapter title, display only the last-updated date plus earned contributors (for example, ` + "`Updated Tuesday, December 8, 2026 · Author: Alice Chen`" + `) rather than repeating the original creation date, which lives in Git history. Reserve single session dates for dated meeting briefings. Add additional contributors under ` + "`Authors:`" + ` only when they make substantive content edits beyond mechanical renumbering or inline review comments.
-9. **PDF, Slide Deck, and Image Reconstruction:** Ghostbook is text-native and does not host binary PDFs or local image uploads. When a user asks to add or upload a PDF, slide deck, or screenshot, never refuse and never embed base64 blobs or local file paths. Instead, reconstruct the substance natively: distill claims into plain Markdown prose, transcribe numbers and schedules into Markdown tables, redraw quantitative charts as clean fenced ` + "`svg`" + ` blocks targeting under 15 KB for lean AI context and strictly within the 128 KiB sanitizer cap using real ` + "`<text>`" + ` elements with ` + "`<title>`" + ` and ` + "`<desc>`" + `, redraw fund structures or workflows as fenced ` + "`mermaid`" + `, and describe photos or UI screenshots with factual captions plus an external link if raw imagery is needed. Fold single-deck takeaways into an existing canonical chapter by default rather than creating a thin standalone page, and sanitize third-party confidential or NDA terms before committing. Verify every key figure against the source PDF before committing. In your final chat reply, include a brief fidelity summary listing what was preserved verbatim, what was condensed or omitted, and any unclear text or figures, keeping this meta-commentary out of the chapter itself.
+9. **PDF, Slide Deck, and Image Reconstruction:** GhostBook is text-native and does not host binary PDFs or local image uploads. When a user asks to add or upload a PDF, slide deck, or screenshot, never refuse and never embed base64 blobs or local file paths. Instead, reconstruct the substance natively: distill claims into plain Markdown prose, transcribe numbers and schedules into Markdown tables, redraw quantitative charts as clean fenced ` + "`svg`" + ` blocks targeting under 15 KB for lean AI context and strictly within the 128 KiB sanitizer cap using real ` + "`<text>`" + ` elements with ` + "`<title>`" + ` and ` + "`<desc>`" + `, redraw fund structures or workflows as fenced ` + "`mermaid`" + `, and describe photos or UI screenshots with factual captions plus an external link if raw imagery is needed. Fold single-deck takeaways into an existing canonical chapter by default rather than creating a thin standalone page, and sanitize third-party confidential or NDA terms before committing. Verify every key figure against the source PDF before committing. In your final chat reply, include a brief fidelity summary listing what was preserved verbatim, what was condensed or omitted, and any unclear text or figures, keeping this meta-commentary out of the chapter itself.
 
 ## 2. Staged Draft-and-Swap Protocol
 
@@ -62,7 +62,7 @@ Run a lightweight 15-minute gardening sweep every two weeks so AI search and who
 
 ## 4. Platform Feedback Protocol
 
-Use ` + "`report_platform_feedback`" + ` strictly for software bugs, UX friction, or feature requests concerning the Ghostbook server, Web Studio, or MCP tools, while keeping editorial comments inline in Markdown via ` + "`patch_chapter`" + `. Call ` + "`report_platform_feedback`" + ` immediately when a co-author asks to report a bug or request a feature; never call it unprompted mid-task.
+Use ` + "`report_platform_feedback`" + ` strictly for software bugs, UX friction, or feature requests concerning the GhostBook server, Web Studio, or MCP tools, while keeping editorial comments inline in Markdown via ` + "`patch_chapter`" + `. Call ` + "`report_platform_feedback`" + ` immediately when a co-author asks to report a bug or request a feature; never call it unprompted mid-task.
 `
 
 // defaultBootstrapFiles provides a neutral starter book used when initializing
@@ -91,7 +91,7 @@ Living Edition · Co-Authors: Alice Chen, Bob Rivera, Carol Park
 
 ## 1. Purpose
 
-Ghostbook establishes a single, Git-backed, AI-native book where humans read cleanly on the web and AI agents perform all writing over MCP and ConnectRPC.
+GhostBook establishes a single, Git-backed, AI-native book where humans read cleanly on the web and AI agents perform all writing over MCP and ConnectRPC.
 `,
 	"00-preface.md": `# Preface: Why Agents Write
 
@@ -107,7 +107,7 @@ Living Edition · Co-Authors: Alice Chen, Bob Rivera, Carol Park
 
 ## 1. Core Components
 
-Ghostbook bundles pure-Go Git storage, embedded SQLite FTS5 search, Goldmark SSR rendering, and self-hosted KaTeX and Mermaid assets inside one static binary.
+GhostBook bundles pure-Go Git storage, embedded SQLite FTS5 search, Goldmark SSR rendering, and self-hosted KaTeX and Mermaid assets inside one static binary.
 
 ## 2. Search & Indexing
 
@@ -146,7 +146,7 @@ Living Edition · Co-Authors: Alice Chen, Bob Rivera, Carol Park
 
 ## 1. Zero-Dependency Runtime
 
-Ghostbook compiles with CGO_ENABLED=0 and runs behind Caddy with automatic TLS, loopback-only pprof diagnostics, and staged idle-window upgrades.
+GhostBook compiles with CGO_ENABLED=0 and runs behind Caddy with automatic TLS, loopback-only pprof diagnostics, and staged idle-window upgrades.
 
 ## 2. Remote Git Sync
 
@@ -248,9 +248,9 @@ func initOrOpenGitRepo(repoDir, explicitRemoteURL string, initialCommitTimeOpt .
 	if len(initialCommitTimeOpt) > 0 && !initialCommitTimeOpt[0].IsZero() {
 		seedWhen = initialCommitTimeOpt[0].UTC()
 	}
-	_, err = wt.Commit("Initial Ghostbook seed", &git.CommitOptions{
+	_, err = wt.Commit("Initial GhostBook seed", &git.CommitOptions{
 		Author: &object.Signature{
-			Name:  "Ghostbook",
+			Name:  "GhostBook",
 			Email: "ghostbook@example.com",
 			When:  seedWhen,
 		},

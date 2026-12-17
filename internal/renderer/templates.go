@@ -579,7 +579,7 @@ func (d APIDocsPageData) DisplayBookTitle() string {
 	if strings.TrimSpace(d.BookTitle) != "" {
 		return strings.TrimSpace(d.BookTitle)
 	}
-	return "Ghostbook"
+	return "GhostBook"
 }
 
 func (d APIDocsPageData) DisplayLanguage() string {
@@ -1305,7 +1305,7 @@ func RenderAPIDocsPage(baseURL ...string) ([]byte, error) {
 	return RenderAPIDocsPageWithSpec(APIDocsPageData{
 		BaseURL:     base,
 		SpecVersion: "3.1.0",
-		Title:       "Ghostbook · API Reference",
+		Title:       "GhostBook · API Reference",
 	})
 }
 
