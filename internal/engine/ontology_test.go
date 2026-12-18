@@ -205,3 +205,48 @@ func TestOntology_CRUDValidationQueryAndChapterLifecycle(t *testing.T) {
 		t.Fatalf("expected entity sqlite preserved when chapter deleted, got:\n%s", readAfterDelClear.ContentMarkdown)
 	}
 }
+
+func TestNormalizeAndValidateOntology_RejectsInvalidSlugs(t *testing.T) {
+	t.Run("invalid primary_chapter_slug", func(t *testing.T) {
+		o := &engine.OntologyFile{
+			SchemaVersion: 1,
+			EntityTypes:   []string{"component"},
+			Entities: []engine.OntologyEntity{
+				{
+					ID:                 "graph-index",
+					Type:               "component",
+					Name:               "Graph Index",
+					PrimaryChapterSlug: "../secret?x=1",
+				},
+			},
+		}
+		err := engine.NormalizeAndValidateOntology(o)
+		if !errors.Is(err, engine.ErrInvalidArgument) {
+			t.Fatalf("expected ErrInvalidArgument for invalid primary_chapter_slug, got: %v", err)
+		}
+	})
+
+	t.Run("invalid relation source_slug", func(t *testing.T) {
+		o := &engine.OntologyFile{
+			SchemaVersion: 1,
+			EntityTypes:   []string{"component"},
+			RelationTypes: []string{"uses"},
+			Entities: []engine.OntologyEntity{
+				{ID: "a", Type: "component", Name: "A"},
+				{ID: "b", Type: "component", Name: "B"},
+			},
+			Relations: []engine.OntologyRelation{
+				{
+					From:       "a",
+					Type:       "uses",
+					To:         "b",
+					SourceSlug: "01-storage/../../etc/passwd",
+				},
+			},
+		}
+		err := engine.NormalizeAndValidateOntology(o)
+		if !errors.Is(err, engine.ErrInvalidArgument) {
+			t.Fatalf("expected ErrInvalidArgument for invalid source_slug, got: %v", err)
+		}
+	})
+}

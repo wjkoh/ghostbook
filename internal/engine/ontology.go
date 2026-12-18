@@ -160,6 +160,9 @@ func NormalizeAndValidateOntology(o *OntologyFile) error {
 		ent.Name = strings.TrimSpace(ent.Name)
 		ent.Summary = strings.TrimSpace(ent.Summary)
 		ent.PrimaryChapterSlug = strings.TrimSpace(ent.PrimaryChapterSlug)
+		if ent.PrimaryChapterSlug != "" && !validSlugRe.MatchString(ent.PrimaryChapterSlug) {
+			return fmt.Errorf("%w: entity %q has invalid primary_chapter_slug %q", ErrInvalidArgument, ent.ID, ent.PrimaryChapterSlug)
+		}
 		if !validOntologyIDRe.MatchString(ent.ID) {
 			return fmt.Errorf("%w: invalid entity id %q (use lowercase alphanumeric, hyphens, underscores)", ErrInvalidArgument, ent.ID)
 		}
@@ -206,6 +209,9 @@ func NormalizeAndValidateOntology(o *OntologyFile) error {
 		rel.Type = strings.TrimSpace(rel.Type)
 		rel.To = strings.TrimSpace(rel.To)
 		rel.SourceSlug = strings.TrimSpace(rel.SourceSlug)
+		if rel.SourceSlug != "" && !validSlugRe.MatchString(rel.SourceSlug) {
+			return fmt.Errorf("%w: relation %s->%s has invalid source_slug %q", ErrInvalidArgument, rel.From, rel.To, rel.SourceSlug)
+		}
 		rel.SourceAnchor = strings.TrimSpace(rel.SourceAnchor)
 		rel.Note = strings.TrimSpace(rel.Note)
 
