@@ -2762,9 +2762,7 @@ type QueryGraphResponse struct {
 	MatchedNodes  []*GraphNode           `protobuf:"bytes,1,rep,name=matched_nodes,json=matchedNodes,proto3" json:"matched_nodes,omitempty"`
 	Nodes         []*GraphNode           `protobuf:"bytes,2,rep,name=nodes,proto3" json:"nodes,omitempty"`
 	Edges         []*GraphEdge           `protobuf:"bytes,3,rep,name=edges,proto3" json:"edges,omitempty"`
-	Backlinks     []*GraphEdge           `protobuf:"bytes,4,rep,name=backlinks,proto3" json:"backlinks,omitempty"`
-	Outbound      []*GraphEdge           `protobuf:"bytes,5,rep,name=outbound,proto3" json:"outbound,omitempty"`
-	GraphUrl      string                 `protobuf:"bytes,6,opt,name=graph_url,json=graphUrl,proto3" json:"graph_url,omitempty"`
+	GraphUrl      string                 `protobuf:"bytes,4,opt,name=graph_url,json=graphUrl,proto3" json:"graph_url,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2816,20 +2814,6 @@ func (x *QueryGraphResponse) GetNodes() []*GraphNode {
 func (x *QueryGraphResponse) GetEdges() []*GraphEdge {
 	if x != nil {
 		return x.Edges
-	}
-	return nil
-}
-
-func (x *QueryGraphResponse) GetBacklinks() []*GraphEdge {
-	if x != nil {
-		return x.Backlinks
-	}
-	return nil
-}
-
-func (x *QueryGraphResponse) GetOutbound() []*GraphEdge {
-	if x != nil {
-		return x.Outbound
 	}
 	return nil
 }
@@ -3459,14 +3443,12 @@ const file_book_v1_book_proto_rawDesc = "" +
 	"\fentity_types\x18\x05 \x03(\tR\ventityTypes\x12%\n" +
 	"\x0erelation_types\x18\x06 \x03(\tR\rrelationTypes\x12\x18\n" +
 	"\aorigins\x18\a \x03(\tR\aorigins\x12\x14\n" +
-	"\x05limit\x18\b \x01(\x05R\x05limit\"\xa0\x02\n" +
+	"\x05limit\x18\b \x01(\x05R\x05limit\"\xbe\x01\n" +
 	"\x12QueryGraphResponse\x127\n" +
 	"\rmatched_nodes\x18\x01 \x03(\v2\x12.book.v1.GraphNodeR\fmatchedNodes\x12(\n" +
 	"\x05nodes\x18\x02 \x03(\v2\x12.book.v1.GraphNodeR\x05nodes\x12(\n" +
-	"\x05edges\x18\x03 \x03(\v2\x12.book.v1.GraphEdgeR\x05edges\x120\n" +
-	"\tbacklinks\x18\x04 \x03(\v2\x12.book.v1.GraphEdgeR\tbacklinks\x12.\n" +
-	"\boutbound\x18\x05 \x03(\v2\x12.book.v1.GraphEdgeR\boutbound\x12\x1b\n" +
-	"\tgraph_url\x18\x06 \x01(\tR\bgraphUrl\"\xb3\x01\n" +
+	"\x05edges\x18\x03 \x03(\v2\x12.book.v1.GraphEdgeR\x05edges\x12\x1b\n" +
+	"\tgraph_url\x18\x04 \x01(\tR\bgraphUrl\"\xb3\x01\n" +
 	"\x13OntologyEntityInput\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x12\n" +
@@ -3589,46 +3571,44 @@ var file_book_v1_book_proto_depIdxs = []int32{
 	33, // 7: book.v1.QueryGraphResponse.matched_nodes:type_name -> book.v1.GraphNode
 	33, // 8: book.v1.QueryGraphResponse.nodes:type_name -> book.v1.GraphNode
 	34, // 9: book.v1.QueryGraphResponse.edges:type_name -> book.v1.GraphEdge
-	34, // 10: book.v1.QueryGraphResponse.backlinks:type_name -> book.v1.GraphEdge
-	34, // 11: book.v1.QueryGraphResponse.outbound:type_name -> book.v1.GraphEdge
-	37, // 12: book.v1.UpdateOntologyRequest.upsert_entities:type_name -> book.v1.OntologyEntityInput
-	38, // 13: book.v1.UpdateOntologyRequest.upsert_relations:type_name -> book.v1.OntologyRelationInput
-	38, // 14: book.v1.UpdateOntologyRequest.remove_relations:type_name -> book.v1.OntologyRelationInput
-	0,  // 15: book.v1.BookService.GetTableOfContents:input_type -> book.v1.GetTableOfContentsRequest
-	3,  // 16: book.v1.BookService.ReadChapter:input_type -> book.v1.ReadChapterRequest
-	5,  // 17: book.v1.BookService.SearchBook:input_type -> book.v1.SearchBookRequest
-	10, // 18: book.v1.BookService.PatchChapter:input_type -> book.v1.PatchChapterRequest
-	12, // 19: book.v1.BookService.CreateChapter:input_type -> book.v1.CreateChapterRequest
-	14, // 20: book.v1.BookService.RenameChapter:input_type -> book.v1.RenameChapterRequest
-	16, // 21: book.v1.BookService.DeleteChapter:input_type -> book.v1.DeleteChapterRequest
-	18, // 22: book.v1.BookService.ListRecentChanges:input_type -> book.v1.ListRecentChangesRequest
-	21, // 23: book.v1.BookService.GetCommitDiff:input_type -> book.v1.GetCommitDiffRequest
-	23, // 24: book.v1.BookService.GetChapterBlame:input_type -> book.v1.GetChapterBlameRequest
-	26, // 25: book.v1.BookService.RevertChapterRevision:input_type -> book.v1.RevertChapterRevisionRequest
-	28, // 26: book.v1.BookService.ListAgentActivity:input_type -> book.v1.ListAgentActivityRequest
-	31, // 27: book.v1.BookService.ReportPlatformFeedback:input_type -> book.v1.ReportPlatformFeedbackRequest
-	35, // 28: book.v1.BookService.QueryGraph:input_type -> book.v1.QueryGraphRequest
-	39, // 29: book.v1.BookService.UpdateOntology:input_type -> book.v1.UpdateOntologyRequest
-	2,  // 30: book.v1.BookService.GetTableOfContents:output_type -> book.v1.GetTableOfContentsResponse
-	4,  // 31: book.v1.BookService.ReadChapter:output_type -> book.v1.ReadChapterResponse
-	8,  // 32: book.v1.BookService.SearchBook:output_type -> book.v1.SearchBookResponse
-	11, // 33: book.v1.BookService.PatchChapter:output_type -> book.v1.PatchChapterResponse
-	13, // 34: book.v1.BookService.CreateChapter:output_type -> book.v1.CreateChapterResponse
-	15, // 35: book.v1.BookService.RenameChapter:output_type -> book.v1.RenameChapterResponse
-	17, // 36: book.v1.BookService.DeleteChapter:output_type -> book.v1.DeleteChapterResponse
-	20, // 37: book.v1.BookService.ListRecentChanges:output_type -> book.v1.ListRecentChangesResponse
-	22, // 38: book.v1.BookService.GetCommitDiff:output_type -> book.v1.GetCommitDiffResponse
-	25, // 39: book.v1.BookService.GetChapterBlame:output_type -> book.v1.GetChapterBlameResponse
-	27, // 40: book.v1.BookService.RevertChapterRevision:output_type -> book.v1.RevertChapterRevisionResponse
-	30, // 41: book.v1.BookService.ListAgentActivity:output_type -> book.v1.ListAgentActivityResponse
-	32, // 42: book.v1.BookService.ReportPlatformFeedback:output_type -> book.v1.ReportPlatformFeedbackResponse
-	36, // 43: book.v1.BookService.QueryGraph:output_type -> book.v1.QueryGraphResponse
-	40, // 44: book.v1.BookService.UpdateOntology:output_type -> book.v1.UpdateOntologyResponse
-	30, // [30:45] is the sub-list for method output_type
-	15, // [15:30] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	37, // 10: book.v1.UpdateOntologyRequest.upsert_entities:type_name -> book.v1.OntologyEntityInput
+	38, // 11: book.v1.UpdateOntologyRequest.upsert_relations:type_name -> book.v1.OntologyRelationInput
+	38, // 12: book.v1.UpdateOntologyRequest.remove_relations:type_name -> book.v1.OntologyRelationInput
+	0,  // 13: book.v1.BookService.GetTableOfContents:input_type -> book.v1.GetTableOfContentsRequest
+	3,  // 14: book.v1.BookService.ReadChapter:input_type -> book.v1.ReadChapterRequest
+	5,  // 15: book.v1.BookService.SearchBook:input_type -> book.v1.SearchBookRequest
+	10, // 16: book.v1.BookService.PatchChapter:input_type -> book.v1.PatchChapterRequest
+	12, // 17: book.v1.BookService.CreateChapter:input_type -> book.v1.CreateChapterRequest
+	14, // 18: book.v1.BookService.RenameChapter:input_type -> book.v1.RenameChapterRequest
+	16, // 19: book.v1.BookService.DeleteChapter:input_type -> book.v1.DeleteChapterRequest
+	18, // 20: book.v1.BookService.ListRecentChanges:input_type -> book.v1.ListRecentChangesRequest
+	21, // 21: book.v1.BookService.GetCommitDiff:input_type -> book.v1.GetCommitDiffRequest
+	23, // 22: book.v1.BookService.GetChapterBlame:input_type -> book.v1.GetChapterBlameRequest
+	26, // 23: book.v1.BookService.RevertChapterRevision:input_type -> book.v1.RevertChapterRevisionRequest
+	28, // 24: book.v1.BookService.ListAgentActivity:input_type -> book.v1.ListAgentActivityRequest
+	31, // 25: book.v1.BookService.ReportPlatformFeedback:input_type -> book.v1.ReportPlatformFeedbackRequest
+	35, // 26: book.v1.BookService.QueryGraph:input_type -> book.v1.QueryGraphRequest
+	39, // 27: book.v1.BookService.UpdateOntology:input_type -> book.v1.UpdateOntologyRequest
+	2,  // 28: book.v1.BookService.GetTableOfContents:output_type -> book.v1.GetTableOfContentsResponse
+	4,  // 29: book.v1.BookService.ReadChapter:output_type -> book.v1.ReadChapterResponse
+	8,  // 30: book.v1.BookService.SearchBook:output_type -> book.v1.SearchBookResponse
+	11, // 31: book.v1.BookService.PatchChapter:output_type -> book.v1.PatchChapterResponse
+	13, // 32: book.v1.BookService.CreateChapter:output_type -> book.v1.CreateChapterResponse
+	15, // 33: book.v1.BookService.RenameChapter:output_type -> book.v1.RenameChapterResponse
+	17, // 34: book.v1.BookService.DeleteChapter:output_type -> book.v1.DeleteChapterResponse
+	20, // 35: book.v1.BookService.ListRecentChanges:output_type -> book.v1.ListRecentChangesResponse
+	22, // 36: book.v1.BookService.GetCommitDiff:output_type -> book.v1.GetCommitDiffResponse
+	25, // 37: book.v1.BookService.GetChapterBlame:output_type -> book.v1.GetChapterBlameResponse
+	27, // 38: book.v1.BookService.RevertChapterRevision:output_type -> book.v1.RevertChapterRevisionResponse
+	30, // 39: book.v1.BookService.ListAgentActivity:output_type -> book.v1.ListAgentActivityResponse
+	32, // 40: book.v1.BookService.ReportPlatformFeedback:output_type -> book.v1.ReportPlatformFeedbackResponse
+	36, // 41: book.v1.BookService.QueryGraph:output_type -> book.v1.QueryGraphResponse
+	40, // 42: book.v1.BookService.UpdateOntology:output_type -> book.v1.UpdateOntologyResponse
+	28, // [28:43] is the sub-list for method output_type
+	13, // [13:28] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_book_v1_book_proto_init() }

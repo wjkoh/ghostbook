@@ -472,8 +472,6 @@ func (a *ConnectAdapter) QueryGraph(ctx context.Context, req *connect.Request[bo
 		MatchedNodes: toProtoGraphNodes(out.MatchedNodes),
 		Nodes:        toProtoGraphNodes(out.Nodes),
 		Edges:        toProtoGraphEdges(out.Edges),
-		Backlinks:    toProtoGraphEdges(out.Backlinks),
-		Outbound:     toProtoGraphEdges(out.Outbound),
 		GraphUrl:     out.GraphURL,
 	}), nil
 }

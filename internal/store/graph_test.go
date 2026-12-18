@@ -143,8 +143,8 @@ PRAGMA user_version = 1;
 	if len(res.MatchedNodes) != 1 || res.MatchedNodes[0].ID != "entity:sqlite" {
 		t.Fatalf("expected alias match entity:sqlite, got %+v", res.MatchedNodes)
 	}
-	if len(res.Backlinks) != 1 || res.Backlinks[0].FromID != "chapter:01-arch" {
-		t.Fatalf("expected backlink from chapter:01-arch, got %+v", res.Backlinks)
+	if len(res.Edges) != 1 || res.Edges[0].FromID != "chapter:01-arch" || res.Edges[0].ToID != "entity:sqlite" {
+		t.Fatalf("expected inbound edge from chapter:01-arch to entity:sqlite, got %+v", res.Edges)
 	}
 }
 

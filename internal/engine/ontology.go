@@ -66,13 +66,11 @@ type QueryGraphInput struct {
 	Limit         int32    `json:"limit,omitempty" jsonschema:"Maximum number of nodes to return (default 50, max 200)"`
 }
 
-// QueryGraphOutput returns matched nodes, inbound backlinks, outbound links, and bounded neighborhood.
+// QueryGraphOutput returns matched nodes and the bounded neighborhood graph.
 type QueryGraphOutput struct {
 	MatchedNodes []store.GraphNode `json:"matched_nodes"`
 	Nodes        []store.GraphNode `json:"nodes"`
 	Edges        []store.GraphEdge `json:"edges"`
-	Backlinks    []store.GraphEdge `json:"backlinks"`
-	Outbound     []store.GraphEdge `json:"outbound"`
 	GraphURL     string            `json:"graph_url"`
 }
 
@@ -308,8 +306,6 @@ func (e *BookEngine) QueryGraph(ctx context.Context, in *QueryGraphInput) (*Quer
 		MatchedNodes: res.MatchedNodes,
 		Nodes:        res.Nodes,
 		Edges:        res.Edges,
-		Backlinks:    res.Backlinks,
-		Outbound:     res.Outbound,
 		GraphURL:     fmt.Sprintf("%s/graph", e.baseURL),
 	}, nil
 }

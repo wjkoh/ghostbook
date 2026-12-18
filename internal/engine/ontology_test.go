@@ -129,18 +129,21 @@ func TestOntology_CRUDValidationQueryAndChapterLifecycle(t *testing.T) {
 	if len(qRes.MatchedNodes) != 1 || qRes.MatchedNodes[0].ID != "entity:sqlite" {
 		t.Fatalf("expected entity:sqlite match, got %+v", qRes.MatchedNodes)
 	}
-	// Backlinks should include ontology edge from entity:graph-index and entity_mention from chapter:01-storage
+	// Inbound edges to entity:sqlite should include ontology edge from entity:graph-index and entity_mention from chapter:01-storage
 	var sawOntology, sawMention bool
-	for _, bl := range qRes.Backlinks {
-		if bl.Origin == store.GraphOriginOntology && bl.FromID == "entity:graph-index" {
+	for _, e := range qRes.Edges {
+		if e.ToID != "entity:sqlite" {
+			continue
+		}
+		if e.Origin == store.GraphOriginOntology && e.FromID == "entity:graph-index" {
 			sawOntology = true
 		}
-		if bl.Origin == store.GraphOriginEntityMention && bl.FromID == "chapter:01-storage" {
+		if e.Origin == store.GraphOriginEntityMention && e.FromID == "chapter:01-storage" {
 			sawMention = true
 		}
 	}
 	if !sawOntology || !sawMention {
-		t.Fatalf("expected both ontology and entity_mention backlinks, got %+v", qRes.Backlinks)
+		t.Fatalf("expected both ontology and entity_mention inbound edges, got %+v", qRes.Edges)
 	}
 
 	// Explicit chapter link 01-storage -> 02-query should appear in ChapterView

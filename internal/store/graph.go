@@ -57,8 +57,6 @@ type GraphQueryResult struct {
 	MatchedNodes []GraphNode `json:"matched_nodes"`
 	Nodes        []GraphNode `json:"nodes"`
 	Edges        []GraphEdge `json:"edges"`
-	Backlinks    []GraphEdge `json:"backlinks"`
-	Outbound     []GraphEdge `json:"outbound"`
 }
 
 // ReplaceGraphIndex atomically replaces all derived graph tables inside a single transaction.
@@ -217,8 +215,6 @@ func (s *Store) QueryGraph(ctx context.Context, p GraphQueryParams) (*GraphQuery
 		MatchedNodes: []GraphNode{},
 		Nodes:        []GraphNode{},
 		Edges:        []GraphEdge{},
-		Backlinks:    []GraphEdge{},
-		Outbound:     []GraphEdge{},
 	}
 
 	seedIDs, err := s.resolveGraphSeedIDsLocked(ctx, strings.TrimSpace(p.NodeID), strings.TrimSpace(p.Query), limit)
@@ -289,16 +285,6 @@ func (s *Store) QueryGraph(ctx context.Context, p GraphQueryParams) (*GraphQuery
 		return nil, err
 	}
 	res.Edges = edges
-
-	// Populate direct backlinks and outbound edges for seed nodes
-	for _, e := range edges {
-		if seedSet[e.ToID] {
-			res.Backlinks = append(res.Backlinks, e)
-		}
-		if seedSet[e.FromID] {
-			res.Outbound = append(res.Outbound, e)
-		}
-	}
 
 	return res, nil
 }

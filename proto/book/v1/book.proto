@@ -363,9 +363,7 @@ message QueryGraphResponse {
   repeated GraphNode matched_nodes = 1;
   repeated GraphNode nodes = 2;
   repeated GraphEdge edges = 3;
-  repeated GraphEdge backlinks = 4;
-  repeated GraphEdge outbound = 5;
-  string graph_url = 6;
+  string graph_url = 4;
 }
 
 message OntologyEntityInput {
