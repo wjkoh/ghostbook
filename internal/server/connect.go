@@ -415,3 +415,125 @@ func (a *ConnectAdapter) ReportPlatformFeedback(ctx context.Context, req *connec
 		Confirmation:  out.Confirmation,
 	}), nil
 }
+
+func toProtoGraphNodes(nodes []store.GraphNode) []*bookv1.GraphNode {
+	out := make([]*bookv1.GraphNode, 0, len(nodes))
+	for _, n := range nodes {
+		out = append(out, &bookv1.GraphNode{
+			Id:                 n.ID,
+			NodeKind:           n.NodeKind,
+			EntityType:         n.EntityType,
+			Label:              n.Label,
+			Summary:            n.Summary,
+			Aliases:            n.Aliases,
+			PrimaryChapterSlug: n.PrimaryChapterSlug,
+		})
+	}
+	return out
+}
+
+func toProtoGraphEdges(edges []store.GraphEdge) []*bookv1.GraphEdge {
+	out := make([]*bookv1.GraphEdge, 0, len(edges))
+	for _, e := range edges {
+		out = append(out, &bookv1.GraphEdge{
+			FromId:       e.FromID,
+			ToId:         e.ToID,
+			RelationType: e.RelationType,
+			Origin:       e.Origin,
+			SourceSlug:   e.SourceSlug,
+			SourceAnchor: e.SourceAnchor,
+			Note:         e.Note,
+		})
+	}
+	return out
+}
+
+func (a *ConnectAdapter) QueryGraph(ctx context.Context, req *connect.Request[bookv1.QueryGraphRequest]) (*connect.Response[bookv1.QueryGraphResponse], error) {
+	start := time.Now()
+	out, err := a.eng.QueryGraph(ctx, &engine.QueryGraphInput{
+		NodeID:        req.Msg.GetNodeId(),
+		Query:         req.Msg.GetQuery(),
+		Depth:         req.Msg.GetDepth(),
+		Direction:     req.Msg.GetDirection(),
+		EntityTypes:   req.Msg.GetEntityTypes(),
+		RelationTypes: req.Msg.GetRelationTypes(),
+		Origins:       req.Msg.GetOrigins(),
+		Limit:         req.Msg.GetLimit(),
+	})
+	auditSlug := req.Msg.GetNodeId()
+	if auditSlug == "" {
+		auditSlug = req.Msg.GetQuery()
+	}
+	auditToolCall(ctx, a.eng, "connectrpc", "QueryGraph", auditSlug, "", start, err)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&bookv1.QueryGraphResponse{
+		MatchedNodes: toProtoGraphNodes(out.MatchedNodes),
+		Nodes:        toProtoGraphNodes(out.Nodes),
+		Edges:        toProtoGraphEdges(out.Edges),
+		GraphUrl:     out.GraphURL,
+	}), nil
+}
+
+func (a *ConnectAdapter) UpdateOntology(ctx context.Context, req *connect.Request[bookv1.UpdateOntologyRequest]) (*connect.Response[bookv1.UpdateOntologyResponse], error) {
+	start := time.Now()
+	upsertEnts := make([]engine.OntologyEntity, 0, len(req.Msg.GetUpsertEntities()))
+	for _, e := range req.Msg.GetUpsertEntities() {
+		upsertEnts = append(upsertEnts, engine.OntologyEntity{
+			ID:                 e.GetId(),
+			Type:               e.GetType(),
+			Name:               e.GetName(),
+			Aliases:            e.GetAliases(),
+			Summary:            e.GetSummary(),
+			PrimaryChapterSlug: e.GetPrimaryChapterSlug(),
+		})
+	}
+	upsertRels := make([]engine.OntologyRelation, 0, len(req.Msg.GetUpsertRelations()))
+	for _, r := range req.Msg.GetUpsertRelations() {
+		upsertRels = append(upsertRels, engine.OntologyRelation{
+			From:         r.GetFrom(),
+			Type:         r.GetType(),
+			To:           r.GetTo(),
+			SourceSlug:   r.GetSourceSlug(),
+			SourceAnchor: r.GetSourceAnchor(),
+			Note:         r.GetNote(),
+		})
+	}
+	removeRels := make([]engine.OntologyRelation, 0, len(req.Msg.GetRemoveRelations()))
+	for _, r := range req.Msg.GetRemoveRelations() {
+		removeRels = append(removeRels, engine.OntologyRelation{
+			From: r.GetFrom(),
+			Type: r.GetType(),
+			To:   r.GetTo(),
+		})
+	}
+	out, err := a.eng.UpdateOntology(ctx, &engine.UpdateOntologyInput{
+		ExpectedRevisionSHA: req.Msg.GetExpectedRevisionSha(),
+		AddEntityTypes:      req.Msg.GetAddEntityTypes(),
+		RemoveEntityTypes:   req.Msg.GetRemoveEntityTypes(),
+		AddRelationTypes:    req.Msg.GetAddRelationTypes(),
+		RemoveRelationTypes: req.Msg.GetRemoveRelationTypes(),
+		UpsertEntities:      upsertEnts,
+		RemoveEntityIDs:     req.Msg.GetRemoveEntityIds(),
+		UpsertRelations:     upsertRels,
+		RemoveRelations:     removeRels,
+		CommitMessage:       req.Msg.GetCommitMessage(),
+		AuthorName:          req.Msg.GetAuthorName(),
+	})
+	var sha string
+	if out != nil {
+		sha = out.NewRevisionSHA
+	}
+	auditToolCall(ctx, a.eng, "connectrpc", "UpdateOntology", "ONTOLOGY", sha, start, err)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&bookv1.UpdateOntologyResponse{
+		NewRevisionSha: out.NewRevisionSHA,
+		CommittedBy:    out.CommittedBy,
+		EntityCount:    out.EntityCount,
+		RelationCount:  out.RelationCount,
+		LiveGraphUrl:   out.LiveGraphURL,
+	}), nil
+}

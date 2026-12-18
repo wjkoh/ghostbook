@@ -3679,5 +3679,317 @@
       border-radius: 0 !important;
       overflow: hidden !important;
     }
+    .graph-canvas-panel {
+      display: none !important;
+    }
+  }
+}
+
+@layer components {
+  .graph-container {
+    min-width: 0;
+  }
+
+  .graph-page-header {
+    margin-bottom: 1.25rem;
+  }
+
+  .graph-page-header h1 {
+    margin: 0 0 0.35rem;
+  }
+
+  .graph-lead {
+    margin: 0;
+    color: var(--text-secondary);
+  }
+
+  .graph-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .graph-filter-input,
+  .graph-filter-select {
+    font-family: var(--font-sans);
+    font-size: 0.9rem;
+    padding: 0.45rem 0.7rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    min-width: 0;
+  }
+
+  .graph-filter-input {
+    flex: 1 1 200px;
+  }
+
+  .graph-filter-select {
+    flex: 0 1 auto;
+  }
+
+  .graph-canvas-panel {
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    background: var(--bg-surface);
+    margin-bottom: 2rem;
+    overflow: hidden;
+  }
+
+  .graph-canvas-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding: 0.6rem 0.85rem;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
+  }
+
+  .graph-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.9rem;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+  }
+
+  .graph-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .graph-legend-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .graph-canvas-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .graph-ctrl-btn {
+    padding: 0.25rem 0.55rem;
+    font-size: 0.8rem;
+    line-height: 1.2;
+  }
+
+  .graph-canvas-stage {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .graph-canvas {
+    display: block;
+    width: 100%;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .graph-tooltip {
+    position: absolute;
+    pointer-events: none;
+    z-index: 5;
+    padding: 0.3rem 0.55rem;
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    font-size: 0.78rem;
+    box-shadow: var(--shadow-lg);
+    max-width: 220px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .graph-section {
+    margin-bottom: 2rem;
+    min-width: 0;
+  }
+
+  .graph-section-title {
+    margin: 0 0 0.75rem;
+    font-size: 1.15rem;
+  }
+
+  .graph-entity-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 0.75rem;
+  }
+
+  .graph-entity-card {
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 0.8rem 0.9rem;
+    background: var(--bg-surface);
+    min-width: 0;
+  }
+
+  .graph-entity-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+
+  .graph-entity-name {
+    font-size: 0.95rem;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  .graph-entity-name a {
+    color: var(--text-primary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .graph-entity-id {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-top: 0.25rem;
+    overflow-wrap: anywhere;
+  }
+
+  .graph-entity-summary {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin: 0.45rem 0 0;
+    line-height: 1.45;
+  }
+
+  .graph-entity-aliases {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-top: 0.4rem;
+    overflow-wrap: anywhere;
+  }
+
+  .graph-table-wrap {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--bg-surface);
+  }
+
+  .graph-edges-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+  }
+
+  .graph-edges-table th,
+  .graph-edges-table td {
+    padding: 0.55rem 0.7rem;
+    text-align: left;
+    border-bottom: 1px solid var(--border-subtle);
+    vertical-align: top;
+  }
+
+  .graph-edges-table thead th {
+    background: var(--bg-elevated);
+    color: var(--text-secondary);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .graph-edges-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .graph-edge-note {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-top: 0.2rem;
+  }
+
+  @media (max-width: 768px) {
+    .graph-filter-bar {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .graph-filter-input,
+    .graph-filter-select,
+    .graph-filter-submit {
+      width: 100%;
+      flex: 1 1 auto;
+    }
+
+    .graph-entity-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .graph-table-wrap {
+      border: 0;
+      background: transparent;
+      overflow-x: visible;
+    }
+
+    .graph-edges-table,
+    .graph-edges-table tbody,
+    .graph-edges-table tr,
+    .graph-edges-table td {
+      display: block;
+      width: 100%;
+    }
+
+    .graph-edges-table thead {
+      display: none;
+    }
+
+    .graph-edges-table tbody tr {
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      background: var(--bg-surface);
+      padding: 0.65rem 0.75rem;
+      margin-bottom: 0.6rem;
+    }
+
+    .graph-edges-table tbody tr:last-child {
+      margin-bottom: 0;
+    }
+
+    .graph-edges-table td {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.5rem;
+      padding: 0.25rem 0;
+      border-bottom: 0;
+      font-size: 0.82rem;
+      overflow-wrap: anywhere;
+      text-align: right;
+    }
+
+    .graph-edges-table td::before {
+      content: attr(data-label);
+      font-weight: 600;
+      color: var(--text-muted);
+      flex-shrink: 0;
+      text-align: left;
+    }
+
+    .graph-edges-table td[data-label="Source"] {
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: left;
+      gap: 0.2rem;
+    }
   }
 }

@@ -73,6 +73,33 @@ type ChapterView struct {
 	LifecycleTimestampISO string
 	LifecycleMessage      string
 	DiffToLatest          string
+	Backlinks             []ChapterLinkView
+	OutgoingLinks         []ChapterLinkView
+	LinkedEntities        []ChapterEntityView
+}
+
+type ChapterLinkView struct {
+	Slug  string `json:"slug"`
+	Title string `json:"title"`
+	Href  string `json:"href"`
+}
+
+type ChapterEntityView struct {
+	ID                 string `json:"id"`
+	EntityType         string `json:"entity_type"`
+	Label              string `json:"label"`
+	Summary            string `json:"summary,omitempty"`
+	PrimaryChapterSlug string `json:"primary_chapter_slug,omitempty"`
+	IsPrimary          bool   `json:"is_primary,omitempty"`
+}
+
+type GraphSnapshotView struct {
+	EntityTypes         []string          `json:"entity_types"`
+	RelationTypes       []string          `json:"relation_types"`
+	Nodes               []store.GraphNode `json:"nodes"`
+	Edges               []store.GraphEdge `json:"edges"`
+	NodeLabels          map[string]string `json:"-"`
+	OntologyRevisionSHA string            `json:"ontology_revision_sha,omitempty"`
 }
 
 // HasMath reports whether the chapter's rendered HTML contains KaTeX math delimiters.
@@ -309,6 +336,7 @@ type RenderedBook struct {
 	BoardOpenItems         []BoardItemView
 	BoardResolvedItems     []BoardResolvedItemView
 	BoardOwners            []BoardOwnerFilterView
+	Graph                  *GraphSnapshotView
 	CustomCSSURL           string
 }
 

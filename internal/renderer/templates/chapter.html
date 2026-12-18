@@ -339,6 +339,45 @@
         {{.ActiveChapter.RenderedHTML}}
       </article>
 
+      {{if or .ActiveChapter.LinkedEntities .ActiveChapter.Backlinks .ActiveChapter.OutgoingLinks}}
+      <section class="chapter-graph-footer" id="chapterGraphFooter" aria-label="{{ui $lang "chapter_graph_footer_title"}}" style="margin-top:2.5rem;padding-top:1.25rem;border-top:1px solid var(--border);">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.75rem;">
+          <h2 style="font-size:1.05rem;margin:0;">{{ui $lang "chapter_graph_footer_title"}}</h2>
+          <a href="/graph" class="provenance-chip">{{ui $lang "chapter_explore_graph"}}</a>
+        </div>
+        {{if .ActiveChapter.LinkedEntities}}
+        <div style="margin-bottom:0.75rem;">
+          <strong style="font-size:0.85rem;opacity:0.8;">{{ui $lang "chapter_linked_entities"}}:</strong>
+          <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:0.35rem;">
+            {{range .ActiveChapter.LinkedEntities}}
+            <a href="/graph?q={{.ID}}" class="provenance-chip" title="{{.Summary}}">{{.Label}} <span style="opacity:0.65;">({{.EntityType}})</span></a>
+            {{end}}
+          </div>
+        </div>
+        {{end}}
+        {{if .ActiveChapter.Backlinks}}
+        <div style="margin-bottom:0.75rem;">
+          <strong style="font-size:0.85rem;opacity:0.8;">{{ui $lang "chapter_backlinks"}}:</strong>
+          <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:0.35rem;">
+            {{range .ActiveChapter.Backlinks}}
+            <a href="{{.Href}}" class="provenance-chip">← {{.Title}}</a>
+            {{end}}
+          </div>
+        </div>
+        {{end}}
+        {{if .ActiveChapter.OutgoingLinks}}
+        <div>
+          <strong style="font-size:0.85rem;opacity:0.8;">{{ui $lang "chapter_outgoing_links"}}:</strong>
+          <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:0.35rem;">
+            {{range .ActiveChapter.OutgoingLinks}}
+            <a href="{{.Href}}" class="provenance-chip">{{.Title}} →</a>
+            {{end}}
+          </div>
+        </div>
+        {{end}}
+      </section>
+      {{end}}
+
       {{if or .ActiveChapter.PrevSlug .ActiveChapter.NextSlug}}
       <nav class="chapter-pager" aria-label="Chapter pagination">
         {{if .ActiveChapter.PrevSlug}}

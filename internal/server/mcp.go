@@ -336,5 +336,29 @@ func NewMCPServer(eng *engine.BookEngine) *mcp.Server {
 		},
 	)
 
+	registerMCPTool(s, eng,
+		"query_graph",
+		"Query the derived SQLite knowledge graph: resolve exact node IDs or fuzzy entity aliases, inspect inbound backlinks and outbound links, and traverse bounded 1-3 hop neighborhoods with entity_type, relation_type, and origin filters.",
+		eng.QueryGraph,
+		func(in *engine.QueryGraphInput, _ *engine.QueryGraphOutput) (string, string) {
+			if in.NodeID != "" {
+				return in.NodeID, ""
+			}
+			return in.Query, ""
+		},
+	)
+
+	registerMCPTool(s, eng,
+		"update_ontology",
+		"Apply optimistic-locked additions, updates, or removals of entity_types, relation_types, entities, and directed relations in src/ONTOLOGY.json and commit canonically sorted JSON via go-git.",
+		eng.UpdateOntology,
+		func(_ *engine.UpdateOntologyInput, out *engine.UpdateOntologyOutput) (string, string) {
+			if out != nil {
+				return "ONTOLOGY", out.NewRevisionSHA
+			}
+			return "ONTOLOGY", ""
+		},
+	)
+
 	return s
 }

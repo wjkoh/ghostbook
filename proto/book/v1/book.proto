@@ -60,6 +60,14 @@ service BookService {
 
   // 13. Submits a platform bug report, UX friction note, or feature request to SQLite and maintainer email.
   rpc ReportPlatformFeedback(ReportPlatformFeedbackRequest) returns (ReportPlatformFeedbackResponse);
+
+  // 14. Queries the derived SQLite knowledge graph: node/alias lookup, backlinks, and bounded 1-3 hop traversal.
+  rpc QueryGraph(QueryGraphRequest) returns (QueryGraphResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // 15. Applies optimistic-locked entity and relation mutations to src/ONTOLOGY.json and commits via go-git.
+  rpc UpdateOntology(UpdateOntologyRequest) returns (UpdateOntologyResponse);
 }
 
 message GetTableOfContentsRequest {}
@@ -318,4 +326,82 @@ message ReportPlatformFeedbackResponse {
   string submitted_by = 3;
   bool email_notified = 4;
   string confirmation = 5;
+}
+
+message GraphNode {
+  string id = 1;
+  string node_kind = 2;
+  string entity_type = 3;
+  string label = 4;
+  string summary = 5;
+  repeated string aliases = 6;
+  string primary_chapter_slug = 7;
+}
+
+message GraphEdge {
+  string from_id = 1;
+  string to_id = 2;
+  string relation_type = 3;
+  string origin = 4;
+  string source_slug = 5;
+  string source_anchor = 6;
+  string note = 7;
+}
+
+message QueryGraphRequest {
+  string node_id = 1;
+  string query = 2;
+  int32 depth = 3;
+  string direction = 4;
+  repeated string entity_types = 5;
+  repeated string relation_types = 6;
+  repeated string origins = 7;
+  int32 limit = 8;
+}
+
+message QueryGraphResponse {
+  repeated GraphNode matched_nodes = 1;
+  repeated GraphNode nodes = 2;
+  repeated GraphEdge edges = 3;
+  string graph_url = 4;
+}
+
+message OntologyEntityInput {
+  string id = 1;
+  string type = 2;
+  string name = 3;
+  repeated string aliases = 4;
+  string summary = 5;
+  string primary_chapter_slug = 6;
+}
+
+message OntologyRelationInput {
+  string from = 1;
+  string type = 2;
+  string to = 3;
+  string source_slug = 4;
+  string source_anchor = 5;
+  string note = 6;
+}
+
+message UpdateOntologyRequest {
+  string expected_revision_sha = 1;
+  repeated string add_entity_types = 2;
+  repeated string remove_entity_types = 3;
+  repeated string add_relation_types = 4;
+  repeated string remove_relation_types = 5;
+  repeated OntologyEntityInput upsert_entities = 6;
+  repeated string remove_entity_ids = 7;
+  repeated OntologyRelationInput upsert_relations = 8;
+  repeated OntologyRelationInput remove_relations = 9;
+  string commit_message = 10;
+  string author_name = 11;
+}
+
+message UpdateOntologyResponse {
+  string new_revision_sha = 1;
+  string committed_by = 2;
+  int32 entity_count = 3;
+  int32 relation_count = 4;
+  string live_graph_url = 5;
 }

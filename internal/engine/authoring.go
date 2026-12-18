@@ -383,6 +383,9 @@ func (e *BookEngine) PatchChapter(ctx context.Context, in *PatchChapterInput) (*
 	if err != nil {
 		return nil, err
 	}
+	if slug == "ONTOLOGY" {
+		return nil, fmt.Errorf("%w: ONTOLOGY cannot be edited with patch_chapter; use update_ontology for validated, canonically sorted ontology mutations", ErrInvalidArgument)
+	}
 	hunks, err := collectPatchHunks(in)
 	if err != nil {
 		return nil, err
@@ -763,6 +766,13 @@ func (e *BookEngine) applyChapterRenameFilesLocked(oldSlug, newSlug, newTitle st
 		}
 	}
 	addPaths = append(addPaths, e.rewriteCrossChapterLinksLocked(oldSlug, newSlug)...)
+	if newSlug != oldSlug {
+		if ontoChanged, ontoErr := e.retargetOntologyChapterSlugLocked(oldSlug, newSlug); ontoErr != nil {
+			return "", nil, nil, ontoErr
+		} else if ontoChanged {
+			addPaths = append(addPaths, ontologyRelPath)
+		}
+	}
 	return effectiveTitle, removePaths, addPaths, nil
 }
 
@@ -877,6 +887,12 @@ func (e *BookEngine) DeleteChapter(ctx context.Context, in *DeleteChapterInput) 
 			}
 			addPaths = append(addPaths, "src/SUMMARY.md")
 		}
+	}
+	if ontoChanged, ontoErr := e.retargetOntologyChapterSlugLocked(slug, replacedBy); ontoErr != nil {
+		e.resetWorktreeLocked()
+		return nil, ontoErr
+	} else if ontoChanged {
+		addPaths = append(addPaths, ontologyRelPath)
 	}
 
 	reason := strings.TrimSpace(in.Reason)

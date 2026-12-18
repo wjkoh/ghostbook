@@ -43,6 +43,9 @@ var rawDiagramInitJS string
 //go:embed assets/print-init.js
 var rawPrintInitJS string
 
+//go:embed assets/graph.js
+var rawGraphJS string
+
 func assetVersionedURL(staticName, content string) string {
 	sum := sha256.Sum256([]byte(content))
 	return "/static/" + staticName + "?v=" + hex.EncodeToString(sum[:])[:12]
@@ -63,6 +66,7 @@ var (
 	themeInitJSURLValue   = assetVersionedURL("theme-init.js", rawThemeInitJS)
 	diagramInitJSURLValue = assetVersionedURL("diagram-init.js", rawDiagramInitJS)
 	printInitJSURLValue   = assetVersionedURL("print-init.js", rawPrintInitJS)
+	graphJSURLValue       = assetVersionedURL("graph.js", rawGraphJS)
 )
 
 func cleanDiscoveryBaseURL(raw string) string {
@@ -1066,6 +1070,9 @@ var templateFuncs = template.FuncMap{
 	"printInitJSURL": func() string {
 		return printInitJSURLValue
 	},
+	"graphJSURL": func() string {
+		return graphJSURLValue
+	},
 	"formatTimestamp": func(raw string) string {
 		s := strings.TrimSpace(raw)
 		if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
@@ -1180,6 +1187,7 @@ var (
 	historyTmpl   = mustParseTemplate("history.html")
 	activityTmpl  = mustParseTemplate("activity.html")
 	boardTmpl     = mustParseTemplate("board.html")
+	graphTmpl     = mustParseTemplate("graph.html")
 )
 
 func mustParseTemplate(fileName string) *template.Template {
@@ -1350,6 +1358,46 @@ func RenderActivityPage(data ActivityPageData) ([]byte, error) {
 func RenderBoardPage(data BoardPageData) ([]byte, error) {
 	var buf bytes.Buffer
 	if err := boardTmpl.Execute(&buf, data); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+type GraphPageData struct {
+	Book              *RenderedBook
+	ActiveSlug        string
+	ActiveChapterSlug string
+	ActiveStudioPage  string
+	BaseURL           string
+	Query             string
+	Origin            string
+	EntityType        string
+	RelationType      string
+	AllEntityTypes    []string
+	AllRelationTypes  []string
+	Nodes             []store.GraphNode
+	Edges             []store.GraphEdge
+}
+
+// GraphDataScript renders the non-executable JSON payload consumed by graph.js.
+func (d GraphPageData) GraphDataScript() template.HTML {
+	payload := struct {
+		Nodes []store.GraphNode `json:"nodes"`
+		Edges []store.GraphEdge `json:"edges"`
+	}{
+		Nodes: d.Nodes,
+		Edges: d.Edges,
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return ""
+	}
+	return template.HTML(`<script type="application/json" id="graphData">` + string(raw) + `</script>`)
+}
+
+func RenderGraphPage(data GraphPageData) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := graphTmpl.Execute(&buf, data); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil

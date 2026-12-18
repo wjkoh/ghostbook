@@ -53,11 +53,14 @@ func ValidateSlug(raw string) (string, error) {
 }
 
 // NormalizeChapterOrMetaSlug validates a regular chapter slug or the special meta-files
-// SUMMARY, STYLE_GUIDE, and BOOK_CONFIG (case-insensitive).
+// SUMMARY, STYLE_GUIDE, BOOK_CONFIG, and ONTOLOGY (case-insensitive).
 func NormalizeChapterOrMetaSlug(raw string) (string, bool, error) {
 	trimmed := strings.TrimSpace(raw)
 	if strings.EqualFold(trimmed, "book.json") || strings.EqualFold(trimmed, "book_config") || strings.EqualFold(trimmed, "book-config") {
 		return "BOOK_CONFIG", true, nil
+	}
+	if strings.EqualFold(trimmed, "ONTOLOGY") || strings.EqualFold(trimmed, "ONTOLOGY.json") {
+		return "ONTOLOGY", true, nil
 	}
 	trimmed = strings.TrimSuffix(trimmed, ".md")
 	if strings.EqualFold(trimmed, "summary") {
@@ -74,10 +77,14 @@ func NormalizeChapterOrMetaSlug(raw string) (string, bool, error) {
 }
 
 func srcFilenameForSlug(slug string) string {
-	if slug == "BOOK_CONFIG" {
+	switch slug {
+	case "BOOK_CONFIG":
 		return "book.json"
+	case "ONTOLOGY":
+		return "ONTOLOGY.json"
+	default:
+		return slug + ".md"
 	}
-	return slug + ".md"
 }
 
 func srcRelPathForSlug(slug string) string {
@@ -88,6 +95,8 @@ func (e *BookEngine) liveURLForSlug(slug string) string {
 	switch slug {
 	case "BOOK_CONFIG":
 		return fmt.Sprintf("%s/book.json", e.baseURL)
+	case "ONTOLOGY":
+		return fmt.Sprintf("%s/graph", e.baseURL)
 	case "STYLE_GUIDE":
 		return fmt.Sprintf("%s/STYLE_GUIDE", e.baseURL)
 	case "SUMMARY":
@@ -512,6 +521,24 @@ func (e *BookEngine) ReadChapter(_ context.Context, in *ReadChapterInput) (*Read
 				RevisionNumber:       snap.HeadRevisionNumber,
 				LiveURL:              liveURL,
 				PermalinkURL:         fmt.Sprintf("%s/rev/%s/book.json", e.baseURL, snap.HeadCommitSHA),
+				LifecycleStatus:      "current",
+				IsLatest:             true,
+				LatestRevisionSHA:    snap.HeadCommitSHA,
+				LatestRevisionNumber: snap.HeadRevisionNumber,
+				LatestLiveURL:        liveURL,
+			}, nil
+		}
+		if slug == "ONTOLOGY" && revSpec == "" && errors.Is(err, ErrNotFound) && snap != nil {
+			jsonBody := FormatOntologyJSON(defaultEmptyOntology())
+			liveURL := fmt.Sprintf("%s/graph", e.baseURL)
+			return &ReadChapterOutput{
+				Slug:                 "ONTOLOGY",
+				Title:                "Knowledge Graph Ontology",
+				ContentMarkdown:      jsonBody,
+				RevisionSHA:          snap.HeadCommitSHA,
+				RevisionNumber:       snap.HeadRevisionNumber,
+				LiveURL:              liveURL,
+				PermalinkURL:         fmt.Sprintf("%s/graph", e.baseURL),
 				LifecycleStatus:      "current",
 				IsLatest:             true,
 				LatestRevisionSHA:    snap.HeadCommitSHA,

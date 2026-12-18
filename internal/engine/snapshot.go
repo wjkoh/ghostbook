@@ -358,6 +358,11 @@ func (e *BookEngine) rebuildSnapshotAndFTSLocked(ctx context.Context) error {
 		}
 	}
 
+	graphSnap, graphErr := e.rebuildGraphIndexLocked(ctx, chapters, bySlug, histIdx)
+	if graphErr != nil {
+		slog.Warn("graph_index_rebuild_failed", "error", graphErr)
+	}
+
 	e.snapshot.Store(&renderer.RenderedBook{
 		BookTitle:     effCfg.BookTitle,
 		BookKicker:    effCfg.BookKicker,
@@ -400,6 +405,7 @@ func (e *BookEngine) rebuildSnapshotAndFTSLocked(ctx context.Context) error {
 		BoardOpenItems:         boardOpenItems,
 		BoardResolvedItems:     boardResolvedItems,
 		BoardOwners:            boardOwners,
+		Graph:                  graphSnap,
 		CustomCSSURL:           strings.TrimSpace(e.cfg.CustomCSSURL),
 	})
 	slog.Info("snapshot_rebuilt",

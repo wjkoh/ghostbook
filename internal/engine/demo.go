@@ -283,19 +283,133 @@ func SeedDemoBook(ctx context.Context, eng *BookEngine) (*DemoSeedResult, error)
 	}
 	r13 := headRev()
 
+	// r14: Alice seeds src/ONTOLOGY.json with Atlas Systems Handbook domain entities and relations
+	setCommitOffset(-20 * time.Minute)
+	ontOut, err := eng.UpdateOntology(ctxAlice, &UpdateOntologyInput{
+		AddEntityTypes:   []string{"component", "protocol", "metric", "service"},
+		AddRelationTypes: []string{"depends_on", "implements", "measures", "governed_by"},
+		UpsertEntities: []OntologyEntity{
+			{
+				ID:                 "atlas-storage",
+				Type:               "component",
+				Name:               "Atlas Storage Engine",
+				Aliases:            []string{"Hot NVMe", "Atlas Storage"},
+				Summary:            "Single-binary tiered storage engine combining Hot NVMe, Warm SSD, and Cold Object tiers.",
+				PrimaryChapterSlug: "01-system-architecture",
+			},
+			{
+				ID:                 "raft-quorum",
+				Type:               "protocol",
+				Name:               "Raft Synchronous Quorum",
+				Aliases:            []string{"3x synchronous quorum", "Raft"},
+				Summary:            "3-way synchronous replication protocol providing zero-RPO durability across availability zones.",
+				PrimaryChapterSlug: "01-system-architecture",
+			},
+			{
+				ID:                 "nvme-p99-slo",
+				Type:               "metric",
+				Name:               "Hot NVMe P99 Latency SLO",
+				Aliases:            []string{"7.2 ms P99", "Hot NVMe P99"},
+				Summary:            "Tail read/write latency target tightened to 7.2 ms for the Hot NVMe storage tier.",
+				PrimaryChapterSlug: "01-system-architecture",
+			},
+			{
+				ID:                 "regional-failover",
+				Type:               "service",
+				Name:               "Regional Failover Controller",
+				Aliases:            []string{"Failover Runbook"},
+				Summary:            "Automated promotion and drain workflow for cross-region disaster recovery.",
+				PrimaryChapterSlug: "01a-failover-runbook",
+			},
+			{
+				ID:                 "bm25-ranker",
+				Type:               "component",
+				Name:               "BM25 Search Ranker",
+				Aliases:            []string{"BM25", "FTS5"},
+				Summary:            "Full-text retrieval ranker powering low-latency chapter search and agent context lookup.",
+				PrimaryChapterSlug: "02-agent-workflow",
+			},
+			{
+				ID:                 "optimistic-lock",
+				Type:               "protocol",
+				Name:               "Optimistic Revision Lock",
+				Aliases:            []string{"expected_revision_sha"},
+				Summary:            "SHA-based concurrency control preventing silent overwrites during parallel agent edits.",
+				PrimaryChapterSlug: "02-agent-workflow",
+			},
+			{
+				ID:                 "caddy-proxy",
+				Type:               "service",
+				Name:               "Caddy TLS Reverse Proxy",
+				Aliases:            []string{"Caddy"},
+				Summary:            "Loopback-bound TLS terminator serving production GhostBook instances on a single VM.",
+				PrimaryChapterSlug: "04-deployment-ops",
+			},
+		},
+		UpsertRelations: []OntologyRelation{
+			{
+				From:       "atlas-storage",
+				Type:       "implements",
+				To:         "raft-quorum",
+				SourceSlug: "01-system-architecture",
+				Note:       "Hot NVMe tier commits writes through 3x synchronous Raft quorum.",
+			},
+			{
+				From:       "nvme-p99-slo",
+				Type:       "measures",
+				To:         "atlas-storage",
+				SourceSlug: "01-system-architecture",
+				Note:       "Tracks P99 tail latency against the 7.2 ms budget.",
+			},
+			{
+				From:       "regional-failover",
+				Type:       "depends_on",
+				To:         "raft-quorum",
+				SourceSlug: "01a-failover-runbook",
+				Note:       "Failover promotion verifies quorum leader election before shifting traffic.",
+			},
+			{
+				From:       "bm25-ranker",
+				Type:       "depends_on",
+				To:         "atlas-storage",
+				SourceSlug: "02-agent-workflow",
+				Note:       "Indexes committed chapter revisions materialized from storage.",
+			},
+			{
+				From:       "bm25-ranker",
+				Type:       "governed_by",
+				To:         "optimistic-lock",
+				SourceSlug: "02-agent-workflow",
+				Note:       "Concurrent agent writes must pass revision lock checks before re-indexing.",
+			},
+			{
+				From:       "caddy-proxy",
+				Type:       "depends_on",
+				To:         "atlas-storage",
+				SourceSlug: "04-deployment-ops",
+				Note:       "Proxies HTTPS traffic to the loopback Atlas/GhostBook binary.",
+			},
+		},
+		CommitMessage: "Seed Atlas Systems Handbook domain ontology in ONTOLOGY.json",
+	})
+	if err != nil {
+		return nil, fmt.Errorf("demo r14 ontology: %w", err)
+	}
+	r14 := headRev()
+
 	// Populate realistic staggered Editorial Timeline milestones in SQLite (newest-first)
 	milestones := []store.TimelineEntryRecord{
 		{
 			StartRevision:     r11,
-			EndRevision:       r13,
+			EndRevision:       r14,
 			StartCommitSHA:    renOut.NewRevisionSHA,
-			EndCommitSHA:      ch5Out.NewRevisionSHA,
+			EndCommitSHA:      ontOut.NewRevisionSHA,
 			StartTimestampISO: now.Add(-3 * time.Hour).Format(time.RFC3339),
-			TimestampISO:      now.Add(-40 * time.Minute).Format(time.RFC3339),
-			CommitCount:       3,
-			Revisions:         []int32{r11, r12, r13},
-			Title:             "Lineage Rename, Ops Playbook & Executive Slides",
-			Summary:           "Renamed Chapter 3 to Lineage & Audit Trail with automatic cross-link rewrites, added a single-VM Caddy and memory checklist in Chapter 4, and published a two-slide 16:9 executive briefing deck in Chapter 5.",
+			TimestampISO:      now.Add(-20 * time.Minute).Format(time.RFC3339),
+			CommitCount:       4,
+			Revisions:         []int32{r11, r12, r13, r14},
+			Title:             "Lineage Rename, Ops Playbook, Slides & Knowledge Graph",
+			Summary:           "Renamed Chapter 3 to Lineage & Audit Trail with automatic cross-link rewrites, added a single-VM Caddy and memory checklist in Chapter 4, published a two-slide 16:9 executive briefing deck in Chapter 5, and seeded the Atlas domain ontology in ONTOLOGY.json.",
 			ChapterSlugs:      []string{"03-lineage-and-audit", "04-deployment-ops", "05-executive-slides"},
 			Authors:           []string{"Alice Chen", "Bob Rivera", "Carol Park"},
 		},
@@ -344,10 +458,10 @@ func SeedDemoBook(ctx context.Context, eng *BookEngine) (*DemoSeedResult, error)
 	}
 
 	if _, err := eng.store.AppendEditorialTimelineEntries(ctx, milestones, store.TimelineStateRecord{
-		LastHeadSHA:      ch5Out.NewRevisionSHA,
-		LastHeadRevision: r13,
+		LastHeadSHA:      ontOut.NewRevisionSHA,
+		LastHeadRevision: r14,
 		ModelName:        "demo-seed",
-		UpdatedAtISO:     now.Add(-40 * time.Minute).Format(store.TimestampMillisLayout),
+		UpdatedAtISO:     now.Add(-20 * time.Minute).Format(store.TimestampMillisLayout),
 	}); err != nil {
 		return nil, fmt.Errorf("seed demo timeline: %w", err)
 	}

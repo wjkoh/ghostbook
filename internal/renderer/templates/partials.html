@@ -83,6 +83,9 @@
         <span>{{ui $lang "board"}}</span>
         {{if gt (len .Book.BoardOpenItems) 0}}<span class="toc-count-badge">{{len .Book.BoardOpenItems}}</span>{{end}}
       </a>
+      <a href="/graph" class="toc-item {{if eq .ActiveStudioPage "graph"}}active{{end}}" id="navSidebarGraph"{{if eq .ActiveStudioPage "graph"}} aria-current="page"{{end}}>
+        <span>{{ui $lang "graph"}}</span>
+      </a>
       <div class="toc-section-label">{{ui $lang "toc"}}</div>
       {{range .Book.Chapters}}
       {{if .StartsNewPart}}

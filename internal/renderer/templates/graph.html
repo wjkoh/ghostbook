@@ -1,0 +1,149 @@
+{{define "graph.html"}}
+{{$lang := .Book.DisplayLanguage}}
+<!DOCTYPE html>
+<html lang="{{$lang}}" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ui $lang "graph"}} · {{.Book.DisplayTitle}}</title>
+  {{template "machine_discovery_meta" .}}
+  <link rel="alternate" type="text/markdown" href="/graph.md" title="{{ui $lang "graph"}} (Raw Markdown)">
+  <meta name="markdown-url" content="/graph.md">
+  <link rel="stylesheet" href="{{studioCSSURL}}">
+  {{template "custom_css_link" .}}
+</head>
+<body data-markdown-url="/graph.md">
+{{template "skip_link" .}}
+{{template "announcement_bar" .}}
+
+<div class="layout-shell">
+  {{template "sidebar" .}}
+
+  <div class="main-column">
+    <header class="studio-topbar">
+      <div class="topbar-left">
+        <button type="button" class="icon-btn" id="sidebarToggleBtn" aria-controls="bookSidebar" aria-expanded="false" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
+      </div>
+      <div class="topbar-right">
+        <a href="/graph.json" class="provenance-chip">/graph.json</a>
+        <a href="/graph.md" class="provenance-chip">/graph.md</a>
+        {{template "theme_select" .}}
+      </div>
+    </header>
+
+    <main class="chapter-container wide-ledger-container graph-container" id="mainContent" tabindex="-1">
+      <header class="graph-page-header">
+        <h1>{{ui $lang "graph"}}</h1>
+        <p class="home-lead graph-lead">{{ui $lang "graph_subtitle"}}</p>
+      </header>
+
+      <form method="get" action="/graph" class="graph-filter-bar" id="graphFilterForm">
+        <input type="search" name="q" value="{{.Query}}" class="graph-filter-input" placeholder="{{ui $lang "graph_filter_query"}}" aria-label="{{ui $lang "graph_filter_query"}}">
+        <select name="origin" class="graph-filter-select" aria-label="{{ui $lang "graph_all_origins"}}">
+          <option value="">{{ui $lang "graph_all_origins"}}</option>
+          <option value="ontology"{{if eq .Origin "ontology"}} selected{{end}}>ontology</option>
+          <option value="explicit_link"{{if eq .Origin "explicit_link"}} selected{{end}}>explicit_link</option>
+          <option value="entity_mention"{{if eq .Origin "entity_mention"}} selected{{end}}>entity_mention</option>
+        </select>
+        <select name="entity_type" class="graph-filter-select" aria-label="{{ui $lang "graph_all_entity_types"}}">
+          <option value="">{{ui $lang "graph_all_entity_types"}}</option>
+          <option value="chapter"{{if eq .EntityType "chapter"}} selected{{end}}>chapter</option>
+          {{range .AllEntityTypes}}
+          <option value="{{.}}"{{if eq $.EntityType .}} selected{{end}}>{{.}}</option>
+          {{end}}
+        </select>
+        <select name="relation_type" class="graph-filter-select" aria-label="{{ui $lang "graph_all_relation_types"}}">
+          <option value="">{{ui $lang "graph_all_relation_types"}}</option>
+          <option value="links_to"{{if eq .RelationType "links_to"}} selected{{end}}>links_to</option>
+          <option value="mentions"{{if eq .RelationType "mentions"}} selected{{end}}>mentions</option>
+          {{range .AllRelationTypes}}
+          <option value="{{.}}"{{if eq $.RelationType .}} selected{{end}}>{{.}}</option>
+          {{end}}
+        </select>
+        <button type="submit" class="studio-btn primary graph-filter-submit">{{ui $lang "graph_apply_filters"}}</button>
+      </form>
+
+      {{if and (eq (len .Nodes) 0) (eq (len .Edges) 0)}}
+      <p class="empty-state">{{ui $lang "graph_empty"}}</p>
+      {{else}}
+      {{if gt (len .Nodes) 0}}
+      <section class="graph-canvas-panel" aria-label="{{ui $lang "graph"}}">
+        <div class="graph-canvas-toolbar">
+          <div class="graph-legend" id="graphLegend" aria-label="Node types"></div>
+          <div class="graph-canvas-controls" role="group" aria-label="Graph zoom controls">
+            <button type="button" class="studio-btn graph-ctrl-btn" id="graphZoomIn" title="Zoom in" aria-label="Zoom in">+</button>
+            <button type="button" class="studio-btn graph-ctrl-btn" id="graphZoomOut" title="Zoom out" aria-label="Zoom out">−</button>
+            <button type="button" class="studio-btn graph-ctrl-btn" id="graphReset" title="Reset view" aria-label="Reset view">Reset</button>
+          </div>
+        </div>
+        <div class="graph-canvas-stage">
+          <canvas id="graphCanvas" class="graph-canvas" aria-label="{{ui $lang "graph"}}"></canvas>
+          <div class="graph-tooltip" id="graphTooltip" hidden></div>
+        </div>
+        {{.GraphDataScript}}
+      </section>
+      {{end}}
+
+      <section class="graph-section" aria-label="{{ui $lang "graph_entities"}}">
+        <h2 class="graph-section-title">{{ui $lang "graph_entities"}} ({{len .Nodes}})</h2>
+        <div class="graph-entity-grid">
+          {{range .Nodes}}
+          <article class="graph-entity-card">
+            <div class="graph-entity-card-top">
+              <strong class="graph-entity-name">
+                {{if .PrimaryChapterSlug}}
+                <a href="/chapters/{{.PrimaryChapterSlug}}">{{.Label}}</a>
+                {{else}}
+                {{.Label}}
+                {{end}}
+              </strong>
+              <span class="provenance-chip">{{.EntityType}}</span>
+            </div>
+            <div class="graph-entity-id"><code>{{.ID}}</code></div>
+            {{if .Summary}}<p class="graph-entity-summary">{{.Summary}}</p>{{end}}
+            {{if .Aliases}}<div class="graph-entity-aliases">Aliases: {{range $i, $a := .Aliases}}{{if $i}}, {{end}}<code>{{$a}}</code>{{end}}</div>{{end}}
+          </article>
+          {{end}}
+        </div>
+      </section>
+
+      <section class="graph-section" aria-label="{{ui $lang "graph_edges"}}">
+        <h2 class="graph-section-title">{{ui $lang "graph_edges"}} ({{len .Edges}})</h2>
+        <div class="graph-table-wrap">
+          <table class="graph-edges-table">
+            <thead>
+              <tr>
+                <th scope="col">From</th>
+                <th scope="col">Relation</th>
+                <th scope="col">To</th>
+                <th scope="col">Origin</th>
+                <th scope="col">Source</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{range .Edges}}
+              <tr>
+                <td data-label="From"><code>{{.FromID}}</code></td>
+                <td data-label="Relation"><span class="provenance-chip">{{.RelationType}}</span></td>
+                <td data-label="To"><code>{{.ToID}}</code></td>
+                <td data-label="Origin"><code>{{.Origin}}</code></td>
+                <td data-label="Source">
+                  {{if .SourceSlug}}<a href="/chapters/{{.SourceSlug}}{{if .SourceAnchor}}#{{.SourceAnchor}}{{end}}">{{.SourceSlug}}</a>{{end}}
+                  {{if .Note}}<div class="graph-edge-note">{{.Note}}</div>{{end}}
+                </td>
+              </tr>
+              {{end}}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {{end}}
+    </main>
+  </div>
+</div>
+
+<script src="{{studioJSURL}}"></script>
+<script src="{{graphJSURL}}" defer></script>
+</body>
+</html>
+{{end}}

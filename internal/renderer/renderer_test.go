@@ -516,6 +516,7 @@ func TestSidebarAndTopbarParity_AcrossAllStudioPages(t *testing.T) {
 	expectedItems := []navItem{
 		{Href: "/timeline", Label: "Timeline"},
 		{Href: "/board", Label: "Board"},
+		{Href: "/graph", Label: "Knowledge Graph"},
 		{Href: "/chapters/01-system-architecture", Label: "1. MFO Stack Teardown"},
 		{Href: "/chapters/01a-legacy-bottlenecks", Label: "1.1 Legacy Bottlenecks"},
 		{Href: "/guide", Label: "Co-Author AI Setup Guide"},
@@ -1587,5 +1588,60 @@ func TestHomePage_CommitFallbackAndOptionalLLMHint(t *testing.T) {
 	}
 	if strings.Contains(msHTML, `id="frontPageCommitFallback"`) || strings.Contains(msHTML, `id="timelineLlmHint"`) {
 		t.Errorf("expected fallback list and LLM hint to stay hidden once milestones exist")
+	}
+}
+
+func TestRenderGraphNavigationLinks(t *testing.T) {
+	book := &renderer.RenderedBook{
+		BookTitle:     "Navigation Test Book",
+		BookLanguage:  "en",
+		HeadCommitSHA: "a1b2c3d",
+	}
+
+	homeEn, err := renderer.RenderHomePage(renderer.HomePageData{
+		Book:    book,
+		BaseURL: "https://example.com",
+	})
+	if err != nil {
+		t.Fatalf("RenderHomePage en: %v", err)
+	}
+	homeEnHTML := string(homeEn)
+	boardIdx := strings.Index(homeEnHTML, `id="navSidebarBoard"`)
+	graphIdx := strings.Index(homeEnHTML, `id="navSidebarGraph"`)
+	if boardIdx < 0 || graphIdx < 0 || graphIdx <= boardIdx {
+		t.Fatalf("expected sidebar #navSidebarGraph right below #navSidebarBoard (board=%d, graph=%d)", boardIdx, graphIdx)
+	}
+	if !strings.Contains(homeEnHTML, `<a href="/graph" class="studio-btn">Knowledge Graph</a>`) {
+		t.Errorf("expected Knowledge Graph button in home topbar")
+	}
+
+	graphEn, err := renderer.RenderGraphPage(renderer.GraphPageData{
+		Book:             book,
+		ActiveSlug:       "graph",
+		ActiveStudioPage: "graph",
+		BaseURL:          "https://example.com",
+	})
+	if err != nil {
+		t.Fatalf("RenderGraphPage en: %v", err)
+	}
+	graphEnHTML := string(graphEn)
+	if !strings.Contains(graphEnHTML, `<a href="/graph" class="toc-item active" id="navSidebarGraph" aria-current="page">`) {
+		t.Errorf("expected active-state styling and aria-current on #navSidebarGraph when ActiveStudioPage=graph")
+	}
+
+	book.BookLanguage = "ko"
+	homeKo, err := renderer.RenderHomePage(renderer.HomePageData{
+		Book:    book,
+		BaseURL: "https://example.com",
+	})
+	if err != nil {
+		t.Fatalf("RenderHomePage ko: %v", err)
+	}
+	homeKoHTML := string(homeKo)
+	if !strings.Contains(homeKoHTML, `<a href="/graph" class="studio-btn">지식 그래프</a>`) {
+		t.Errorf("expected Korean Knowledge Graph button in home topbar")
+	}
+	if !strings.Contains(homeKoHTML, `<span>지식 그래프</span>`) {
+		t.Errorf("expected Korean Knowledge Graph label in sidebar")
 	}
 }
