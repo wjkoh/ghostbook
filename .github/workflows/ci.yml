@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+  pull_request:
 
 permissions:
   contents: read
@@ -50,6 +51,70 @@ jobs:
 
       - name: Build binary
         run: CGO_ENABLED=0 go build -trimpath -o /tmp/ghostbook ./cmd/ghostbook
+
+      - name: Build rolling Linux amd64 release artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+            -ldflags "-s -w -X main.version=main-${GITHUB_SHA::7}" \
+            -o dist/ghostbook-linux-amd64 ./cmd/ghostbook
+          (cd dist && sha256sum ghostbook-linux-amd64 > ghostbook-linux-amd64.sha256)
+          printf '{"sha":"%s","short_sha":"%s","built_at":"%s"}\n' "${GITHUB_SHA}" "${GITHUB_SHA::7}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > dist/release-meta.json
+
+      - name: Upload rolling Linux release artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ghostbook-linux-amd64
+          path: |
+            dist/ghostbook-linux-amd64
+            dist/ghostbook-linux-amd64.sha256
+            dist/release-meta.json
+          retention-days: 3
+
+  publish-rolling:
+    name: Publish main-latest rolling release
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download rolling artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ghostbook-linux-amd64
+          path: dist
+      - name: Update main-latest rolling release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          NOTES="Automated rolling build from main commit ${GITHUB_SHA::7}."
+          if gh release view main-latest --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload main-latest \
+              dist/ghostbook-linux-amd64 \
+              dist/ghostbook-linux-amd64.sha256 \
+              dist/release-meta.json \
+              --repo "${GITHUB_REPOSITORY}" --clobber
+            gh release edit main-latest \
+              --repo "${GITHUB_REPOSITORY}" \
+              --target "${GITHUB_SHA}" \
+              --title "Rolling Main (${GITHUB_SHA::7})" \
+              --notes "${NOTES}"
+          else
+            gh release create main-latest \
+              dist/ghostbook-linux-amd64 \
+              dist/ghostbook-linux-amd64.sha256 \
+              dist/release-meta.json \
+              --repo "${GITHUB_REPOSITORY}" \
+              --target "${GITHUB_SHA}" \
+              --title "Rolling Main (${GITHUB_SHA::7})" \
+              --notes "${NOTES}" \
+              --prerelease
+          fi
 
   nix:
     runs-on: ubuntu-latest
