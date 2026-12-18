@@ -53,6 +53,9 @@ func TestGraphEndpointsAndChapterBacklinksFooter(t *testing.T) {
 	if !strings.Contains(htmlBody, "Knowledge Graph") || !strings.Contains(htmlBody, "entity:sqlite") {
 		t.Fatalf("expected /graph HTML to render Knowledge Graph and entity:sqlite")
 	}
+	if !strings.Contains(htmlBody, `id="graphShowChapters"`) || !strings.Contains(htmlBody, `id="graphInspector"`) {
+		t.Fatalf("expected /graph HTML to render Show Chapters toggle and node inspector")
+	}
 
 	// 2. /graph.json returns structured graph query output
 	respJSON, err := http.Get(ts.URL + "/graph.json?q=FTS5")
