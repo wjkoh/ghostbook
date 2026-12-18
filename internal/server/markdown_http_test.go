@@ -812,8 +812,8 @@ func TestSuiteC_RFC9110ContentNegotiation_UT_MD_NEG_01_to_06(t *testing.T) {
 			}
 		}
 		paths, _ := doc["paths"].(map[string]any)
-		if len(paths) != 13 {
-			t.Fatalf("expected exactly 13 ConnectRPC paths in /openapi.json, got %d", len(paths))
+		if len(paths) != 15 {
+			t.Fatalf("expected exactly 15 ConnectRPC paths in /openapi.json, got %d", len(paths))
 		}
 	})
 }

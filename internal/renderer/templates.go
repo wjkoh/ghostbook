@@ -1180,6 +1180,7 @@ var (
 	historyTmpl   = mustParseTemplate("history.html")
 	activityTmpl  = mustParseTemplate("activity.html")
 	boardTmpl     = mustParseTemplate("board.html")
+	graphTmpl     = mustParseTemplate("graph.html")
 )
 
 func mustParseTemplate(fileName string) *template.Template {
@@ -1350,6 +1351,30 @@ func RenderActivityPage(data ActivityPageData) ([]byte, error) {
 func RenderBoardPage(data BoardPageData) ([]byte, error) {
 	var buf bytes.Buffer
 	if err := boardTmpl.Execute(&buf, data); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+type GraphPageData struct {
+	Book              *RenderedBook
+	ActiveSlug        string
+	ActiveChapterSlug string
+	ActiveStudioPage  string
+	BaseURL           string
+	Query             string
+	Origin            string
+	EntityType        string
+	RelationType      string
+	AllEntityTypes    []string
+	AllRelationTypes  []string
+	Nodes             []store.GraphNode
+	Edges             []store.GraphEdge
+}
+
+func RenderGraphPage(data GraphPageData) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := graphTmpl.Execute(&buf, data); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil

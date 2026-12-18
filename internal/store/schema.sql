@@ -96,3 +96,45 @@ CREATE TABLE IF NOT EXISTS editorial_timeline_state (
     model_name         TEXT NOT NULL DEFAULT '',
     updated_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
+
+-- Derived, rebuildable knowledge graph index (populated from src/ONTOLOGY.json and chapter Markdown)
+CREATE TABLE IF NOT EXISTS graph_nodes (
+    id                   TEXT PRIMARY KEY,
+    node_kind            TEXT NOT NULL,             -- "chapter" or "entity"
+    entity_type          TEXT NOT NULL DEFAULT '',
+    label                TEXT NOT NULL,
+    summary              TEXT NOT NULL DEFAULT '',
+    aliases_json         TEXT NOT NULL DEFAULT '[]',
+    primary_chapter_slug TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_graph_nodes_kind_type
+    ON graph_nodes(node_kind, entity_type);
+CREATE INDEX IF NOT EXISTS idx_graph_nodes_primary_slug
+    ON graph_nodes(primary_chapter_slug);
+
+CREATE TABLE IF NOT EXISTS graph_edges (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    from_id       TEXT NOT NULL,
+    to_id         TEXT NOT NULL,
+    relation_type TEXT NOT NULL,
+    origin        TEXT NOT NULL,                    -- "ontology", "explicit_link", "entity_mention"
+    source_slug   TEXT NOT NULL DEFAULT '',
+    source_anchor TEXT NOT NULL DEFAULT '',
+    note          TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_graph_edges_from
+    ON graph_edges(from_id, origin, relation_type);
+CREATE INDEX IF NOT EXISTS idx_graph_edges_to
+    ON graph_edges(to_id, origin, relation_type);
+CREATE INDEX IF NOT EXISTS idx_graph_edges_source_slug
+    ON graph_edges(source_slug);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS graph_nodes_fts USING fts5(
+    id UNINDEXED,
+    label,
+    aliases,
+    summary,
+    tokenize = 'porter unicode61'
+);

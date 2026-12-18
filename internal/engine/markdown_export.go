@@ -412,6 +412,8 @@ func (e *BookEngine) AssembleLLMsIndex(_ context.Context, revSpec string) (*Mark
 			base, len(book.Chapters), book.TotalWords)
 		fmt.Fprintf(&b, "- [Full Book Raw Markdown Mirror](%s/book.md): Identical whole-book raw Markdown bundle (supports ?rev=r1..r%d).\n",
 			base, book.RevisionNumber)
+		fmt.Fprintf(&b, "- [Knowledge Graph & Ontology](%s/graph): Server-rendered entity graph and backlinks (JSON: %s/graph.json, Markdown: %s/graph.md).\n",
+			base, base, base)
 	}
 	fmt.Fprintf(&b, "- [Pinned Revision r%d (%s) Full Book Raw Markdown](%s/rev/%s/book.md): Immutable whole-book Markdown snapshot at commit %s.\n\n",
 		book.RevisionNumber, book.RevisionSHA, base, book.RevisionSHA, book.RevisionSHA)

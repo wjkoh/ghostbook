@@ -2117,6 +2117,105 @@ func serveWebStudio(eng *engine.BookEngine, cache *studioRenderCache, urlPrefixS
 		pageBytes, err := renderer.RenderBoardPage(boardData)
 		writeHTMLResponse(w, r, pageBytes, err, boardData.MarkdownPath())
 
+	case cleanPath == "/graph.json":
+		q := strings.TrimSpace(r.URL.Query().Get("q"))
+		nodeID := strings.TrimSpace(r.URL.Query().Get("node_id"))
+		origin := strings.TrimSpace(r.URL.Query().Get("origin"))
+		entityType := strings.TrimSpace(r.URL.Query().Get("entity_type"))
+		relType := strings.TrimSpace(r.URL.Query().Get("relation_type"))
+		in := &engine.QueryGraphInput{NodeID: nodeID, Query: q, Depth: 2, Limit: 200}
+		if origin != "" {
+			in.Origins = []string{origin}
+		}
+		if entityType != "" {
+			in.EntityTypes = []string{entityType}
+		}
+		if relType != "" {
+			in.RelationTypes = []string{relType}
+		}
+		out, err := eng.QueryGraph(r.Context(), in)
+		if err != nil {
+			slog.Error("query_graph_json_failed", "error", err)
+			http.Error(w, "internal server error", http.StatusInternalServerError)
+			return
+		}
+		if snap.HeadCommitSHA != "" {
+			w.Header().Set("X-Book-Head-Revision", snap.HeadCommitSHA)
+		}
+		w.Header().Set("Cache-Control", "no-cache")
+		writeJSON(w, out)
+
+	case basePath == "/graph":
+		q := strings.TrimSpace(r.URL.Query().Get("q"))
+		nodeID := strings.TrimSpace(r.URL.Query().Get("node_id"))
+		origin := strings.TrimSpace(r.URL.Query().Get("origin"))
+		entityType := strings.TrimSpace(r.URL.Query().Get("entity_type"))
+		relType := strings.TrimSpace(r.URL.Query().Get("relation_type"))
+		in := &engine.QueryGraphInput{NodeID: nodeID, Query: q, Depth: 2, Limit: 200}
+		if origin != "" {
+			in.Origins = []string{origin}
+		}
+		if entityType != "" {
+			in.EntityTypes = []string{entityType}
+		}
+		if relType != "" {
+			in.RelationTypes = []string{relType}
+		}
+		out, err := eng.QueryGraph(r.Context(), in)
+		if err != nil {
+			slog.Error("query_graph_page_failed", "error", err)
+			http.Error(w, "internal server error", http.StatusInternalServerError)
+			return
+		}
+		if wantsMarkdown {
+			var md strings.Builder
+			fmt.Fprintf(&md, "# %s — Knowledge Graph\n\n", snap.DisplayTitle())
+			fmt.Fprintf(&md, "Nodes: %d | Edges: %d\n\n", len(out.Nodes), len(out.Edges))
+			md.WriteString("## Nodes\n\n")
+			for _, n := range out.Nodes {
+				fmt.Fprintf(&md, "- `%s` (%s): **%s**", n.ID, n.EntityType, n.Label)
+				if n.Summary != "" {
+					fmt.Fprintf(&md, " — %s", n.Summary)
+				}
+				md.WriteString("\n")
+			}
+			md.WriteString("\n## Edges\n\n")
+			for _, e := range out.Edges {
+				fmt.Fprintf(&md, "- `%s` --[%s (%s)]--> `%s`", e.FromID, e.RelationType, e.Origin, e.ToID)
+				if e.SourceSlug != "" {
+					fmt.Fprintf(&md, " (source: `/chapters/%s`)", e.SourceSlug)
+				}
+				md.WriteString("\n")
+			}
+			writeMarkdownPayload(w, r, md.String(), false, "/graph", "/graph.md")
+			return
+		}
+		if snap.HeadCommitSHA != "" {
+			w.Header().Set("X-Book-Head-Revision", snap.HeadCommitSHA)
+		}
+		if snap.HeadRevisionNumber > 0 {
+			w.Header().Set("X-Book-Head-Revision-Number", fmt.Sprintf("r%d", snap.HeadRevisionNumber))
+		}
+		var allEntityTypes, allRelationTypes []string
+		if snap.Graph != nil {
+			allEntityTypes = snap.Graph.EntityTypes
+			allRelationTypes = snap.Graph.RelationTypes
+		}
+		pageBytes, err := renderer.RenderGraphPage(renderer.GraphPageData{
+			Book:             snap,
+			ActiveSlug:       "graph",
+			BaseURL:          eng.BaseURL(),
+			Query:            q,
+			Origin:           origin,
+			EntityType:       entityType,
+			RelationType:     relType,
+			AllEntityTypes:   allEntityTypes,
+			AllRelationTypes: allRelationTypes,
+			Nodes:            out.Nodes,
+			Edges:            out.Edges,
+		})
+		writeHTMLResponse(w, r, pageBytes, err, "/graph.md")
+
 	case basePath == "/search":
 		q := strings.TrimSpace(r.URL.Query().Get("q"))
 		slugFilter := strings.TrimSpace(r.URL.Query().Get("slug"))

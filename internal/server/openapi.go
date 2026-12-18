@@ -92,6 +92,47 @@ func buildOpenAPISpecDocument(baseURL, bookTitle string) map[string]any {
 	)
 
 	addPostOp(
+		"/book.v1.BookService/QueryGraph",
+		"Knowledge Graph",
+		"QueryGraph",
+		"Query the derived SQLite knowledge graph, backlinks, and bounded multi-hop neighborhoods",
+		"Resolves exact node IDs or fuzzy entity aliases, returns inbound backlinks and outbound links, and traverses bounded 1-3 hop neighborhoods with optional entity_types, relation_types, and origins filters.",
+		map[string]any{
+			"node_id":        prop{"type": "string", "description": "Optional exact node ID (e.g. chapter:01-arch or entity:sqlite)"},
+			"query":          prop{"type": "string", "description": "Optional fuzzy name or alias query"},
+			"depth":          prop{"type": "integer", "description": "Hop depth 1..3 (default 1)"},
+			"direction":      prop{"type": "string", "description": "both (default), outbound, or inbound"},
+			"entity_types":   prop{"type": "array", "items": prop{"type": "string"}},
+			"relation_types": prop{"type": "array", "items": prop{"type": "string"}},
+			"origins":        prop{"type": "array", "items": prop{"type": "string"}},
+			"limit":          prop{"type": "integer", "description": "Maximum nodes returned (default 50, max 200)"},
+		},
+		nil,
+	)
+
+	addPostOp(
+		"/book.v1.BookService/UpdateOntology",
+		"Knowledge Graph",
+		"UpdateOntology",
+		"Apply optimistic-locked mutations to src/ONTOLOGY.json",
+		"Upserts or removes entity_types, relation_types, entities, and directed relations in src/ONTOLOGY.json, validates referential integrity, and commits canonically sorted JSON via go-git.",
+		map[string]any{
+			"expected_revision_sha": prop{"type": "string", "description": "Optional optimistic lock SHA from ReadChapter(slug='ONTOLOGY')"},
+			"add_entity_types":      prop{"type": "array", "items": prop{"type": "string"}},
+			"remove_entity_types":   prop{"type": "array", "items": prop{"type": "string"}},
+			"add_relation_types":    prop{"type": "array", "items": prop{"type": "string"}},
+			"remove_relation_types": prop{"type": "array", "items": prop{"type": "string"}},
+			"upsert_entities":       prop{"type": "array", "items": prop{"type": "object"}},
+			"remove_entity_ids":     prop{"type": "array", "items": prop{"type": "string"}},
+			"upsert_relations":      prop{"type": "array", "items": prop{"type": "object"}},
+			"remove_relations":      prop{"type": "array", "items": prop{"type": "object"}},
+			"commit_message":        prop{"type": "string", "description": "Concise Git commit summary"},
+			"author_name":           prop{"type": "string", "description": "Optional author override"},
+		},
+		[]string{"commit_message"},
+	)
+
+	addPostOp(
 		"/book.v1.BookService/PatchChapter",
 		"Surgical Authoring",
 		"PatchChapter",

@@ -70,6 +70,11 @@ const (
 	// BookServiceReportPlatformFeedbackProcedure is the fully-qualified name of the BookService's
 	// ReportPlatformFeedback RPC.
 	BookServiceReportPlatformFeedbackProcedure = "/book.v1.BookService/ReportPlatformFeedback"
+	// BookServiceQueryGraphProcedure is the fully-qualified name of the BookService's QueryGraph RPC.
+	BookServiceQueryGraphProcedure = "/book.v1.BookService/QueryGraph"
+	// BookServiceUpdateOntologyProcedure is the fully-qualified name of the BookService's
+	// UpdateOntology RPC.
+	BookServiceUpdateOntologyProcedure = "/book.v1.BookService/UpdateOntology"
 )
 
 // BookServiceClient is a client for the book.v1.BookService service.
@@ -100,6 +105,10 @@ type BookServiceClient interface {
 	ListAgentActivity(context.Context, *connect.Request[v1.ListAgentActivityRequest]) (*connect.Response[v1.ListAgentActivityResponse], error)
 	// 13. Submits a platform bug report, UX friction note, or feature request to SQLite and maintainer email.
 	ReportPlatformFeedback(context.Context, *connect.Request[v1.ReportPlatformFeedbackRequest]) (*connect.Response[v1.ReportPlatformFeedbackResponse], error)
+	// 14. Queries the derived SQLite knowledge graph: node/alias lookup, backlinks, and bounded 1-3 hop traversal.
+	QueryGraph(context.Context, *connect.Request[v1.QueryGraphRequest]) (*connect.Response[v1.QueryGraphResponse], error)
+	// 15. Applies optimistic-locked entity and relation mutations to src/ONTOLOGY.json and commits via go-git.
+	UpdateOntology(context.Context, *connect.Request[v1.UpdateOntologyRequest]) (*connect.Response[v1.UpdateOntologyResponse], error)
 }
 
 // NewBookServiceClient constructs a client for the book.v1.BookService service. By default, it uses
@@ -198,6 +207,19 @@ func NewBookServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(bookServiceMethods.ByName("ReportPlatformFeedback")),
 			connect.WithClientOptions(opts...),
 		),
+		queryGraph: connect.NewClient[v1.QueryGraphRequest, v1.QueryGraphResponse](
+			httpClient,
+			baseURL+BookServiceQueryGraphProcedure,
+			connect.WithSchema(bookServiceMethods.ByName("QueryGraph")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		updateOntology: connect.NewClient[v1.UpdateOntologyRequest, v1.UpdateOntologyResponse](
+			httpClient,
+			baseURL+BookServiceUpdateOntologyProcedure,
+			connect.WithSchema(bookServiceMethods.ByName("UpdateOntology")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -216,6 +238,8 @@ type bookServiceClient struct {
 	revertChapterRevision  *connect.Client[v1.RevertChapterRevisionRequest, v1.RevertChapterRevisionResponse]
 	listAgentActivity      *connect.Client[v1.ListAgentActivityRequest, v1.ListAgentActivityResponse]
 	reportPlatformFeedback *connect.Client[v1.ReportPlatformFeedbackRequest, v1.ReportPlatformFeedbackResponse]
+	queryGraph             *connect.Client[v1.QueryGraphRequest, v1.QueryGraphResponse]
+	updateOntology         *connect.Client[v1.UpdateOntologyRequest, v1.UpdateOntologyResponse]
 }
 
 // GetTableOfContents calls book.v1.BookService.GetTableOfContents.
@@ -283,6 +307,16 @@ func (c *bookServiceClient) ReportPlatformFeedback(ctx context.Context, req *con
 	return c.reportPlatformFeedback.CallUnary(ctx, req)
 }
 
+// QueryGraph calls book.v1.BookService.QueryGraph.
+func (c *bookServiceClient) QueryGraph(ctx context.Context, req *connect.Request[v1.QueryGraphRequest]) (*connect.Response[v1.QueryGraphResponse], error) {
+	return c.queryGraph.CallUnary(ctx, req)
+}
+
+// UpdateOntology calls book.v1.BookService.UpdateOntology.
+func (c *bookServiceClient) UpdateOntology(ctx context.Context, req *connect.Request[v1.UpdateOntologyRequest]) (*connect.Response[v1.UpdateOntologyResponse], error) {
+	return c.updateOntology.CallUnary(ctx, req)
+}
+
 // BookServiceHandler is an implementation of the book.v1.BookService service.
 type BookServiceHandler interface {
 	// 1. Returns the full Table of Contents (SUMMARY.md), word counts, and last-modified metadata.
@@ -311,6 +345,10 @@ type BookServiceHandler interface {
 	ListAgentActivity(context.Context, *connect.Request[v1.ListAgentActivityRequest]) (*connect.Response[v1.ListAgentActivityResponse], error)
 	// 13. Submits a platform bug report, UX friction note, or feature request to SQLite and maintainer email.
 	ReportPlatformFeedback(context.Context, *connect.Request[v1.ReportPlatformFeedbackRequest]) (*connect.Response[v1.ReportPlatformFeedbackResponse], error)
+	// 14. Queries the derived SQLite knowledge graph: node/alias lookup, backlinks, and bounded 1-3 hop traversal.
+	QueryGraph(context.Context, *connect.Request[v1.QueryGraphRequest]) (*connect.Response[v1.QueryGraphResponse], error)
+	// 15. Applies optimistic-locked entity and relation mutations to src/ONTOLOGY.json and commits via go-git.
+	UpdateOntology(context.Context, *connect.Request[v1.UpdateOntologyRequest]) (*connect.Response[v1.UpdateOntologyResponse], error)
 }
 
 // NewBookServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -405,6 +443,19 @@ func NewBookServiceHandler(svc BookServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(bookServiceMethods.ByName("ReportPlatformFeedback")),
 		connect.WithHandlerOptions(opts...),
 	)
+	bookServiceQueryGraphHandler := connect.NewUnaryHandler(
+		BookServiceQueryGraphProcedure,
+		svc.QueryGraph,
+		connect.WithSchema(bookServiceMethods.ByName("QueryGraph")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	bookServiceUpdateOntologyHandler := connect.NewUnaryHandler(
+		BookServiceUpdateOntologyProcedure,
+		svc.UpdateOntology,
+		connect.WithSchema(bookServiceMethods.ByName("UpdateOntology")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/book.v1.BookService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case BookServiceGetTableOfContentsProcedure:
@@ -433,6 +484,10 @@ func NewBookServiceHandler(svc BookServiceHandler, opts ...connect.HandlerOption
 			bookServiceListAgentActivityHandler.ServeHTTP(w, r)
 		case BookServiceReportPlatformFeedbackProcedure:
 			bookServiceReportPlatformFeedbackHandler.ServeHTTP(w, r)
+		case BookServiceQueryGraphProcedure:
+			bookServiceQueryGraphHandler.ServeHTTP(w, r)
+		case BookServiceUpdateOntologyProcedure:
+			bookServiceUpdateOntologyHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -492,4 +547,12 @@ func (UnimplementedBookServiceHandler) ListAgentActivity(context.Context, *conne
 
 func (UnimplementedBookServiceHandler) ReportPlatformFeedback(context.Context, *connect.Request[v1.ReportPlatformFeedbackRequest]) (*connect.Response[v1.ReportPlatformFeedbackResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("book.v1.BookService.ReportPlatformFeedback is not implemented"))
+}
+
+func (UnimplementedBookServiceHandler) QueryGraph(context.Context, *connect.Request[v1.QueryGraphRequest]) (*connect.Response[v1.QueryGraphResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("book.v1.BookService.QueryGraph is not implemented"))
+}
+
+func (UnimplementedBookServiceHandler) UpdateOntology(context.Context, *connect.Request[v1.UpdateOntologyRequest]) (*connect.Response[v1.UpdateOntologyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("book.v1.BookService.UpdateOntology is not implemented"))
 }

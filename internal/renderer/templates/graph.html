@@ -1,0 +1,130 @@
+{{define "graph.html"}}
+{{$lang := .Book.DisplayLanguage}}
+<!DOCTYPE html>
+<html lang="{{$lang}}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ui $lang "graph"}} · {{.Book.DisplayTitle}}</title>
+  <link rel="stylesheet" href="/static/book.css">
+  {{if .Book.CustomCSSURL}}<link rel="stylesheet" href="{{.Book.CustomCSSURL}}">{{end}}
+  <script src="/static/theme-init.js"></script>
+</head>
+<body class="book-studio-body">
+<a href="#mainContent" class="skip-to-main">{{ui $lang "skip_to_main"}}</a>
+{{template "announcement_bar" .}}
+
+<div class="layout-shell">
+  {{template "sidebar" .}}
+
+  <div class="main-column">
+    <header class="studio-topbar">
+      <div class="topbar-left">
+        <button type="button" class="icon-btn" id="sidebarToggleBtn" aria-controls="bookSidebar" aria-expanded="false" title="{{ui $lang "toggle_toc"}}">☰ {{ui $lang "contents"}}</button>
+      </div>
+      <div class="topbar-right">
+        <a href="/graph.json" class="provenance-chip">/graph.json</a>
+        <a href="/graph.md" class="provenance-chip">/graph.md</a>
+        {{template "theme_select" .}}
+      </div>
+    </header>
+
+    <main class="chapter-container" id="mainContent" tabindex="-1">
+      <header class="chapter-header">
+        <h1>{{ui $lang "graph"}}</h1>
+        <p class="chapter-subtitle">{{ui $lang "graph_subtitle"}}</p>
+      </header>
+
+      <form method="get" action="/graph" class="graph-filter-bar" id="graphFilterForm" style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-bottom:1.5rem;">
+        <input type="text" name="q" value="{{.Query}}" placeholder="{{ui $lang "graph_filter_query"}}" style="flex:1;min-width:180px;padding:0.45rem 0.7rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
+        <select name="origin" style="padding:0.45rem 0.7rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
+          <option value="">{{ui $lang "graph_all_origins"}}</option>
+          <option value="ontology"{{if eq .Origin "ontology"}} selected{{end}}>ontology</option>
+          <option value="explicit_link"{{if eq .Origin "explicit_link"}} selected{{end}}>explicit_link</option>
+          <option value="entity_mention"{{if eq .Origin "entity_mention"}} selected{{end}}>entity_mention</option>
+        </select>
+        <select name="entity_type" style="padding:0.45rem 0.7rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
+          <option value="">{{ui $lang "graph_all_entity_types"}}</option>
+          <option value="chapter"{{if eq .EntityType "chapter"}} selected{{end}}>chapter</option>
+          {{range .AllEntityTypes}}
+          <option value="{{.}}"{{if eq $.EntityType .}} selected{{end}}>{{.}}</option>
+          {{end}}
+        </select>
+        <select name="relation_type" style="padding:0.45rem 0.7rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
+          <option value="">{{ui $lang "graph_all_relation_types"}}</option>
+          <option value="links_to"{{if eq .RelationType "links_to"}} selected{{end}}>links_to</option>
+          <option value="mentions"{{if eq .RelationType "mentions"}} selected{{end}}>mentions</option>
+          {{range .AllRelationTypes}}
+          <option value="{{.}}"{{if eq $.RelationType .}} selected{{end}}>{{.}}</option>
+          {{end}}
+        </select>
+        <button type="submit" class="studio-btn primary">{{ui $lang "graph_apply_filters"}}</button>
+      </form>
+
+      {{if and (eq (len .Nodes) 0) (eq (len .Edges) 0)}}
+      <p class="empty-state">{{ui $lang "graph_empty"}}</p>
+      {{else}}
+      <section class="graph-section" aria-label="{{ui $lang "graph_entities"}}" style="margin-bottom:2rem;">
+        <h2>{{ui $lang "graph_entities"}} ({{len .Nodes}})</h2>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:0.75rem;margin-top:0.75rem;">
+          {{range .Nodes}}
+          <div style="border:1px solid var(--border);border-radius:8px;padding:0.75rem;background:var(--surface);">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:0.5rem;">
+              <strong>
+                {{if eq .NodeKind "chapter"}}
+                <a href="/chapters/{{.PrimaryChapterSlug}}">{{.Label}}</a>
+                {{else if .PrimaryChapterSlug}}
+                <a href="/chapters/{{.PrimaryChapterSlug}}">{{.Label}}</a>
+                {{else}}
+                {{.Label}}
+                {{end}}
+              </strong>
+              <span class="provenance-chip">{{.EntityType}}</span>
+            </div>
+            <div style="font-size:0.8rem;opacity:0.75;margin-top:0.25rem;"><code>{{.ID}}</code></div>
+            {{if .Summary}}<p style="font-size:0.875rem;margin:0.4rem 0 0;">{{.Summary}}</p>{{end}}
+            {{if .Aliases}}<div style="font-size:0.78rem;opacity:0.75;margin-top:0.35rem;">Aliases: {{range $i, $a := .Aliases}}{{if $i}}, {{end}}<code>{{$a}}</code>{{end}}</div>{{end}}
+          </div>
+          {{end}}
+        </div>
+      </section>
+
+      <section class="graph-section" aria-label="{{ui $lang "graph_edges"}}">
+        <h2>{{ui $lang "graph_edges"}} ({{len .Edges}})</h2>
+        <div style="overflow-x:auto;margin-top:0.75rem;">
+          <table style="width:100%;border-collapse:collapse;font-size:0.9rem;">
+            <thead>
+              <tr style="text-align:left;border-bottom:1px solid var(--border);">
+                <th style="padding:0.5rem;">From</th>
+                <th style="padding:0.5rem;">Relation</th>
+                <th style="padding:0.5rem;">To</th>
+                <th style="padding:0.5rem;">Origin</th>
+                <th style="padding:0.5rem;">Source</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{range .Edges}}
+              <tr style="border-bottom:1px solid var(--border);">
+                <td style="padding:0.5rem;"><code>{{.FromID}}</code></td>
+                <td style="padding:0.5rem;"><span class="provenance-chip">{{.RelationType}}</span></td>
+                <td style="padding:0.5rem;"><code>{{.ToID}}</code></td>
+                <td style="padding:0.5rem;"><code>{{.Origin}}</code></td>
+                <td style="padding:0.5rem;">
+                  {{if .SourceSlug}}<a href="/chapters/{{.SourceSlug}}{{if .SourceAnchor}}#{{.SourceAnchor}}{{end}}">{{.SourceSlug}}</a>{{end}}
+                  {{if .Note}}<div style="font-size:0.8rem;opacity:0.8;">{{.Note}}</div>{{end}}
+                </td>
+              </tr>
+              {{end}}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {{end}}
+    </main>
+  </div>
+</div>
+
+<script src="/static/book.js" defer></script>
+</body>
+</html>
+{{end}}

@@ -87,8 +87,8 @@ func TestMCPProtocol_OfficialGoSDKClient_And_EmailURLPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("mcp ListTools: %v", err)
 	}
-	if len(toolsRes.Tools) != 13 {
-		t.Fatalf("expected 13 MCP tools, got %d", len(toolsRes.Tools))
+	if len(toolsRes.Tools) != 15 {
+		t.Fatalf("expected 15 MCP tools, got %d", len(toolsRes.Tools))
 	}
 
 	// Exercise all 13 MCP tools through the live session
@@ -418,8 +418,8 @@ func TestOpenAPISpec_And_PeriodicGitRemoteSync(t *testing.T) {
 		t.Fatalf("expected openapi 3.1.0, got %v", spec["openapi"])
 	}
 	paths, ok := spec["paths"].(map[string]any)
-	if !ok || len(paths) != 13 {
-		t.Fatalf("expected 13 ConnectRPC paths in OpenAPI spec, got %d", len(paths))
+	if !ok || len(paths) != 15 {
+		t.Fatalf("expected 15 ConnectRPC paths in OpenAPI spec, got %d", len(paths))
 	}
 
 	// Verify untrusted Host / X-Forwarded-Proto headers are never reflected into /openapi.json servers[0].url
@@ -520,8 +520,8 @@ func TestRT05_OpenAPI31ParityWithProtobufSchema(t *testing.T) {
 	}
 
 	methods := svcDesc.Methods()
-	if methods.Len() != 13 || len(paths) != 13 {
-		t.Fatalf("expected 13 RPCs in both BookService (%d) and /openapi.json (%d)", methods.Len(), len(paths))
+	if methods.Len() != 15 || len(paths) != 15 {
+		t.Fatalf("expected 15 RPCs in both BookService (%d) and /openapi.json (%d)", methods.Len(), len(paths))
 	}
 
 	// Fetch live MCP tool list and verify exact 13-to-13-to-13 bijection (snake_case MCP <-> PascalCase ConnectRPC/OpenAPI)
@@ -533,8 +533,8 @@ func TestRT05_OpenAPI31ParityWithProtobufSchema(t *testing.T) {
 	}
 	defer func() { _ = mcpSession.Close() }()
 	toolsList, err := mcpSession.ListTools(ctx, nil)
-	if err != nil || len(toolsList.Tools) != 13 {
-		t.Fatalf("expected 13 MCP tools, got %+v (err=%v)", toolsList, err)
+	if err != nil || len(toolsList.Tools) != 15 {
+		t.Fatalf("expected 15 MCP tools, got %+v (err=%v)", toolsList, err)
 	}
 
 	snakeToPascal := func(snake string) string {
