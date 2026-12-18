@@ -2204,6 +2204,7 @@ func serveWebStudio(eng *engine.BookEngine, cache *studioRenderCache, urlPrefixS
 		pageBytes, err := renderer.RenderGraphPage(renderer.GraphPageData{
 			Book:             snap,
 			ActiveSlug:       "graph",
+			ActiveStudioPage: "graph",
 			BaseURL:          eng.BaseURL(),
 			Query:            q,
 			Origin:           origin,

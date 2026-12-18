@@ -26,6 +26,7 @@
       </div>
       <div class="topbar-right">
         <a href="/board" class="studio-btn">{{ui $lang "board"}}{{if gt (len .Book.BoardOpenItems) 0}} ({{len .Book.BoardOpenItems}}){{end}}</a>
+        <a href="/graph" class="studio-btn">{{ui $lang "graph"}}</a>
         <a href="/changelog" class="studio-btn">{{ui $lang "commit_log"}}</a>
         {{template "theme_select" .}}
       </div>
