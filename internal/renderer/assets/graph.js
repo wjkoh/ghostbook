@@ -76,7 +76,7 @@
     };
   }
 
-  const typeIndex = {};
+  const typeIndex = Object.create(null);
   const typeList = [];
   for (const n of rawNodes) {
     const t = n.entity_type || n.node_kind || "entity";
@@ -92,8 +92,8 @@
     return colors.palette[idx % colors.palette.length];
   }
 
-  const nodeMap = {};
-  const chapterBySlug = {};
+  const nodeMap = Object.create(null);
+  const chapterBySlug = Object.create(null);
   const allNodes = rawNodes.map((n, i) => {
     const angle = (2 * Math.PI * i) / Math.max(rawNodes.length, 1);
     const radius = Math.min(180, 45 + rawNodes.length * 10);
@@ -145,7 +145,7 @@
 
   let activeNodes = [];
   let activeEdges = [];
-  let activeAdj = {};
+  let activeAdj = Object.create(null);
 
   function rebuildActiveGraph() {
     const visibleSet = new Set();
@@ -158,14 +158,14 @@
       }
     }
     activeEdges = [];
-    activeAdj = {};
+    activeAdj = Object.create(null);
     for (const e of allEdges) {
       if (!visibleSet.has(e.source.id) || !visibleSet.has(e.target.id)) continue;
       activeEdges.push(e);
       e.source.deg++;
       e.target.deg++;
-      if (!activeAdj[e.source.id]) activeAdj[e.source.id] = {};
-      if (!activeAdj[e.target.id]) activeAdj[e.target.id] = {};
+      if (!activeAdj[e.source.id]) activeAdj[e.source.id] = Object.create(null);
+      if (!activeAdj[e.target.id]) activeAdj[e.target.id] = Object.create(null);
       activeAdj[e.source.id][e.target.id] = true;
       activeAdj[e.target.id][e.source.id] = true;
     }
@@ -736,6 +736,15 @@
     postReleaseFrames = 0;
   });
 
+  canvas.addEventListener("pointercancel", () => {
+    dragging = null;
+    panning = false;
+    hovered = null;
+    postReleaseFrames = 0;
+    updateTooltip(null, 0, 0);
+    draw();
+  });
+
   canvas.addEventListener("pointerleave", () => {
     if (!dragging) {
       hovered = null;
@@ -761,6 +770,10 @@
       if (selected && !showChapters && selected.kind === "chapter") {
         selected = null;
         renderInspector(null);
+      }
+      if (hovered && !showChapters && hovered.kind === "chapter") {
+        hovered = null;
+        updateTooltip(null, 0, 0);
       }
       rebuildActiveGraph();
       if (selected) {
