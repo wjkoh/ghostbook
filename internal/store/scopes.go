@@ -74,8 +74,9 @@ func marshalStringSliceJSON(vals []string) (string, error) {
 }
 
 // unmarshalStringSliceJSON decodes a JSON string array fail-closed.
-// Any malformed JSON, null, or non-array payload returns an error rather than
-// falling back to nil (which could silently escalate corrupt policy rows).
+// Any malformed JSON, null, non-array payload, or null element returns an error
+// rather than falling back to nil or empty strings (which could silently escalate
+// corrupt policy rows).
 func unmarshalStringSliceJSON(raw string) ([]string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -84,14 +85,37 @@ func unmarshalStringSliceJSON(raw string) ([]string, error) {
 	if trimmed[0] != '[' {
 		return nil, fmt.Errorf("invalid string slice JSON: expected JSON array, got %q", trimmed)
 	}
-	var out []string
-	if err := json.Unmarshal([]byte(trimmed), &out); err != nil {
+	var rawItems []*string
+	if err := json.Unmarshal([]byte(trimmed), &rawItems); err != nil {
 		return nil, fmt.Errorf("unmarshal string slice JSON: %w", err)
 	}
-	if out == nil {
+	if rawItems == nil {
 		return nil, fmt.Errorf("invalid string slice JSON: decoded nil slice")
 	}
+	out := make([]string, 0, len(rawItems))
+	for i, item := range rawItems {
+		if item == nil {
+			return nil, fmt.Errorf("invalid string slice JSON: null element at index %d", i)
+		}
+		out = append(out, *item)
+	}
 	return out, nil
+}
+
+func unmarshalAuthorScopesJSON(raw string) ([]string, error) {
+	vals, err := unmarshalStringSliceJSON(raw)
+	if err != nil {
+		return nil, err
+	}
+	return normalizeAuthorScopes(vals)
+}
+
+func unmarshalAllowedChapterPrefixesJSON(raw string) ([]string, error) {
+	vals, err := unmarshalStringSliceJSON(raw)
+	if err != nil {
+		return nil, err
+	}
+	return normalizeAllowedChapterPrefixes(vals)
 }
 
 // HasScope reports whether the author holds the requested scope.

@@ -93,6 +93,20 @@ func TestAuthorScopes_PersistenceAndPermissions(t *testing.T) {
 	if len(authed.Scopes) != 2 || len(authed.AllowedChapterPrefixes) != 2 {
 		t.Fatalf("Authenticate did not load scopes/prefixes: %+v", authed)
 	}
+
+	// Partial UpsertAuthor without Scopes/AllowedChapterPrefixes must preserve existing restrictions
+	// rather than silently escalating the author to unrestricted access.
+	updatedBrief, err := st.UpsertAuthor(ctx, store.AuthorConfig{
+		ID:          "briefing",
+		DisplayName: "Briefing Compiler v2",
+		Email:       "briefing@example.com",
+	})
+	if err != nil {
+		t.Fatalf("partial UpsertAuthor briefing: %v", err)
+	}
+	if updatedBrief.CanWriteOntology() || updatedBrief.CanWriteChapter("01-intro") || !updatedBrief.CanWriteChapter("briefing-weekly") {
+		t.Fatalf("partial UpsertAuthor must preserve scopes/prefixes, got %+v", updatedBrief)
+	}
 }
 
 func TestAuthorScopes_ValidationRejectsInvalidConfig(t *testing.T) {
@@ -151,12 +165,20 @@ func TestAuthorScopes_CorruptJSONFailsClosed(t *testing.T) {
 		`"read"`,
 		"",
 		`[123]`,
+		`[null]`,
+		`[""]`,
 	}
 
 	rawDB := openRawSQLite(t, dbPath)
 
 	for _, col := range []string{"scopes_json", "allowed_chapter_prefixes_json"} {
-		for _, payload := range malformedPayloads {
+		payloads := append([]string(nil), malformedPayloads...)
+		if col == "scopes_json" {
+			payloads = append(payloads, `["admin"]`)
+		} else {
+			payloads = append(payloads, `["../etc"]`)
+		}
+		for _, payload := range payloads {
 			// Reset both columns to valid JSON first
 			if _, err := rawDB.Exec(`UPDATE authors SET scopes_json = '["read"]', allowed_chapter_prefixes_json = '[]' WHERE id = 'alice'`); err != nil {
 				t.Fatalf("reset columns: %v", err)

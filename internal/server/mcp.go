@@ -33,8 +33,7 @@ func classifyErrorStatus(err error) string {
 	case errors.Is(err, engine.ErrInvalidSlug),
 		errors.Is(err, engine.ErrInvalidArgument):
 		return "invalid_arg"
-	case errors.Is(err, engine.ErrPermissionDenied),
-		errors.Is(err, store.ErrPermissionDenied):
+	case errors.Is(err, engine.ErrPermissionDenied):
 		return "forbidden"
 	case errors.Is(err, engine.ErrNotFound),
 		errors.Is(err, store.ErrNotFound):

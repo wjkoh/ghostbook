@@ -129,6 +129,9 @@ func TestScopedAuthorPermissions_EndToEnd(t *testing.T) {
 	if _, err := eng.ListAgentActivity(ctxWriteOnly, &engine.ListAgentActivityInput{Limit: 5}); !errors.Is(err, engine.ErrPermissionDenied) {
 		t.Fatalf("expected ErrPermissionDenied for write-only ListAgentActivity, got %v", err)
 	}
+	if _, err := eng.GetCommitDiff(ctxWriteOnly, &engine.GetCommitDiffInput{CommitSHA: ch.RevisionSHA}); !errors.Is(err, engine.ErrPermissionDenied) {
+		t.Fatalf("expected ErrPermissionDenied for write-only GetCommitDiff, got %v", err)
+	}
 
 	// 3. Ontology-only agent can update_ontology (with exact Git author identity), but cannot patch chapters.
 	ontoOut1, err := eng.UpdateOntology(ctxOnto, &engine.UpdateOntologyInput{
