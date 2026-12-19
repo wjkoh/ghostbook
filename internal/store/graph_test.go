@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -196,5 +197,52 @@ func TestGraphIndexAndRecursiveTraversal(t *testing.T) {
 	}
 	if len(r3.Nodes) != 4 {
 		t.Fatalf("expected 4 nodes at depth 3, got %d (%+v)", len(r3.Nodes), r3.Nodes)
+	}
+}
+
+func TestGraphOverviewPrioritizesOntologyEdgesOverMentions(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open memory store: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	nodes := []store.GraphNode{
+		{ID: "entity:alpha", NodeKind: store.GraphNodeKindEntity, EntityType: "organization", Label: "Alpha"},
+		{ID: "entity:beta", NodeKind: store.GraphNodeKindEntity, EntityType: "project", Label: "Beta"},
+	}
+	edges := []store.GraphEdge{
+		{FromID: "entity:alpha", ToID: "entity:beta", RelationType: "owns", Origin: store.GraphOriginOntology},
+	}
+	// Create many chapter->entity mention edges that alphabetically precede "ontology".
+	for i := 0; i < 60; i++ {
+		chID := fmt.Sprintf("chapter:%02d-ch", i)
+		nodes = append(nodes, store.GraphNode{ID: chID, NodeKind: store.GraphNodeKindChapter, Label: chID})
+		edges = append(edges,
+			store.GraphEdge{FromID: chID, ToID: "entity:alpha", RelationType: "mentions", Origin: store.GraphOriginEntityMention},
+			store.GraphEdge{FromID: chID, ToID: "entity:beta", RelationType: "mentions", Origin: store.GraphOriginEntityMention},
+		)
+	}
+	if err := st.ReplaceGraphIndex(ctx, nodes, edges); err != nil {
+		t.Fatalf("ReplaceGraphIndex: %v", err)
+	}
+
+	// Even with a tight overview node limit, curated ontology edges must appear first and never be starved by mentions.
+	res, err := st.QueryGraph(ctx, store.GraphQueryParams{Limit: 10})
+	if err != nil {
+		t.Fatalf("QueryGraph overview: %v", err)
+	}
+	if len(res.Edges) == 0 || res.Edges[0].Origin != store.GraphOriginOntology || res.Edges[0].RelationType != "owns" {
+		t.Fatalf("expected ontology edge first in overview, got %+v", res.Edges)
+	}
+
+	// Filtering strictly by origin=ontology must apply in SQL before LIMIT and return the ontology edge.
+	ontOnly, err := st.QueryGraph(ctx, store.GraphQueryParams{Origins: []string{store.GraphOriginOntology}, Limit: 10})
+	if err != nil {
+		t.Fatalf("QueryGraph ontology-only: %v", err)
+	}
+	if len(ontOnly.Edges) != 1 || ontOnly.Edges[0].Origin != store.GraphOriginOntology {
+		t.Fatalf("expected 1 ontology edge when filtered by origin=ontology, got %+v", ontOnly.Edges)
 	}
 }

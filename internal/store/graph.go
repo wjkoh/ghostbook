@@ -501,7 +501,7 @@ func (s *Store) fetchEdgesForNodeSetLocked(ctx context.Context, nodeSet map[stri
 	}
 	sort.Strings(ids)
 	placeholders := make([]string, len(ids))
-	args := make([]any, 0, len(ids)*2+1)
+	args := make([]any, 0, len(ids)*2+len(relTypeSet)+len(originSet)+1)
 	for i, id := range ids {
 		placeholders[i] = "?"
 		args = append(args, id)
@@ -509,15 +509,48 @@ func (s *Store) fetchEdgesForNodeSetLocked(ctx context.Context, nodeSet map[stri
 	for _, id := range ids {
 		args = append(args, id)
 	}
-	args = append(args, limit)
 	inList := strings.Join(placeholders, ",")
+
+	var whereExtra strings.Builder
+	if len(relTypeSet) > 0 {
+		relVals := make([]string, 0, len(relTypeSet))
+		for k := range relTypeSet {
+			relVals = append(relVals, k)
+		}
+		sort.Strings(relVals)
+		ph := make([]string, len(relVals))
+		for i, v := range relVals {
+			ph[i] = "?"
+			args = append(args, v)
+		}
+		fmt.Fprintf(&whereExtra, " AND LOWER(relation_type) IN (%s)", strings.Join(ph, ","))
+	}
+	if len(originSet) > 0 {
+		origVals := make([]string, 0, len(originSet))
+		for k := range originSet {
+			origVals = append(origVals, k)
+		}
+		sort.Strings(origVals)
+		ph := make([]string, len(origVals))
+		for i, v := range origVals {
+			ph[i] = "?"
+			args = append(args, v)
+		}
+		fmt.Fprintf(&whereExtra, " AND LOWER(origin) IN (%s)", strings.Join(ph, ","))
+	}
+	args = append(args, limit)
+
 	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(`
 		SELECT from_id, to_id, relation_type, origin, source_slug, source_anchor, note
 		FROM graph_edges
-		WHERE from_id IN (%s) AND to_id IN (%s)
-		ORDER BY origin ASC, from_id ASC, relation_type ASC, to_id ASC
+		WHERE from_id IN (%s) AND to_id IN (%s)%s
+		ORDER BY CASE origin
+			WHEN 'ontology' THEN 0
+			WHEN 'explicit_link' THEN 1
+			ELSE 2
+		END ASC, from_id ASC, relation_type ASC, to_id ASC
 		LIMIT ?
-	`, inList, inList), args...)
+	`, inList, inList, whereExtra.String()), args...)
 	if err != nil {
 		return nil, fmt.Errorf("fetch graph edges: %w", err)
 	}
@@ -529,24 +562,39 @@ func (s *Store) fetchEdgesForNodeSetLocked(ctx context.Context, nodeSet map[stri
 		if err := rows.Scan(&e.FromID, &e.ToID, &e.RelationType, &e.Origin, &e.SourceSlug, &e.SourceAnchor, &e.Note); err != nil {
 			return nil, err
 		}
-		if relTypeSet != nil && !relTypeSet[strings.ToLower(e.RelationType)] {
-			continue
-		}
-		if originSet != nil && !originSet[strings.ToLower(e.Origin)] {
-			continue
-		}
 		out = append(out, e)
 	}
 	return out, nil
 }
 
 func (s *Store) listGraphFilteredLocked(ctx context.Context, entityTypeSet, relTypeSet, originSet map[string]bool, limit int) ([]GraphNode, []GraphEdge, error) {
-	rows, err := s.db.QueryContext(ctx, `
+	var whereClause string
+	args := make([]any, 0, len(entityTypeSet)*2+1)
+	if len(entityTypeSet) > 0 {
+		vals := make([]string, 0, len(entityTypeSet))
+		for k := range entityTypeSet {
+			vals = append(vals, k)
+		}
+		sort.Strings(vals)
+		ph := make([]string, len(vals))
+		for i, v := range vals {
+			ph[i] = "?"
+			args = append(args, v)
+		}
+		for _, v := range vals {
+			args = append(args, v)
+		}
+		in := strings.Join(ph, ",")
+		whereClause = fmt.Sprintf("WHERE LOWER(entity_type) IN (%s) OR LOWER(node_kind) IN (%s)", in, in)
+	}
+	args = append(args, limit)
+	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(`
 		SELECT id, node_kind, entity_type, label, summary, aliases_json, primary_chapter_slug
 		FROM graph_nodes
-		ORDER BY node_kind ASC, entity_type ASC, label ASC, id ASC
+		%s
+		ORDER BY CASE node_kind WHEN 'entity' THEN 0 ELSE 1 END ASC, entity_type ASC, label ASC, id ASC
 		LIMIT ?
-	`, limit)
+	`, whereClause), args...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("list graph nodes: %w", err)
 	}
@@ -558,15 +606,16 @@ func (s *Store) listGraphFilteredLocked(ctx context.Context, entityTypeSet, relT
 			_ = rows.Close()
 			return nil, nil, err
 		}
-		if entityTypeSet != nil && !entityTypeSet[strings.ToLower(n.EntityType)] && !entityTypeSet[strings.ToLower(n.NodeKind)] {
-			continue
-		}
 		nodes = append(nodes, n)
 		nodeSet[n.ID] = true
 	}
 	_ = rows.Close()
 
-	edges, err := s.fetchEdgesForNodeSetLocked(ctx, nodeSet, relTypeSet, originSet, limit*4)
+	edgeLimit := limit * 8
+	if edgeLimit < 2000 {
+		edgeLimit = 2000
+	}
+	edges, err := s.fetchEdgesForNodeSetLocked(ctx, nodeSet, relTypeSet, originSet, edgeLimit)
 	if err != nil {
 		return nil, nil, err
 	}
