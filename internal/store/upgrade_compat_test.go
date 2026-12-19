@@ -17,19 +17,19 @@ import (
 // fails this test until CurrentSchemaVersion is bumped, a transactional additive migration is added
 // in internal/store/migrations.go, and a frozen prior-version upgrade fixture is added below.
 func TestSchemaSQLMatchesCurrentSchemaVersion(t *testing.T) {
-	const expectedV2SchemaHash = "348f1385a60499650d4376ce483ab1759ff276e674588279a901b74a3168e071"
-	if store.CurrentSchemaVersion != 2 {
+	const expectedV3SchemaHash = "fb7d3b5269093bd4b702a4215799640dbac62f505b06f0f24b9b962e5301d7e1"
+	if store.CurrentSchemaVersion != 3 {
 		t.Fatalf("CurrentSchemaVersion changed to %d: add a frozen v%d fixture to upgrade_compat_test.go and update expected hash",
 			store.CurrentSchemaVersion, store.CurrentSchemaVersion-1)
 	}
-	if got := store.SchemaSQLHash(); got != expectedV2SchemaHash {
+	if got := store.SchemaSQLHash(); got != expectedV3SchemaHash {
 		t.Fatalf("internal/store/schema.sql changed (sha256=%s, expected=%s) without bumping CurrentSchemaVersion!\n"+
 			"To preserve backward compatibility for existing deployments:\n"+
 			"  1. Increment CurrentSchemaVersion in internal/store/migrations.go\n"+
 			"  2. Add an additive transactional migration entry to schemaMigrations\n"+
 			"  3. Add a frozen prior-version fixture test in internal/store/upgrade_compat_test.go\n"+
-			"  4. Update expectedV2SchemaHash (or latest schema hash) in TestSchemaSQLMatchesCurrentSchemaVersion",
-			got, expectedV2SchemaHash)
+			"  4. Update expectedV3SchemaHash (or latest schema hash) in TestSchemaSQLMatchesCurrentSchemaVersion",
+			got, expectedV3SchemaHash)
 	}
 }
 
@@ -140,7 +140,7 @@ PRAGMA user_version = 0;
 	}
 
 	// Verify automatic pre-migration backup was created and preserved the untouched v0 snapshot
-	backupPath := dbPath + ".pre-v2.bak"
+	backupPath := dbPath + ".pre-v3.bak"
 	if _, err := os.Stat(backupPath); err != nil {
 		t.Fatalf("expected pre-migration backup at %s: %v", backupPath, err)
 	}

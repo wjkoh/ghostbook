@@ -252,3 +252,12 @@ func TestHTTPHandler_AuthRateLimitAndHistoricalCaching(t *testing.T) {
 		}
 	}
 }
+
+func TestClassifyErrorStatus_Forbidden(t *testing.T) {
+	if got := classifyErrorStatus(engine.ErrPermissionDenied); got != "forbidden" {
+		t.Fatalf("expected classifyErrorStatus(engine.ErrPermissionDenied) = %q, got %q", "forbidden", got)
+	}
+	if got := classifyErrorStatus(store.ErrPermissionDenied); got != "forbidden" {
+		t.Fatalf("expected classifyErrorStatus(store.ErrPermissionDenied) = %q, got %q", "forbidden", got)
+	}
+}

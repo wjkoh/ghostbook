@@ -106,13 +106,13 @@ PRAGMA user_version = 1;
 	}
 	defer func() { _ = st.Close() }()
 
-	if ver, err := st.SchemaVersion(); err != nil || ver != 2 {
-		t.Fatalf("expected upgraded schema version 2, got %d (err=%v)", ver, err)
+	if ver, err := st.SchemaVersion(); err != nil || ver != store.CurrentSchemaVersion {
+		t.Fatalf("expected upgraded schema version %d, got %d (err=%v)", store.CurrentSchemaVersion, ver, err)
 	}
 
-	backupPath := dbPath + ".pre-v2.bak"
+	backupPath := dbPath + ".pre-v3.bak"
 	if _, err := os.Stat(backupPath); err != nil {
-		t.Fatalf("expected pre-v2 backup at %s: %v", backupPath, err)
+		t.Fatalf("expected pre-v3 backup at %s: %v", backupPath, err)
 	}
 	bakDB := openRawSQLite(t, backupPath)
 	var bakVer int

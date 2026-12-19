@@ -89,6 +89,7 @@ func startChromeCDP(t *testing.T, initialURL string) *cdpClient {
 	args := []string{
 		"--headless=new",
 		"--disable-gpu",
+		"--disable-dev-shm-usage",
 		"--no-first-run",
 		"--no-default-browser-check",
 		"--disable-extensions",
@@ -97,7 +98,7 @@ func startChromeCDP(t *testing.T, initialURL string) *cdpClient {
 		fmt.Sprintf("--user-data-dir=%s", userDataDir),
 		fmt.Sprintf("--remote-debugging-port=%d", debugPort),
 	}
-	if os.Geteuid() == 0 {
+	if os.Geteuid() == 0 || os.Getenv("CI") != "" {
 		args = append(args, "--no-sandbox")
 	}
 	args = append(args, initialURL)
@@ -112,7 +113,7 @@ func startChromeCDP(t *testing.T, initialURL string) *cdpClient {
 
 	listURL := fmt.Sprintf("http://127.0.0.1:%d/json/list", debugPort)
 	var wsURL string
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		resp, err := http.Get(listURL)
 		if err == nil {
