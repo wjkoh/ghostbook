@@ -70,7 +70,11 @@
       <section class="graph-canvas-panel" aria-label="{{ui $lang "graph"}}">
         <div class="graph-canvas-toolbar">
           <div class="graph-legend" id="graphLegend" aria-label="Node types"></div>
-          <div class="graph-canvas-controls" role="group" aria-label="Graph zoom controls">
+          <div class="graph-canvas-controls" role="group" aria-label="Graph view controls">
+            <label class="graph-toggle" id="graphShowChaptersWrap">
+              <input type="checkbox" id="graphShowChapters">
+              <span>{{ui $lang "graph_show_chapters"}}</span>
+            </label>
             <button type="button" class="studio-btn graph-ctrl-btn" id="graphZoomIn" title="Zoom in" aria-label="Zoom in">+</button>
             <button type="button" class="studio-btn graph-ctrl-btn" id="graphZoomOut" title="Zoom out" aria-label="Zoom out">−</button>
             <button type="button" class="studio-btn graph-ctrl-btn" id="graphReset" title="Reset view" aria-label="Reset view">Reset</button>
@@ -80,6 +84,7 @@
           <canvas id="graphCanvas" class="graph-canvas" aria-label="{{ui $lang "graph"}}"></canvas>
           <div class="graph-tooltip" id="graphTooltip" hidden></div>
         </div>
+        <aside class="graph-inspector" id="graphInspector" aria-label="Selected node details" hidden></aside>
         {{.GraphDataScript}}
       </section>
       {{end}}
