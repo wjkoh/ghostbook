@@ -1,6 +1,7 @@
 # GhostBook Vendored Asset SHA-256 Checksums
-# KaTeX (MIT) | Mermaid (MIT) | Scalar OpenAPI Viewer (MIT) | Literata, Source Sans 3, JetBrains Mono Latin woff2 (SIL OFL-1.1)
+# KaTeX (MIT) | Mermaid (MIT) | Cytoscape.js (MIT) | Scalar OpenAPI Viewer (MIT) | Literata, Source Sans 3, JetBrains Mono Latin woff2 (SIL OFL-1.1)
 # Verify with: shasum -a 256 -c VENDOR_CHECKSUMS.sha256 (macOS) or sha256sum -c VENDOR_CHECKSUMS.sha256 (Linux)
+1bb5340e549511e111b31e5684872c949ad33d40ea5dba0ad8e7d90c62c7b3b9  internal/renderer/assets/vendor/cytoscape/cytoscape.min.js
 00ba27973ba2965d3e7e03ee0f2c66491956cda2ecf8cc6066c969696577f47b  internal/renderer/assets/vendor/fonts/jetbrains-mono-italic.woff2
 2c32b9b3ee358c119e210f6f5195f9bd34894d78a785ff2e95d60e718e400af4  internal/renderer/assets/vendor/fonts/jetbrains-mono-normal.woff2
 07cc4f2be8b0f8a354f7dbf91078c1246d445e9b5df392becc4e25dfceea9830  internal/renderer/assets/vendor/fonts/literata-italic.woff2

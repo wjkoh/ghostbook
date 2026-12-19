@@ -46,6 +46,9 @@ var rawPrintInitJS string
 //go:embed assets/graph.js
 var rawGraphJS string
 
+//go:embed assets/vendor/cytoscape/cytoscape.min.js
+var rawCytoscapeJS string
+
 func assetVersionedURL(staticName, content string) string {
 	sum := sha256.Sum256([]byte(content))
 	return "/static/" + staticName + "?v=" + hex.EncodeToString(sum[:])[:12]
@@ -67,6 +70,7 @@ var (
 	diagramInitJSURLValue = assetVersionedURL("diagram-init.js", rawDiagramInitJS)
 	printInitJSURLValue   = assetVersionedURL("print-init.js", rawPrintInitJS)
 	graphJSURLValue       = assetVersionedURL("graph.js", rawGraphJS)
+	cytoscapeJSURLValue   = assetVersionedURL("vendor/cytoscape/cytoscape.min.js", rawCytoscapeJS)
 )
 
 func cleanDiscoveryBaseURL(raw string) string {
@@ -1072,6 +1076,9 @@ var templateFuncs = template.FuncMap{
 	},
 	"graphJSURL": func() string {
 		return graphJSURLValue
+	},
+	"cytoscapeJSURL": func() string {
+		return cytoscapeJSURLValue
 	},
 	"formatTimestamp": func(raw string) string {
 		s := strings.TrimSpace(raw)
