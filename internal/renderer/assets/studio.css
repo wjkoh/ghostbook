@@ -3805,6 +3805,17 @@
     line-height: 1.2;
   }
 
+  .graph-ctrl-select {
+    padding: 0.25rem 0.45rem;
+    font-size: 0.8rem;
+    line-height: 1.2;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+
   .graph-canvas-stage {
     position: relative;
     width: 100%;
@@ -3814,6 +3825,8 @@
   .graph-canvas {
     display: block;
     width: 100%;
+    height: clamp(360px, 60vh, 560px);
+    min-height: 360px;
     cursor: grab;
     touch-action: none;
   }

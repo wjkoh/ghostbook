@@ -56,6 +56,22 @@ func TestGraphEndpointsAndChapterBacklinksFooter(t *testing.T) {
 	if !strings.Contains(htmlBody, `id="graphShowChapters"`) || !strings.Contains(htmlBody, `id="graphInspector"`) {
 		t.Fatalf("expected /graph HTML to render Show Chapters toggle and node inspector")
 	}
+	if !strings.Contains(htmlBody, `id="graphHideOrphans"`) || !strings.Contains(htmlBody, `id="graphLayout"`) || !strings.Contains(htmlBody, `id="graphFocusDepth"`) {
+		t.Fatalf("expected /graph HTML to render Hide Orphans, Layout switcher, and Focus depth controls")
+	}
+	if !strings.Contains(htmlBody, "/static/vendor/cytoscape/cytoscape.min.js") {
+		t.Fatalf("expected /graph HTML to load self-hosted cytoscape.min.js")
+	}
+
+	// 1b. Self-hosted cytoscape.min.js is served offline
+	respCy, err := http.Get(ts.URL + "/static/vendor/cytoscape/cytoscape.min.js")
+	if err != nil {
+		t.Fatalf("GET cytoscape.min.js: %v", err)
+	}
+	_ = respCy.Body.Close()
+	if respCy.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 for cytoscape.min.js, got %d", respCy.StatusCode)
+	}
 
 	// 2. /graph.json returns structured graph query output
 	respJSON, err := http.Get(ts.URL + "/graph.json?q=FTS5")
@@ -102,5 +118,8 @@ func TestGraphEndpointsAndChapterBacklinksFooter(t *testing.T) {
 	_ = respCh.Body.Close()
 	if !strings.Contains(string(chBytes), "chapterGraphFooter") || !strings.Contains(string(chBytes), "SQLite") {
 		t.Fatalf("expected chapter page to render Linked Entities & Backlinks footer with SQLite")
+	}
+	if strings.Contains(string(chBytes), "cytoscape.min.js") {
+		t.Fatalf("expected regular chapter page NOT to load cytoscape.min.js")
 	}
 }

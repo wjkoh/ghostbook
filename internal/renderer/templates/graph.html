@@ -75,13 +75,27 @@
               <input type="checkbox" id="graphShowChapters">
               <span>{{ui $lang "graph_show_chapters"}}</span>
             </label>
+            <label class="graph-toggle" id="graphHideOrphansWrap">
+              <input type="checkbox" id="graphHideOrphans">
+              <span>{{ui $lang "graph_hide_orphans"}}</span>
+            </label>
+            <select id="graphLayout" class="graph-ctrl-select" aria-label="{{ui $lang "graph_layout_label"}}">
+              <option value="cose">{{ui $lang "graph_layout_force"}}</option>
+              <option value="breadthfirst">{{ui $lang "graph_layout_hierarchical"}}</option>
+              <option value="concentric">{{ui $lang "graph_layout_concentric"}}</option>
+            </select>
+            <select id="graphFocusDepth" class="graph-ctrl-select" aria-label="Focus depth">
+              <option value="1">{{ui $lang "graph_focus_1hop"}}</option>
+              <option value="2">{{ui $lang "graph_focus_2hop"}}</option>
+              <option value="all">{{ui $lang "graph_focus_all"}}</option>
+            </select>
             <button type="button" class="studio-btn graph-ctrl-btn" id="graphZoomIn" title="Zoom in" aria-label="Zoom in">+</button>
             <button type="button" class="studio-btn graph-ctrl-btn" id="graphZoomOut" title="Zoom out" aria-label="Zoom out">−</button>
             <button type="button" class="studio-btn graph-ctrl-btn" id="graphReset" title="Reset view" aria-label="Reset view">Reset</button>
           </div>
         </div>
         <div class="graph-canvas-stage">
-          <canvas id="graphCanvas" class="graph-canvas" aria-label="{{ui $lang "graph"}}"></canvas>
+          <div id="graphCanvas" class="graph-canvas" role="region" aria-label="{{ui $lang "graph"}}"></div>
           <div class="graph-tooltip" id="graphTooltip" hidden></div>
         </div>
         <aside class="graph-inspector" id="graphInspector" aria-label="Selected node details" hidden></aside>
@@ -148,6 +162,7 @@
 </div>
 
 <script src="{{studioJSURL}}"></script>
+<script src="{{cytoscapeJSURL}}" defer></script>
 <script src="{{graphJSURL}}" defer></script>
 </body>
 </html>
