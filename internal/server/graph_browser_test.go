@@ -376,6 +376,78 @@ func TestBrowserEndToEnd_GraphLargeSkewedLayoutsAndControls(t *testing.T) {
 	}
 }
 
+type hierarchyQA struct {
+	Depth0Count     int     `json:"depth0Count"`
+	Depth1Count     int     `json:"depth1Count"`
+	Depth2PlusCount int     `json:"depth2PlusCount"`
+	Depth0AvgY      float64 `json:"depth0AvgY"`
+	Depth1AvgY      float64 `json:"depth1AvgY"`
+	Depth2PlusAvgY  float64 `json:"depth2PlusAvgY"`
+	OverlapPairs    int     `json:"overlapPairs"`
+}
+
+func readHierarchyQA(t *testing.T, c *cdpClient) hierarchyQA {
+	t.Helper()
+	raw := c.evalString(t, `(() => {
+		const el = document.getElementById("graphCanvas");
+		const cy = el && el._cyreg && el._cyreg.cy;
+		if (!cy) return JSON.stringify({});
+		const nodes = cy.nodes().toArray();
+		let overlaps = 0;
+		for (let i = 0; i < nodes.length; i++) {
+			const p1 = nodes[i].position();
+			const r1 = (nodes[i].data("size") || 14) / 2;
+			for (let j = i + 1; j < nodes.length; j++) {
+				const p2 = nodes[j].position();
+				const r2 = (nodes[j].data("size") || 14) / 2;
+				if (Math.hypot(p2.x - p1.x, p2.y - p1.y) < r1 + r2) {
+					overlaps += 1;
+				}
+			}
+		}
+		const comps = cy.elements().components();
+		comps.sort((a, b) => b.nodes().length - a.nodes().length);
+		const mainNodes = comps.length ? comps[0].nodes().toArray() : [];
+		mainNodes.sort((a, b) => (b.degree() - a.degree()) || (b.outdegree() - a.outdegree()) || a.id().localeCompare(b.id()));
+		const root = mainNodes[0];
+		const depth = Object.create(null);
+		if (root) {
+			depth[root.id()] = 0;
+			const q = [root];
+			while (q.length > 0) {
+				const u = q.shift();
+				for (const nb of u.neighborhood("node").toArray()) {
+					if (depth[nb.id()] !== undefined) continue;
+					depth[nb.id()] = depth[u.id()] + 1;
+					q.push(nb);
+				}
+			}
+		}
+		let d0 = 0, d1 = 0, d2 = 0, s0 = 0, s1 = 0, s2 = 0;
+		for (const n of mainNodes) {
+			const d = depth[n.id()];
+			const y = n.position().y;
+			if (d === 0) { d0++; s0 += y; }
+			else if (d === 1) { d1++; s1 += y; }
+			else if (d >= 2) { d2++; s2 += y; }
+		}
+		return JSON.stringify({
+			depth0Count: d0,
+			depth1Count: d1,
+			depth2PlusCount: d2,
+			depth0AvgY: d0 ? s0 / d0 : 0,
+			depth1AvgY: d1 ? s1 / d1 : 0,
+			depth2PlusAvgY: d2 ? s2 / d2 : 0,
+			overlapPairs: overlaps,
+		});
+	})()`)
+	var qa hierarchyQA
+	if err := json.Unmarshal([]byte(raw), &qa); err != nil {
+		t.Fatalf("unmarshal hierarchyQA %q: %v", raw, err)
+	}
+	return qa
+}
+
 func TestBrowserEndToEnd_LargeGraphVisualQA(t *testing.T) {
 	ctx := context.Background()
 	ts, eng, _ := setupTestServer(t)
@@ -422,7 +494,8 @@ func TestBrowserEndToEnd_LargeGraphVisualQA(t *testing.T) {
 		t.Fatalf("demo-large/cose: expected >= 7 distinct entity colors, got %d", mForce.DistinctColors)
 	}
 
-	// 2. Hierarchical (breadthfirst): rendered bounding box height >= 45% of canvas height.
+	// 2. Hierarchical (breadthfirst): true top-down wrapped tree with balanced aspect ratio,
+	// strict top-down depth flow (Depth 0 < Depth 1 < Depth 2+), and zero node overlap.
 	_ = c.evalString(t, `(() => {
 		const sel = document.getElementById("graphLayout");
 		sel.value = "breadthfirst";
@@ -434,9 +507,26 @@ func TestBrowserEndToEnd_LargeGraphVisualQA(t *testing.T) {
 	mHier := readGraphMetrics(t, c)
 	assertGraphFitsViewport(t, "demo-large/breadthfirst", mHier, 130)
 	hierHeightRatio := (mHier.BBY2 - mHier.BBY1) / mHier.CanvasHeight
+	hierWidthRatio := (mHier.BBX2 - mHier.BBX1) / mHier.CanvasWidth
 	if hierHeightRatio < 0.45 {
 		t.Fatalf("demo-large/breadthfirst: rendered height ratio %.2f (bbH=%.1f, canvasH=%.1f), want >= 0.45",
 			hierHeightRatio, mHier.BBY2-mHier.BBY1, mHier.CanvasHeight)
+	}
+	if hierWidthRatio < 0.45 {
+		t.Fatalf("demo-large/breadthfirst: rendered width ratio %.2f (bbW=%.1f, canvasW=%.1f), want >= 0.45",
+			hierWidthRatio, mHier.BBX2-mHier.BBX1, mHier.CanvasWidth)
+	}
+	qaHier := readHierarchyQA(t, c)
+	if qaHier.Depth0Count == 0 || qaHier.Depth1Count == 0 || qaHier.Depth2PlusCount == 0 {
+		t.Fatalf("demo-large/breadthfirst: expected populated depth tiers, got d0=%d d1=%d d2+=%d",
+			qaHier.Depth0Count, qaHier.Depth1Count, qaHier.Depth2PlusCount)
+	}
+	if !(qaHier.Depth0AvgY < qaHier.Depth1AvgY && qaHier.Depth1AvgY < qaHier.Depth2PlusAvgY) {
+		t.Fatalf("demo-large/breadthfirst: expected strict top-down flow Depth0(%.1f) < Depth1(%.1f) < Depth2+(%.1f)",
+			qaHier.Depth0AvgY, qaHier.Depth1AvgY, qaHier.Depth2PlusAvgY)
+	}
+	if qaHier.OverlapPairs != 0 {
+		t.Fatalf("demo-large/breadthfirst: expected 0 overlapping node pairs, got %d", qaHier.OverlapPairs)
 	}
 
 	// 3. Concentric: fits cleanly inside canvas with balanced aspect ratio and zero clipped nodes.
