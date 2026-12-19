@@ -213,11 +213,11 @@
         },
       },
       {
-        selector: "edge.show-label, edge.focused-edge",
+        selector: "edge.show-label, edge.focused-edge, edge.hover-edge",
         style: { label: "data(relation)" },
       },
       {
-        selector: "edge.focused-edge",
+        selector: "edge.focused-edge, edge.hover-edge",
         style: {
           width: 2.4,
           "line-color": c.text,
@@ -227,7 +227,7 @@
         },
       },
       {
-        selector: "node.focused-node",
+        selector: "node.focused-node, node.hover-node",
         style: {
           "border-width": 3,
           "border-color": c.text,
@@ -240,6 +240,10 @@
           "border-width": 3,
           "border-color": c.palette[0],
         },
+      },
+      {
+        selector: ".hover-dimmed",
+        style: { opacity: 0.24 },
       },
       {
         selector: ".dimmed",
@@ -299,8 +303,24 @@
     });
   }
 
+  function clearHoverHighlight() {
+    cy.elements().removeClass("hover-dimmed hover-node hover-edge");
+  }
+
+  function applyHoverHighlight(target) {
+    if (selectedId || !target || target.empty()) return;
+    cy.batch(() => {
+      cy.elements().removeClass("hover-dimmed hover-node hover-edge");
+      const hood = target.closedNeighborhood();
+      cy.elements().difference(hood).addClass("hover-dimmed");
+      hood.edges().addClass("hover-edge");
+      target.addClass("hover-node");
+    });
+  }
+
   function applyFocus(nodeId) {
     selectedId = nodeId || null;
+    clearHoverHighlight();
     cy.elements().removeClass("dimmed focused-node focused-edge");
     if (!selectedId) {
       if (inspectorEl) inspectorEl.hidden = true;
@@ -479,6 +499,7 @@
     cy.edges().toggleClass("show-label", cy.zoom() >= 1.25);
   });
   cy.on("mouseover", "node", (evt) => {
+    applyHoverHighlight(evt.target);
     if (!tooltipEl) return;
     const n = nodeMap[evt.target.id()];
     if (!n) return;
@@ -489,6 +510,7 @@
     tooltipEl.hidden = false;
   });
   cy.on("mouseout", "node", () => {
+    clearHoverHighlight();
     if (tooltipEl) tooltipEl.hidden = true;
   });
 
