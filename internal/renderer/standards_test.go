@@ -649,3 +649,57 @@ func TestWebStandards_BiomeCSSAndJSLint(t *testing.T) {
 		t.Fatalf("biome CSS/JS lint failed:\n%s", string(out))
 	}
 }
+
+func TestSelectDropdownChevronConsistency(t *testing.T) {
+	cssRaw, err := fs.ReadFile(renderer.EmbeddedAssetsFS(), "studio.css")
+	if err != nil {
+		t.Fatalf("read embedded studio.css: %v", err)
+	}
+	css := string(cssRaw)
+
+	selectors := []string{
+		".theme-select {",
+		".form-input.ssr-search-slug-select {",
+		".board-chapter-select {",
+		".graph-filter-select {",
+		".graph-ctrl-select {",
+	}
+	requiredProps := []string{
+		"appearance: none;",
+		"background-image: var(--select-chevron);",
+		"background-repeat: no-repeat;",
+		"background-position: right 9px center;",
+		"background-size: 12px 12px;",
+	}
+
+	for _, sel := range selectors {
+		found := false
+		search := css
+		for {
+			idx := strings.Index(search, sel)
+			if idx < 0 {
+				break
+			}
+			blockEnd := strings.Index(search[idx:], "}")
+			if blockEnd < 0 {
+				t.Fatalf("studio.css unclosed block for %q", sel)
+			}
+			block := search[idx : idx+blockEnd]
+			allOK := strings.Contains(block, "28px")
+			for _, prop := range requiredProps {
+				if !strings.Contains(block, prop) {
+					allOK = false
+					break
+				}
+			}
+			if allOK {
+				found = true
+				break
+			}
+			search = search[idx+blockEnd+1:]
+		}
+		if !found {
+			t.Errorf("studio.css selector %q missing unified chevron styling (appearance: none, --select-chevron, right 9px center, 12px 12px, 28px right padding)", sel)
+		}
+	}
+}
