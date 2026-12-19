@@ -250,3 +250,112 @@ func TestNormalizeAndValidateOntology_RejectsInvalidSlugs(t *testing.T) {
 		}
 	})
 }
+
+func TestOntology_EntityMentionCaseSensitiveAndCommonWordGuard(t *testing.T) {
+	eng, _ := setupTestEngine(t)
+	ctx := engine.WithAuthor(context.Background(), &store.Author{
+		ID:          "alice",
+		DisplayName: "Alice",
+		GitEmail:    "alice@example.com",
+	})
+
+	// Seed chapters: one with lowercase common prose words, one with capitalized entity mentions.
+	if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
+		Slug:            "01-lowercase-prose",
+		Title:           "Everyday Prose",
+		InitialMarkdown: "# Everyday Prose\n\nWe need a spark of creativity to prevent configuration drift. A linear regression with a stripe pattern and compass direction helps, while atlas gateway and postgresql handle quantumdb workloads.\n",
+		CommitMessage:   "Add lowercase prose chapter",
+	}); err != nil {
+		t.Fatalf("CreateChapter 01-lowercase-prose: %v", err)
+	}
+	if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
+		Slug:            "02-capitalized-mentions",
+		Title:           "Platform Architecture",
+		InitialMarkdown: "# Platform Architecture\n\nSpark launched a streaming job and Drift detected schema skew. Linear tracks issues, Stripe handles billing, Compass routes traffic, and QuantumDB stores vectors.\n",
+		CommitMessage:   "Add capitalized mentions chapter",
+	}); err != nil {
+		t.Fatalf("CreateChapter 02-capitalized-mentions: %v", err)
+	}
+
+	if _, err := eng.UpdateOntology(ctx, &engine.UpdateOntologyInput{
+		AddEntityTypes: []string{"project", "service"},
+		UpsertEntities: []engine.OntologyEntity{
+			{ID: "spark", Type: "project", Name: "Spark"},
+			{ID: "drift", Type: "project", Name: "Drift"},
+			{ID: "linear", Type: "service", Name: "Linear"},
+			{ID: "stripe", Type: "service", Name: "Stripe"},
+			{ID: "compass", Type: "service", Name: "Compass"},
+			{ID: "quantumdb", Type: "service", Name: "QuantumDB", CaseSensitive: true},
+			{ID: "atlas-gateway", Type: "service", Name: "Atlas Gateway"},
+			{ID: "postgresql", Type: "service", Name: "PostgreSQL"},
+		},
+		CommitMessage: "Seed ontology entities for case-sensitive mention guard test",
+	}); err != nil {
+		t.Fatalf("UpdateOntology: %v", err)
+	}
+
+	hasMention := func(chapterSlug, entityID string) bool {
+		res, err := eng.QueryGraph(ctx, &engine.QueryGraphInput{
+			NodeID:    "entity:" + entityID,
+			Depth:     1,
+			Direction: "inbound",
+		})
+		if err != nil {
+			t.Fatalf("QueryGraph(%s): %v", entityID, err)
+		}
+		wantFrom := "chapter:" + chapterSlug
+		for _, e := range res.Edges {
+			if e.FromID == wantFrom && e.ToID == "entity:"+entityID && e.Origin == store.GraphOriginEntityMention {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Short (<=5) and common-word entities must NOT match lowercase prose, MUST match capitalized mentions.
+	for _, id := range []string{"spark", "drift", "linear", "stripe", "compass"} {
+		if hasMention("01-lowercase-prose", id) {
+			t.Errorf("entity %q should NOT match lowercase prose in 01-lowercase-prose", id)
+		}
+		if !hasMention("02-capitalized-mentions", id) {
+			t.Errorf("entity %q SHOULD match capitalized mention in 02-capitalized-mentions", id)
+		}
+	}
+
+	// Explicit case_sensitive: true entity must NOT match lowercase "quantumdb", MUST match "QuantumDB".
+	if hasMention("01-lowercase-prose", "quantumdb") {
+		t.Errorf("case_sensitive entity quantumdb should NOT match lowercase prose")
+	}
+	if !hasMention("02-capitalized-mentions", "quantumdb") {
+		t.Errorf("case_sensitive entity quantumdb SHOULD match exact-case QuantumDB")
+	}
+
+	// Multi-word and distinctive entities continue matching case-insensitively.
+	for _, id := range []string{"atlas-gateway", "postgresql"} {
+		if !hasMention("01-lowercase-prose", id) {
+			t.Errorf("entity %q SHOULD match case-insensitively in 01-lowercase-prose", id)
+		}
+	}
+
+	// Backwards-compatibility: ONTOLOGY.json omits case_sensitive when false and preserves it when true.
+	readOnto, err := eng.ReadChapter(ctx, &engine.ReadChapterInput{Slug: "ONTOLOGY"})
+	if err != nil {
+		t.Fatalf("ReadChapter(ONTOLOGY): %v", err)
+	}
+	if !strings.Contains(readOnto.ContentMarkdown, `"case_sensitive": true`) {
+		t.Errorf("expected ONTOLOGY.json to serialize case_sensitive: true, got:\n%s", readOnto.ContentMarkdown)
+	}
+	if strings.Contains(readOnto.ContentMarkdown, `"case_sensitive": false`) {
+		t.Errorf("expected ONTOLOGY.json to omit case_sensitive when false, got:\n%s", readOnto.ContentMarkdown)
+	}
+
+	// Legacy ONTOLOGY.json without case_sensitive parses cleanly with default false.
+	legacyJSON := []byte(`{"schema_version":1,"entity_types":["service"],"relation_types":[],"entities":[{"id":"legacy","type":"service","name":"Legacy Service"}],"relations":[]}`)
+	parsed, err := engine.ParseAndValidateOntology(legacyJSON)
+	if err != nil {
+		t.Fatalf("ParseAndValidateOntology legacy JSON: %v", err)
+	}
+	if len(parsed.Entities) != 1 || parsed.Entities[0].CaseSensitive {
+		t.Fatalf("expected legacy entity CaseSensitive=false, got %+v", parsed.Entities)
+	}
+}
