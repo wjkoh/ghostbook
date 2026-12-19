@@ -3738,6 +3738,55 @@
     overflow: hidden;
   }
 
+  body.graph-fullscreen-open {
+    overflow: hidden;
+  }
+
+  .graph-canvas-panel.graph-expanded {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    margin: 0;
+    border-radius: 0;
+    border: 0;
+    background: var(--bg-page);
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+  }
+
+  .graph-canvas-panel.graph-expanded .graph-canvas-toolbar {
+    flex-shrink: 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px 8px 0 0;
+  }
+
+  .graph-canvas-panel.graph-expanded .graph-canvas-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-surface);
+    border-left: 1px solid var(--border-subtle);
+    border-right: 1px solid var(--border-subtle);
+    border-bottom: 1px solid var(--border-subtle);
+    border-radius: 0 0 8px 8px;
+  }
+
+  .graph-canvas-panel.graph-expanded .graph-canvas {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+  }
+
+  .graph-canvas-panel.graph-expanded .graph-inspector {
+    max-height: 32vh;
+    overflow-y: auto;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    margin-top: 8px;
+  }
+
   .graph-canvas-toolbar {
     display: flex;
     flex-wrap: wrap;
