@@ -252,21 +252,80 @@
     ];
   }
 
+  function buildConcentricLevels() {
+    const nodes = cy.nodes().toArray();
+    nodes.sort((a, b) => {
+      const diff = b.degree() - a.degree();
+      if (diff !== 0) return diff;
+      return a.id().localeCompare(b.id());
+    });
+    const ringById = Object.create(null);
+    let ring = 0;
+    let ringCount = 0;
+    let ringCap = 1;
+    for (const node of nodes) {
+      ringById[node.id()] = ring;
+      ringCount += 1;
+      if (ringCount >= ringCap) {
+        ring += 1;
+        ringCount = 0;
+        ringCap = ring * 6;
+      }
+    }
+    const maxRing = ringCount === 0 && ring > 0 ? ring - 1 : ring;
+    return { ringById, maxRing };
+  }
+
   function layoutOptions(name) {
+    const nodeCount = cy.nodes().length;
+    const compact = nodeCount > 40;
     if (name === "breadthfirst") {
-      return { name: "breadthfirst", directed: true, padding: 40, spacingFactor: 1.35, nodeDimensionsIncludeLabels: true, animate: true, animationDuration: 350 };
+      return {
+        name: "breadthfirst",
+        directed: true,
+        padding: 30,
+        spacingFactor: compact ? 0.95 : 1.25,
+        nodeDimensionsIncludeLabels: !compact,
+        avoidOverlap: true,
+        animate: true,
+        animationDuration: 350,
+      };
     }
     if (name === "concentric") {
-      return { name: "concentric", padding: 40, minNodeSpacing: 48, nodeDimensionsIncludeLabels: true, animate: true, animationDuration: 350 };
+      const { ringById, maxRing } = buildConcentricLevels();
+      const spacing = nodeCount > 80 ? 18 : nodeCount > 35 ? 24 : 36;
+      return {
+        name: "concentric",
+        padding: 30,
+        minNodeSpacing: spacing,
+        avoidOverlap: true,
+        equidistant: false,
+        nodeDimensionsIncludeLabels: !compact,
+        concentric: (node) => maxRing - (ringById[node.id()] || 0),
+        levelWidth: () => 1,
+        animate: true,
+        animationDuration: 350,
+      };
     }
-    return { name: "cose", padding: 44, animate: true, animationDuration: 350, nodeRepulsion: 16000, componentSpacing: 140, nodeOverlap: 40, idealEdgeLength: 130, nodeDimensionsIncludeLabels: true, randomize: false };
+    return {
+      name: "cose",
+      padding: 34,
+      animate: true,
+      animationDuration: 350,
+      nodeRepulsion: compact ? 6000 : 16000,
+      componentSpacing: compact ? 70 : 140,
+      nodeOverlap: compact ? 16 : 40,
+      idealEdgeLength: compact ? 80 : 130,
+      nodeDimensionsIncludeLabels: !compact,
+      randomize: false,
+    };
   }
 
   const cy = window.cytoscape({
     container,
     elements: [],
     style: buildStyle(),
-    minZoom: 0.2,
+    minZoom: 0.05,
     maxZoom: 3.5,
     wheelSensitivity: 0.25,
   });
@@ -452,6 +511,13 @@
     inspectorEl.hidden = false;
   }
 
+  function fitGraph(padding = 30) {
+    cy.resize();
+    if (cy.elements().length > 0) {
+      cy.fit(undefined, padding);
+    }
+  }
+
   function stopActiveLayout() {
     if (activeLayout) {
       activeLayout.stop();
@@ -461,8 +527,15 @@
 
   function runLayout(name) {
     stopActiveLayout();
-    activeLayout = cy.layout(layoutOptions(name));
-    activeLayout.run();
+    const layout = cy.layout(layoutOptions(name));
+    activeLayout = layout;
+    layout.one("layoutstop", () => {
+      if (activeLayout === layout) {
+        activeLayout = null;
+        fitGraph(30);
+      }
+    });
+    layout.run();
   }
 
   function rebuildGraph() {
@@ -505,9 +578,11 @@
     if (!n) return;
     tooltipEl.textContent = `${n.label} (${n.type})`;
     const pos = evt.target.renderedPosition();
-    tooltipEl.style.left = `${Math.max(8, pos.x + 12)}px`;
-    tooltipEl.style.top = `${Math.max(8, pos.y - 28)}px`;
     tooltipEl.hidden = false;
+    const maxLeft = Math.max(8, container.clientWidth - tooltipEl.offsetWidth - 8);
+    const maxTop = Math.max(8, container.clientHeight - tooltipEl.offsetHeight - 8);
+    tooltipEl.style.left = `${Math.min(maxLeft, Math.max(8, pos.x + 12))}px`;
+    tooltipEl.style.top = `${Math.min(maxTop, Math.max(8, pos.y - 28))}px`;
   });
   cy.on("mouseout", "node", () => {
     clearHoverHighlight();
@@ -545,7 +620,7 @@
   if (resetBtn) {
     resetBtn.addEventListener("click", () => {
       applyFocus(null);
-      cy.fit(undefined, 30);
+      fitGraph(30);
     });
   }
 

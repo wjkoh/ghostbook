@@ -46,10 +46,36 @@ type cdpMessage struct {
 	} `json:"error,omitempty"`
 }
 
+func findChromeBin() (string, error) {
+	if envBin := strings.TrimSpace(os.Getenv("CHROME_BIN")); envBin != "" {
+		if _, err := os.Stat(envBin); err == nil {
+			return envBin, nil
+		}
+	}
+	if _, err := os.Stat(macChromeBin); err == nil {
+		return macChromeBin, nil
+	}
+	for _, name := range []string{"google-chrome", "chromium", "chromium-browser"} {
+		if p, err := exec.LookPath(name); err == nil {
+			return p, nil
+		}
+	}
+	for _, pattern := range []string{
+		"/ms-playwright/chromium-*/chrome-linux/chrome",
+		"/root/.cache/ms-playwright/chromium-*/chrome-linux/chrome",
+	} {
+		if matches, err := filepath.Glob(pattern); err == nil && len(matches) > 0 {
+			return matches[0], nil
+		}
+	}
+	return "", fmt.Errorf("no Chrome/Chromium binary found (checked %s, PATH, and Playwright cache)", macChromeBin)
+}
+
 func startChromeCDP(t *testing.T, initialURL string) *cdpClient {
 	t.Helper()
-	if _, err := os.Stat(macChromeBin); err != nil {
-		t.Skipf("Google Chrome not found at %s: %v", macChromeBin, err)
+	chromeBin, err := findChromeBin()
+	if err != nil {
+		t.Skipf("Chrome/Chromium unavailable: %v", err)
 	}
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -60,8 +86,7 @@ func startChromeCDP(t *testing.T, initialURL string) *cdpClient {
 	_ = ln.Close()
 
 	userDataDir := filepath.Join(t.TempDir(), "chrome-profile")
-	cmd := exec.Command(
-		macChromeBin,
+	args := []string{
 		"--headless=new",
 		"--disable-gpu",
 		"--no-first-run",
@@ -71,8 +96,12 @@ func startChromeCDP(t *testing.T, initialURL string) *cdpClient {
 		"--window-size=1440,900",
 		fmt.Sprintf("--user-data-dir=%s", userDataDir),
 		fmt.Sprintf("--remote-debugging-port=%d", debugPort),
-		initialURL,
-	)
+	}
+	if os.Geteuid() == 0 {
+		args = append(args, "--no-sandbox")
+	}
+	args = append(args, initialURL)
+	cmd := exec.Command(chromeBin, args...)
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start chrome: %v", err)
 	}
