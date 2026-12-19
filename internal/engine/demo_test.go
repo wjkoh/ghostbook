@@ -141,6 +141,29 @@ func TestSeedDemoBook_PopulatesRichLineageTimelineAndIdempotency(t *testing.T) {
 		t.Fatalf("expected multi-author blame (Alice Chen & Bob Rivera) on Chapter 1, got %v", authorsSeen)
 	}
 
+	// Verify seeded src/ONTOLOGY.json is valid and has zero orphan entities
+	ontRaw, err := eng.ReadChapter(ctx, &engine.ReadChapterInput{Slug: "ONTOLOGY"})
+	if err != nil {
+		t.Fatalf("ReadChapter(ONTOLOGY): %v", err)
+	}
+	ontFile, err := engine.ParseAndValidateOntology([]byte(ontRaw.ContentMarkdown))
+	if err != nil {
+		t.Fatalf("ParseAndValidateOntology: %v", err)
+	}
+	if len(ontFile.Entities) == 0 || len(ontFile.Relations) == 0 {
+		t.Fatalf("expected non-empty demo ontology entities (%d) and relations (%d)", len(ontFile.Entities), len(ontFile.Relations))
+	}
+	connected := make(map[string]bool, len(ontFile.Entities))
+	for _, rel := range ontFile.Relations {
+		connected[rel.From] = true
+		connected[rel.To] = true
+	}
+	for _, ent := range ontFile.Entities {
+		if !connected[ent.ID] {
+			t.Fatalf("expected zero orphan ontology entities in demo book, found orphan %q", ent.ID)
+		}
+	}
+
 	// Verify idempotency when calling SeedDemoBook a second time on the same engine
 	res2, err := engine.SeedDemoBook(ctx, eng)
 	if err != nil {
