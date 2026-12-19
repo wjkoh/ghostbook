@@ -424,23 +424,216 @@
     });
   }
 
+  function buildHierarchicalPositions() {
+    const roots = selectHierarchyRoots().toArray();
+    const comps = cy.elements().components();
+    const rootByComp = new Map();
+    for (const r of roots) {
+      for (const comp of comps) {
+        if (comp.nodes().contains(r)) {
+          rootByComp.set(comp, r);
+          break;
+        }
+      }
+    }
+
+    const mainComps = [];
+    const orphanNodes = [];
+    for (const comp of comps) {
+      const compNodes = comp.nodes().toArray();
+      if (compNodes.length === 0) continue;
+      if (compNodes.length === 1) {
+        orphanNodes.push(compNodes[0]);
+      } else {
+        mainComps.push({
+          root: rootByComp.get(comp) || compNodes[0],
+          size: compNodes.length,
+        });
+      }
+    }
+    mainComps.sort((a, b) => b.size - a.size || a.root.id().localeCompare(b.root.id()));
+    orphanNodes.sort((a, b) => a.id().localeCompare(b.id()));
+
+    const cellX = 56;
+    const cellY = 56;
+    const clusterGap = 52;
+    const compGap = 96;
+    const tierStep = 150;
+    const positions = Object.create(null);
+
+    function sortNodes(list) {
+      list.sort((a, b) => {
+        const degDiff = b.degree() - a.degree();
+        if (degDiff !== 0) return degDiff;
+        const outDiff = b.outdegree() - a.outdegree();
+        if (outDiff !== 0) return outDiff;
+        return a.id().localeCompare(b.id());
+      });
+      return list;
+    }
+
+    let cursorX = 0;
+    let globalMaxY = 0;
+
+    for (const item of mainComps) {
+      const root = item.root;
+      const visited = new Set([root.id()]);
+      const depth = Object.create(null);
+      const parentId = Object.create(null);
+      const children = Object.create(null);
+      depth[root.id()] = 0;
+      parentId[root.id()] = null;
+      children[root.id()] = [];
+
+      const queue = [root];
+      while (queue.length > 0) {
+        const curr = queue.shift();
+        const currId = curr.id();
+        const outNeighbors = sortNodes(curr.outgoers("node").toArray());
+        const inNeighbors = sortNodes(curr.incomers("node").toArray());
+        for (const nb of outNeighbors.concat(inNeighbors)) {
+          const nbId = nb.id();
+          if (visited.has(nbId)) continue;
+          visited.add(nbId);
+          depth[nbId] = depth[currId] + 1;
+          parentId[nbId] = currId;
+          children[nbId] = [];
+          children[currId].push(nb);
+          queue.push(nb);
+        }
+      }
+
+      const depth1Nodes = children[root.id()] || [];
+      const branchHubs = [];
+      const directLeaves = [];
+      for (const n of depth1Nodes) {
+        if ((children[n.id()] || []).length > 0) {
+          branchHubs.push(n);
+        } else {
+          directLeaves.push(n);
+        }
+      }
+
+      const directLeafRows = directLeaves.length === 0 ? 0 : directLeaves.length <= 6 ? 1 : Math.min(3, Math.ceil(directLeaves.length / 8));
+      const directLeafCols = directLeafRows === 0 ? 0 : Math.ceil(directLeaves.length / directLeafRows);
+      const depth1Y = tierStep;
+      const depth2StartY = Math.max(tierStep * 2, depth1Y + Math.max(1, directLeafRows) * cellY + 56);
+
+      const slots = [];
+      for (const hub of branchHubs) {
+        const descendants = [];
+        const stack = [...(children[hub.id()] || [])];
+        while (stack.length > 0) {
+          const d = stack.shift();
+          descendants.push(d);
+          for (const ch of children[d.id()] || []) {
+            stack.push(ch);
+          }
+        }
+        descendants.sort((a, b) => {
+          const dDiff = depth[a.id()] - depth[b.id()];
+          if (dDiff !== 0) return dDiff;
+          const pA = parentId[a.id()] || "";
+          const pB = parentId[b.id()] || "";
+          if (pA !== pB) return pA.localeCompare(pB);
+          const degDiff = b.degree() - a.degree();
+          if (degDiff !== 0) return degDiff;
+          return a.id().localeCompare(b.id());
+        });
+
+        const cols = descendants.length <= 1 ? 1 : descendants.length <= 4 ? 2 : descendants.length <= 12 ? 3 : 4;
+        const rows = Math.ceil(descendants.length / cols);
+        const gridW = Math.max(0, (cols - 1) * cellX);
+        slots.push({
+          kind: "branch",
+          hub,
+          descendants,
+          cols,
+          rows,
+          width: Math.max(cellX, gridW) + clusterGap,
+        });
+      }
+
+      if (directLeaves.length > 0) {
+        const gridW = Math.max(0, (directLeafCols - 1) * cellX);
+        slots.push({
+          kind: "leaves",
+          leaves: directLeaves,
+          cols: directLeafCols,
+          rows: directLeafRows,
+          width: Math.max(cellX, gridW) + clusterGap,
+        });
+      }
+
+      let compWidth = 0;
+      for (const s of slots) compWidth += s.width;
+      if (compWidth === 0) compWidth = cellX;
+
+      const rootX = cursorX + compWidth / 2;
+      positions[root.id()] = { x: rootX, y: 0 };
+
+      let slotX = cursorX;
+      for (const s of slots) {
+        const centerX = slotX + s.width / 2;
+        if (s.kind === "branch") {
+          positions[s.hub.id()] = { x: centerX, y: depth1Y };
+          if (depth1Y > globalMaxY) globalMaxY = depth1Y;
+          for (let i = 0; i < s.descendants.length; i++) {
+            const col = i % s.cols;
+            const row = Math.floor(i / s.cols);
+            const rowLen = row === s.rows - 1 && s.descendants.length % s.cols !== 0 ? s.descendants.length % s.cols : s.cols;
+            const x = centerX + (col - (rowLen - 1) / 2) * cellX;
+            const y = depth2StartY + row * cellY;
+            positions[s.descendants[i].id()] = { x, y };
+            if (y > globalMaxY) globalMaxY = y;
+          }
+        } else {
+          for (let i = 0; i < s.leaves.length; i++) {
+            const col = i % s.cols;
+            const row = Math.floor(i / s.cols);
+            const rowLen = row === s.rows - 1 && s.leaves.length % s.cols !== 0 ? s.leaves.length % s.cols : s.cols;
+            const x = centerX + (col - (rowLen - 1) / 2) * cellX;
+            const y = depth1Y + row * cellY;
+            positions[s.leaves[i].id()] = { x, y };
+            if (y > globalMaxY) globalMaxY = y;
+          }
+        }
+        slotX += s.width;
+      }
+
+      cursorX += compWidth + compGap;
+    }
+
+    if (orphanNodes.length > 0) {
+      const cols = Math.max(4, Math.ceil(Math.sqrt(orphanNodes.length)));
+      const rows = Math.ceil(orphanNodes.length / cols);
+      const totalMainW = cursorX > 0 ? cursorX - compGap : cols * cellX;
+      const centerX = totalMainW / 2;
+      const startY = mainComps.length > 0 ? globalMaxY + 88 : 0;
+      for (let i = 0; i < orphanNodes.length; i++) {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const rowLen = row === rows - 1 && orphanNodes.length % cols !== 0 ? orphanNodes.length % cols : cols;
+        positions[orphanNodes[i].id()] = {
+          x: centerX + (col - (rowLen - 1) / 2) * cellX,
+          y: startY + row * cellY,
+        };
+      }
+    }
+
+    return positions;
+  }
+
   function layoutOptions(name) {
     const nodeCount = cy.nodes().length;
     const compact = nodeCount > 40;
-    const wide = nodeCount > 35;
     if (name === "breadthfirst") {
-      const roots = wide ? selectHierarchyRoots() : undefined;
+      const positions = buildHierarchicalPositions();
       return {
-        name: "breadthfirst",
-        directed: !wide,
-        circle: wide,
-        roots,
-        padding: 32,
-        spacingFactor: wide ? 1.55 : 1.3,
-        nodeDimensionsIncludeLabels: !compact,
-        avoidOverlap: true,
-        grid: false,
-        maximal: false,
+        name: "preset",
+        positions: (node) => positions[node.id()] || { x: 0, y: 0 },
+        padding: 36,
+        fit: true,
         animate: true,
         animationDuration: 350,
       };
