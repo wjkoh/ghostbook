@@ -132,6 +132,9 @@ type graphMetrics struct {
 	MinZoom         float64 `json:"minZoom"`
 	RingCount       int     `json:"ringCount"`
 	MaxRingFraction float64 `json:"maxRingFraction"`
+	AvgEdgeLen      float64 `json:"avgEdgeLen"`
+	AvgNodeDiam     float64 `json:"avgNodeDiam"`
+	DistinctColors  int     `json:"distinctColors"`
 }
 
 func readGraphMetrics(t *testing.T, c *cdpClient) graphMetrics {
@@ -141,17 +144,28 @@ func readGraphMetrics(t *testing.T, c *cdpClient) graphMetrics {
 		const cy = el && el._cyreg && el._cyreg.cy;
 		if (!cy) return JSON.stringify({ nodeCount: 0 });
 		const nodes = cy.nodes();
+		const edges = cy.edges();
 		let finite = true;
 		const coordSet = new Set();
+		const colorSet = new Set();
 		const positions = [];
-		let sumX = 0, sumY = 0;
+		let sumX = 0, sumY = 0, sumDiam = 0;
 		nodes.forEach((n) => {
 			const p = n.position();
 			if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) finite = false;
 			coordSet.add(Math.round(p.x) + "," + Math.round(p.y));
+			const col = n.data("color");
+			if (col) colorSet.add(col);
+			sumDiam += n.renderedWidth();
 			positions.push(p);
 			sumX += p.x;
 			sumY += p.y;
+		});
+		let sumEdgeLen = 0;
+		edges.forEach((e) => {
+			const s = e.source().renderedPosition();
+			const t = e.target().renderedPosition();
+			sumEdgeLen += Math.hypot(t.x - s.x, t.y - s.y);
 		});
 		const cx = positions.length ? sumX / positions.length : 0;
 		const cyCenter = positions.length ? sumY / positions.length : 0;
@@ -171,7 +185,7 @@ func readGraphMetrics(t *testing.T, c *cdpClient) graphMetrics {
 		const bb = cy.elements().renderedBoundingBox({ includeLabels: false, includeOverlays: false });
 		return JSON.stringify({
 			nodeCount: nodes.length,
-			edgeCount: cy.edges().length,
+			edgeCount: edges.length,
 			finiteCoords: finite,
 			distinctCoords: coordSet.size,
 			canvasWidth: cy.width(),
@@ -184,6 +198,9 @@ func readGraphMetrics(t *testing.T, c *cdpClient) graphMetrics {
 			minZoom: cy.minZoom(),
 			ringCount: ringCounts.length,
 			maxRingFraction: nodes.length ? maxRing / nodes.length : 0,
+			avgEdgeLen: edges.length ? sumEdgeLen / edges.length : 0,
+			avgNodeDiam: nodes.length ? sumDiam / nodes.length : 0,
+			distinctColors: colorSet.size,
 		});
 	})()`)
 	var m graphMetrics
@@ -347,6 +364,102 @@ func TestBrowserEndToEnd_GraphLargeSkewedLayoutsAndControls(t *testing.T) {
 		return document.documentElement.getAttribute("data-theme");
 	})()`)
 	time.Sleep(150 * time.Millisecond)
+
+	if len(c.consoleErrors) > 0 {
+		t.Fatalf("unexpected console errors: %v", c.consoleErrors)
+	}
+	if len(c.pageExceptions) > 0 {
+		t.Fatalf("unexpected page exceptions: %v", c.pageExceptions)
+	}
+	if len(c.badHTTPResponses) > 0 {
+		t.Fatalf("unexpected bad HTTP responses: %v", c.badHTTPResponses)
+	}
+}
+
+func TestBrowserEndToEnd_LargeGraphVisualQA(t *testing.T) {
+	ctx := context.Background()
+	ts, eng, _ := setupTestServer(t)
+
+	if _, err := engine.SeedLargeDemoBook(ctx, eng); err != nil {
+		t.Fatalf("SeedLargeDemoBook: %v", err)
+	}
+
+	c := startChromeCDP(t, ts.URL+"/graph")
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		ready := c.evalString(t, `(() => {
+			const el = document.getElementById("graphCanvas");
+			const cy = el && el._cyreg && el._cyreg.cy;
+			return String(Boolean(cy && cy.nodes().length >= 130));
+		})()`)
+		if ready == "true" {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	time.Sleep(800 * time.Millisecond)
+
+	// 1. Force (cose): average rendered edge length >= 4.5x average rendered node diameter.
+	_ = c.evalString(t, `(() => {
+		const sel = document.getElementById("graphLayout");
+		sel.value = "cose";
+		sel.dispatchEvent(new Event("change", { bubbles: true }));
+		return sel.value;
+	})()`)
+	time.Sleep(900 * time.Millisecond)
+
+	mForce := readGraphMetrics(t, c)
+	assertGraphFitsViewport(t, "demo-large/cose", mForce, 130)
+	if mForce.AvgNodeDiam <= 0 {
+		t.Fatalf("demo-large/cose: invalid avgNodeDiam=%.2f", mForce.AvgNodeDiam)
+	}
+	edgeToNodeRatio := mForce.AvgEdgeLen / mForce.AvgNodeDiam
+	if edgeToNodeRatio < 4.5 {
+		t.Fatalf("demo-large/cose: avg edge length / avg node diameter = %.2f (avgEdge=%.1f, avgDiam=%.1f), want >= 4.5",
+			edgeToNodeRatio, mForce.AvgEdgeLen, mForce.AvgNodeDiam)
+	}
+	if mForce.DistinctColors < 7 {
+		t.Fatalf("demo-large/cose: expected >= 7 distinct entity colors, got %d", mForce.DistinctColors)
+	}
+
+	// 2. Hierarchical (breadthfirst): rendered bounding box height >= 45% of canvas height.
+	_ = c.evalString(t, `(() => {
+		const sel = document.getElementById("graphLayout");
+		sel.value = "breadthfirst";
+		sel.dispatchEvent(new Event("change", { bubbles: true }));
+		return sel.value;
+	})()`)
+	time.Sleep(800 * time.Millisecond)
+
+	mHier := readGraphMetrics(t, c)
+	assertGraphFitsViewport(t, "demo-large/breadthfirst", mHier, 130)
+	hierHeightRatio := (mHier.BBY2 - mHier.BBY1) / mHier.CanvasHeight
+	if hierHeightRatio < 0.45 {
+		t.Fatalf("demo-large/breadthfirst: rendered height ratio %.2f (bbH=%.1f, canvasH=%.1f), want >= 0.45",
+			hierHeightRatio, mHier.BBY2-mHier.BBY1, mHier.CanvasHeight)
+	}
+
+	// 3. Concentric: fits cleanly inside canvas with balanced aspect ratio and zero clipped nodes.
+	_ = c.evalString(t, `(() => {
+		const sel = document.getElementById("graphLayout");
+		sel.value = "concentric";
+		sel.dispatchEvent(new Event("change", { bubbles: true }));
+		return sel.value;
+	})()`)
+	time.Sleep(800 * time.Millisecond)
+
+	mConc := readGraphMetrics(t, c)
+	assertGraphFitsViewport(t, "demo-large/concentric", mConc, 130)
+	concW := mConc.BBX2 - mConc.BBX1
+	concH := mConc.BBY2 - mConc.BBY1
+	if concH <= 0 {
+		t.Fatalf("demo-large/concentric: invalid rendered height %.1f", concH)
+	}
+	aspect := concW / concH
+	if aspect < 0.55 || aspect > 1.8 {
+		t.Fatalf("demo-large/concentric: unbalanced aspect ratio %.2f (%.1fx%.1f), want [0.55, 1.8]",
+			aspect, concW, concH)
+	}
 
 	if len(c.consoleErrors) > 0 {
 		t.Fatalf("unexpected console errors: %v", c.consoleErrors)
