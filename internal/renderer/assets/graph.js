@@ -31,7 +31,7 @@
   const PALETTE_LIGHT = ["#1d4ed8", "#046c4e", "#6d28d9", "#9a4708", "#b91c1c", "#0f766e", "#4338ca"];
   const PALETTE_DARK = ["#60a5fa", "#34d399", "#a78bfa", "#fbbf24", "#f87171", "#2dd4bf", "#818cf8"];
 
-  const SHAPE_MAP = {
+  const SHAPE_MAP = Object.assign(Object.create(null), {
     regulator: "hexagon",
     decision: "diamond",
     system: "round-rectangle",
@@ -42,7 +42,7 @@
     initiative: "barrel",
     product: "barrel",
     chapter: "rectangle",
-  };
+  });
 
   function isDark() {
     const t = document.documentElement.getAttribute("data-theme");
@@ -108,13 +108,10 @@
     const e = rawEdges[i];
     if (!nodeMap[e.from_id] || !nodeMap[e.to_id] || e.from_id === e.to_id) continue;
     allEdges.push({
-      id: `e_${i}`,
       source: e.from_id,
       target: e.to_id,
       relation: e.relation_type || "",
-      origin: e.origin || "",
       sourceSlug: e.source_slug || "",
-      sourceAnchor: e.source_anchor || "",
       note: e.note || "",
     });
   }
@@ -123,6 +120,7 @@
   let showChapters = !hasEntities;
   let hideOrphans = false;
   let selectedId = null;
+  let activeLayout = null;
 
   if (showChaptersEl) {
     showChaptersEl.checked = showChapters;
@@ -163,11 +161,9 @@
     for (const e of finalEdges) {
       elements.push({
         data: {
-          id: e.id,
           source: e.source,
           target: e.target,
           relation: e.relation,
-          origin: e.origin,
         },
       });
     }
@@ -369,7 +365,14 @@
     }
 
     const rels = allEdges.filter((e) => e.source === node.id || e.target === node.id);
-    if (rels.length > 0) {
+    const actionableRels = rels.filter((e) => {
+      const otherId = e.source === node.id ? e.target : e.source;
+      const other = nodeMap[otherId];
+      if (!other) return false;
+      const el = cy.getElementById(other.id);
+      return (el && !el.empty()) || (other.kind === "chapter" && Boolean(other.slug));
+    });
+    if (actionableRels.length > 0) {
       const sec = document.createElement("div");
       sec.className = "graph-inspector-section";
       const lbl = document.createElement("div");
@@ -377,10 +380,9 @@
       lbl.textContent = "Relations";
       const ul = document.createElement("ul");
       ul.className = "graph-inspector-relations";
-      for (const e of rels) {
+      for (const e of actionableRels) {
         const otherId = e.source === node.id ? e.target : e.source;
         const other = nodeMap[otherId];
-        if (!other) continue;
         const li = document.createElement("li");
         const dir = e.source === node.id ? `→ ${e.relation} → ` : `← ${e.relation} ← `;
         li.append(document.createTextNode(dir));
@@ -393,6 +395,8 @@
           if (el && !el.empty()) {
             applyFocus(other.id);
             cy.animate({ center: { eles: el } }, { duration: 250 });
+          } else if (other.kind === "chapter" && other.slug) {
+            window.location.assign(`/chapters/${encodeURIComponent(other.slug)}`);
           }
         });
         li.append(btn);
@@ -428,14 +432,28 @@
     inspectorEl.hidden = false;
   }
 
+  function stopActiveLayout() {
+    if (activeLayout) {
+      activeLayout.stop();
+      activeLayout = null;
+    }
+  }
+
+  function runLayout(name) {
+    stopActiveLayout();
+    activeLayout = cy.layout(layoutOptions(name));
+    activeLayout.run();
+  }
+
   function rebuildGraph() {
+    stopActiveLayout();
     const { elements, finalNodes } = buildElements();
     cy.elements().remove();
     cy.add(elements);
     renderLegend(finalNodes);
     applySearchHighlight();
     const layoutName = layoutEl ? layoutEl.value : "cose";
-    cy.layout(layoutOptions(layoutName)).run();
+    runLayout(layoutName);
     if (selectedId && !cy.getElementById(selectedId).empty()) {
       applyFocus(selectedId);
     } else {
@@ -488,7 +506,7 @@
   }
   if (layoutEl) {
     layoutEl.addEventListener("change", () => {
-      cy.layout(layoutOptions(layoutEl.value)).run();
+      runLayout(layoutEl.value);
     });
   }
   if (focusDepthEl) {
