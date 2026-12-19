@@ -125,7 +125,7 @@
 
   const hasEntities = allNodes.some((n) => n.kind === "entity");
   let showChapters = !hasEntities || urlParams.get("chapters") === "1" || urlParams.get("chapters") === "true";
-  let hideOrphans = urlParams.get("orphans") === "1" || urlParams.get("orphans") === "true";
+  let hideOrphans = urlParams.get("hide_orphans") === "1" || urlParams.get("hide_orphans") === "true";
   let selectedId = null;
   let activeLayout = null;
 
@@ -207,7 +207,7 @@
         },
       },
       {
-        selector: "node.show-label, node.hub-label, node.focused-node, node.hover-node, node.search-hit, node.neighbor-label",
+        selector: "node.show-label, node.hub-label, node.focused-node, node.hover-node, node.search-hit, node.hover-neighbor-label, node.focus-neighbor-label",
         style: {
           label: "data(label)",
         },
@@ -449,17 +449,17 @@
   }
 
   function clearHoverHighlight() {
-    cy.elements().removeClass("hover-dimmed hover-node hover-edge neighbor-label");
+    cy.elements().removeClass("hover-dimmed hover-node hover-edge hover-neighbor-label");
   }
 
   function applyHoverHighlight(target) {
     if (selectedId || !target || target.empty()) return;
     cy.batch(() => {
-      cy.elements().removeClass("hover-dimmed hover-node hover-edge neighbor-label");
+      cy.elements().removeClass("hover-dimmed hover-node hover-edge hover-neighbor-label");
       const hood = target.closedNeighborhood();
       cy.elements().difference(hood).addClass("hover-dimmed");
       hood.edges().addClass("hover-edge");
-      hood.nodes().addClass("neighbor-label");
+      hood.nodes().addClass("hover-neighbor-label");
       target.addClass("hover-node");
     });
   }
@@ -467,7 +467,7 @@
   function applyFocus(nodeId) {
     selectedId = nodeId || null;
     clearHoverHighlight();
-    cy.elements().removeClass("dimmed focused-node focused-edge neighbor-label");
+    cy.elements().removeClass("dimmed focused-node focused-edge focus-neighbor-label");
     if (!selectedId) {
       if (inspectorEl) inspectorEl.hidden = true;
       return;
@@ -484,10 +484,10 @@
       if (depth === "2") hood = hood.closedNeighborhood();
       cy.elements().difference(hood).addClass("dimmed");
       hood.edges().addClass("focused-edge");
-      hood.nodes().addClass("neighbor-label");
+      hood.nodes().addClass("focus-neighbor-label");
     } else {
       target.connectedEdges().addClass("focused-edge");
-      target.closedNeighborhood().nodes().addClass("neighbor-label");
+      target.closedNeighborhood().nodes().addClass("focus-neighbor-label");
     }
     target.addClass("focused-node");
     renderInspector(nodeMap[selectedId]);
