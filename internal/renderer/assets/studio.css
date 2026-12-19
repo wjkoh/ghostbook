@@ -3825,7 +3825,7 @@
   .graph-canvas {
     display: block;
     width: 100%;
-    height: clamp(360px, 60vh, 560px);
+    height: clamp(400px, 66vh, 660px);
     min-height: 360px;
     cursor: grab;
     touch-action: none;
