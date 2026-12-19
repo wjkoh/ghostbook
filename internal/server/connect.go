@@ -32,6 +32,8 @@ func toConnectError(err error) error {
 		return connect.NewError(connect.CodeDeadlineExceeded, err)
 	case errors.Is(err, engine.ErrInvalidSlug), errors.Is(err, engine.ErrInvalidArgument):
 		return connect.NewError(connect.CodeInvalidArgument, err)
+	case errors.Is(err, engine.ErrPermissionDenied):
+		return connect.NewError(connect.CodePermissionDenied, err)
 	case errors.Is(err, engine.ErrNotFound), errors.Is(err, store.ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, err)
 	case errors.Is(err, engine.ErrPatchNotFound), errors.Is(err, engine.ErrPatchAmbiguous), errors.Is(err, engine.ErrRevisionConflict):

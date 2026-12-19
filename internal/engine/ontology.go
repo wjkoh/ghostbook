@@ -294,6 +294,9 @@ func (e *BookEngine) loadOntologyLocked() (*OntologyFile, bool, error) {
 
 // QueryGraph resolves nodes, backlinks, outbound links, and bounded 1-3 hop neighborhoods from SQLite.
 func (e *BookEngine) QueryGraph(ctx context.Context, in *QueryGraphInput) (*QueryGraphOutput, error) {
+	if err := e.authorizeRead(ctx); err != nil {
+		return nil, err
+	}
 	if in == nil {
 		in = &QueryGraphInput{}
 	}
@@ -322,6 +325,9 @@ func (e *BookEngine) QueryGraph(ctx context.Context, in *QueryGraphInput) (*Quer
 func (e *BookEngine) UpdateOntology(ctx context.Context, in *UpdateOntologyInput) (*UpdateOntologyOutput, error) {
 	if in == nil {
 		return nil, fmt.Errorf("%w: nil input", ErrInvalidArgument)
+	}
+	if err := e.authorizeWriteOntology(ctx); err != nil {
+		return nil, err
 	}
 	commitMsg := strings.TrimSpace(in.CommitMessage)
 	if commitMsg == "" {

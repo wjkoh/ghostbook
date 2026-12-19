@@ -17,19 +17,19 @@ import (
 // fails this test until CurrentSchemaVersion is bumped, a transactional additive migration is added
 // in internal/store/migrations.go, and a frozen prior-version upgrade fixture is added below.
 func TestSchemaSQLMatchesCurrentSchemaVersion(t *testing.T) {
-	const expectedV2SchemaHash = "348f1385a60499650d4376ce483ab1759ff276e674588279a901b74a3168e071"
-	if store.CurrentSchemaVersion != 2 {
+	const expectedV3SchemaHash = "274015a88cde0e0509f6f11c10caf8eeb4fd914c7067dadb13eb059cd3983660"
+	if store.CurrentSchemaVersion != 3 {
 		t.Fatalf("CurrentSchemaVersion changed to %d: add a frozen v%d fixture to upgrade_compat_test.go and update expected hash",
 			store.CurrentSchemaVersion, store.CurrentSchemaVersion-1)
 	}
-	if got := store.SchemaSQLHash(); got != expectedV2SchemaHash {
+	if got := store.SchemaSQLHash(); got != expectedV3SchemaHash {
 		t.Fatalf("internal/store/schema.sql changed (sha256=%s, expected=%s) without bumping CurrentSchemaVersion!\n"+
 			"To preserve backward compatibility for existing deployments:\n"+
 			"  1. Increment CurrentSchemaVersion in internal/store/migrations.go\n"+
 			"  2. Add an additive transactional migration entry to schemaMigrations\n"+
 			"  3. Add a frozen prior-version fixture test in internal/store/upgrade_compat_test.go\n"+
-			"  4. Update expectedV2SchemaHash (or latest schema hash) in TestSchemaSQLMatchesCurrentSchemaVersion",
-			got, expectedV2SchemaHash)
+			"  4. Update expectedV3SchemaHash (or latest schema hash) in TestSchemaSQLMatchesCurrentSchemaVersion",
+			got, expectedV3SchemaHash)
 	}
 }
 
@@ -140,7 +140,7 @@ PRAGMA user_version = 0;
 	}
 
 	// Verify automatic pre-migration backup was created and preserved the untouched v0 snapshot
-	backupPath := dbPath + ".pre-v2.bak"
+	backupPath := dbPath + ".pre-v3.bak"
 	if _, err := os.Stat(backupPath); err != nil {
 		t.Fatalf("expected pre-migration backup at %s: %v", backupPath, err)
 	}
@@ -415,5 +415,82 @@ func TestStoreHardening_StaleAliasRevocationRotationBackupModeAndTestResendGuard
 		if n.Enabled() {
 			t.Fatalf("expected AlertNotifier to disable non-loopback endpoint %q during go test", blockedEP)
 		}
+	}
+}
+
+func TestUpgradeCompatibility_V2ToV3_AddsAuthorScopeColumns(t *testing.T) {
+	ctx := context.Background()
+	tmp := t.TempDir()
+	dbPath := filepath.Join(tmp, "v2_frozen.db")
+
+	rawDB := openRawSQLite(t, dbPath)
+	v2DDL := `
+CREATE TABLE authors (
+    id                TEXT PRIMARY KEY,
+    display_name      TEXT NOT NULL,
+    git_email         TEXT NOT NULL UNIQUE,
+    role_badge        TEXT NOT NULL DEFAULT 'Co-Author',
+    secret_key        TEXT NOT NULL DEFAULT '',
+    revoked           INTEGER NOT NULL DEFAULT 0,
+    invite_sent_at    TEXT NOT NULL DEFAULT '',
+    invite_message_id TEXT NOT NULL DEFAULT '',
+    created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+CREATE TABLE auth_tokens (
+    token_hash      TEXT PRIMARY KEY,
+    raw_identifier  TEXT NOT NULL,
+    author_id       TEXT NOT NULL REFERENCES authors(id),
+    client_label    TEXT NOT NULL,
+    revoked         INTEGER NOT NULL DEFAULT 0,
+    last_used_at    TEXT,
+    created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+PRAGMA user_version = 2;
+`
+	if _, err := rawDB.Exec(v2DDL); err != nil {
+		t.Fatalf("seed v2 schema: %v", err)
+	}
+	secret := "0123456789abcdef0123456789abcdef"
+	if _, err := rawDB.Exec(`INSERT INTO authors (id, display_name, git_email, role_badge, secret_key) VALUES ('alice', 'Alice Chen', 'alice@example.com', 'Lead', ?)`, secret); err != nil {
+		t.Fatalf("insert v2 author: %v", err)
+	}
+	if _, err := rawDB.Exec(`INSERT INTO auth_tokens (token_hash, raw_identifier, author_id, client_label) VALUES (?, 'alice@example.com:redacted', 'alice', 'Alice Chen (alice)')`, store.HashToken("alice@example.com:"+secret)); err != nil {
+		t.Fatalf("insert v2 token: %v", err)
+	}
+	_ = rawDB.Close()
+
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatalf("Open v2 db: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	ver, err := st.SchemaVersion()
+	if err != nil || ver != store.CurrentSchemaVersion {
+		t.Fatalf("expected upgraded schema version %d, got %d (err=%v)", store.CurrentSchemaVersion, ver, err)
+	}
+
+	// Legacy v2 author retains full backwards-compatible access (empty scopes).
+	alice, err := st.Authenticate(ctx, "alice@example.com:"+secret)
+	if err != nil {
+		t.Fatalf("Authenticate legacy alice: %v", err)
+	}
+	if len(alice.Scopes) != 0 || !alice.CanRead() || !alice.CanWriteChapter("01-intro") || !alice.CanWriteOntology() {
+		t.Fatalf("expected legacy v2 author to retain full access, got scopes=%v prefixes=%v", alice.Scopes, alice.AllowedChapterPrefixes)
+	}
+
+	// New scoped author persists scopes and allowed_chapter_prefixes cleanly.
+	scout, err := st.UpsertAuthor(ctx, store.AuthorConfig{
+		ID:                     "scout",
+		DisplayName:            "Scout Agent",
+		Email:                  "scout@example.com",
+		Scopes:                 []string{store.ScopeRead},
+		AllowedChapterPrefixes: []string{"briefing-"},
+	})
+	if err != nil {
+		t.Fatalf("UpsertAuthor scoped scout: %v", err)
+	}
+	if !scout.CanRead() || scout.CanWriteChapter("briefing-01") || scout.CanWriteOntology() {
+		t.Fatalf("unexpected scout permissions: scopes=%v prefixes=%v", scout.Scopes, scout.AllowedChapterPrefixes)
 	}
 }

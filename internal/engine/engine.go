@@ -26,6 +26,7 @@ var (
 	ErrInvalidSlug      = errors.New("invalid chapter slug: only lowercase alphanumeric and hyphens allowed")
 	ErrInvalidArgument  = errors.New("invalid argument")
 	ErrNotFound         = errors.New("chapter or revision not found")
+	ErrPermissionDenied = errors.New("permission denied")
 	ErrPatchNotFound    = errors.New("patch conflict: old_text not found in chapter (re-read chapter to get latest text)")
 	ErrPatchAmbiguous   = errors.New("patch ambiguous: old_text appears multiple times in chapter (include more surrounding context lines)")
 	ErrRevisionConflict = errors.New("optimistic lock conflict: expected_revision_sha does not match current chapter revision")
@@ -418,7 +419,45 @@ func (e *BookEngine) resolveEffectiveAuthor(ctx context.Context, override string
 	}
 }
 
-func (e *BookEngine) GetTableOfContents(_ context.Context, _ *GetTableOfContentsInput) (*GetTableOfContentsOutput, error) {
+func (e *BookEngine) authorizeRead(ctx context.Context) error {
+	if a := AuthorFromContext(ctx); a != nil && !a.CanRead() {
+		return fmt.Errorf("%w: author %q lacks required scope %q", ErrPermissionDenied, a.ID, store.ScopeRead)
+	}
+	return nil
+}
+
+func (e *BookEngine) authorizeWriteChapter(ctx context.Context, slugs ...string) error {
+	a := AuthorFromContext(ctx)
+	if a == nil {
+		return nil
+	}
+	if !a.HasScope(store.ScopeWriteChapters) {
+		return fmt.Errorf("%w: author %q lacks required scope %q", ErrPermissionDenied, a.ID, store.ScopeWriteChapters)
+	}
+	for _, slug := range slugs {
+		clean := strings.TrimSpace(slug)
+		if clean == "" {
+			continue
+		}
+		if !a.CanWriteChapter(clean) {
+			return fmt.Errorf("%w: author %q is not permitted to write chapter %q (allowed prefixes: %s)",
+				ErrPermissionDenied, a.ID, clean, strings.Join(a.AllowedChapterPrefixes, ", "))
+		}
+	}
+	return nil
+}
+
+func (e *BookEngine) authorizeWriteOntology(ctx context.Context) error {
+	if a := AuthorFromContext(ctx); a != nil && !a.CanWriteOntology() {
+		return fmt.Errorf("%w: author %q lacks required scope %q", ErrPermissionDenied, a.ID, store.ScopeWriteOntology)
+	}
+	return nil
+}
+
+func (e *BookEngine) GetTableOfContents(ctx context.Context, _ *GetTableOfContentsInput) (*GetTableOfContentsOutput, error) {
+	if err := e.authorizeRead(ctx); err != nil {
+		return nil, err
+	}
 	snap := e.CurrentSnapshot()
 	if snap == nil {
 		return nil, fmt.Errorf("%w: snapshot not initialized", ErrNotFound)
@@ -454,7 +493,10 @@ func (e *BookEngine) GetTableOfContents(_ context.Context, _ *GetTableOfContents
 	}, nil
 }
 
-func (e *BookEngine) ReadChapter(_ context.Context, in *ReadChapterInput) (*ReadChapterOutput, error) {
+func (e *BookEngine) ReadChapter(ctx context.Context, in *ReadChapterInput) (*ReadChapterOutput, error) {
+	if err := e.authorizeRead(ctx); err != nil {
+		return nil, err
+	}
 	if in == nil {
 		return nil, fmt.Errorf("%w: nil input", ErrInvalidArgument)
 	}
@@ -683,6 +725,9 @@ func findChapterLineMatches(markdown, rawQuery string, maxLines int) []SearchLin
 }
 
 func (e *BookEngine) SearchBook(ctx context.Context, in *SearchBookInput) (*SearchBookOutput, error) {
+	if err := e.authorizeRead(ctx); err != nil {
+		return nil, err
+	}
 	if in == nil || strings.TrimSpace(in.Query) == "" {
 		return &SearchBookOutput{}, nil
 	}
@@ -759,7 +804,10 @@ func (e *BookEngine) SearchBook(ctx context.Context, in *SearchBookInput) (*Sear
 	return &SearchBookOutput{Matches: matches}, nil
 }
 
-func (e *BookEngine) ListRecentChanges(_ context.Context, in *ListRecentChangesInput) (*ListRecentChangesOutput, error) {
+func (e *BookEngine) ListRecentChanges(ctx context.Context, in *ListRecentChangesInput) (*ListRecentChangesOutput, error) {
+	if err := e.authorizeRead(ctx); err != nil {
+		return nil, err
+	}
 	if in == nil {
 		in = &ListRecentChangesInput{}
 	}
@@ -773,7 +821,10 @@ func (e *BookEngine) ListRecentChanges(_ context.Context, in *ListRecentChangesI
 	return &ListRecentChangesOutput{Commits: commits}, nil
 }
 
-func (e *BookEngine) GetCommitDiff(_ context.Context, in *GetCommitDiffInput) (*GetCommitDiffOutput, error) {
+func (e *BookEngine) GetCommitDiff(ctx context.Context, in *GetCommitDiffInput) (*GetCommitDiffOutput, error) {
+	if err := e.authorizeRead(ctx); err != nil {
+		return nil, err
+	}
 	if in == nil {
 		return nil, fmt.Errorf("%w: nil input", ErrInvalidArgument)
 	}
@@ -783,7 +834,10 @@ func (e *BookEngine) GetCommitDiff(_ context.Context, in *GetCommitDiffInput) (*
 	return e.computeCommitDiffLocked(in.CommitSHA, in.Slug, in.BaseCommitSHA)
 }
 
-func (e *BookEngine) GetChapterBlame(_ context.Context, in *GetChapterBlameInput) (*GetChapterBlameOutput, error) {
+func (e *BookEngine) GetChapterBlame(ctx context.Context, in *GetChapterBlameInput) (*GetChapterBlameOutput, error) {
+	if err := e.authorizeRead(ctx); err != nil {
+		return nil, err
+	}
 	if in == nil {
 		return nil, fmt.Errorf("%w: nil input", ErrInvalidArgument)
 	}

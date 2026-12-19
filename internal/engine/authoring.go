@@ -386,6 +386,9 @@ func (e *BookEngine) PatchChapter(ctx context.Context, in *PatchChapterInput) (*
 	if slug == "ONTOLOGY" {
 		return nil, fmt.Errorf("%w: ONTOLOGY cannot be edited with patch_chapter; use update_ontology for validated, canonically sorted ontology mutations", ErrInvalidArgument)
 	}
+	if err := e.authorizeWriteChapter(ctx, slug); err != nil {
+		return nil, err
+	}
 	hunks, err := collectPatchHunks(in)
 	if err != nil {
 		return nil, err
@@ -516,6 +519,9 @@ func (e *BookEngine) CreateChapter(ctx context.Context, in *CreateChapterInput) 
 	if err != nil {
 		return nil, err
 	}
+	if err := e.authorizeWriteChapter(ctx, slug); err != nil {
+		return nil, err
+	}
 	title := strings.TrimSpace(in.Title)
 	if title == "" {
 		return nil, fmt.Errorf("%w: title is required", ErrInvalidArgument)
@@ -589,6 +595,15 @@ func (e *BookEngine) RevertChapterRevision(ctx context.Context, in *RevertChapte
 	slug, isMeta, err := NormalizeChapterOrMetaSlug(in.Slug)
 	if err != nil {
 		return nil, err
+	}
+	if slug == "ONTOLOGY" {
+		if err := e.authorizeWriteOntology(ctx); err != nil {
+			return nil, err
+		}
+	} else {
+		if err := e.authorizeWriteChapter(ctx, slug); err != nil {
+			return nil, err
+		}
 	}
 	if strings.TrimSpace(in.TargetCommitSHA) == "" {
 		return nil, fmt.Errorf("%w: target_commit_sha is required", ErrInvalidArgument)
@@ -781,6 +796,9 @@ func (e *BookEngine) RenameChapter(ctx context.Context, in *RenameChapterInput) 
 	if err != nil {
 		return nil, err
 	}
+	if err := e.authorizeWriteChapter(ctx, oldSlug, newSlug); err != nil {
+		return nil, err
+	}
 	author := e.resolveEffectiveAuthor(ctx, in.AuthorName)
 
 	e.mu.Lock()
@@ -840,6 +858,9 @@ func (e *BookEngine) DeleteChapter(ctx context.Context, in *DeleteChapterInput) 
 	}
 	slug, err := ValidateSlug(in.Slug)
 	if err != nil {
+		return nil, err
+	}
+	if err := e.authorizeWriteChapter(ctx, slug); err != nil {
 		return nil, err
 	}
 	var replacedBy string

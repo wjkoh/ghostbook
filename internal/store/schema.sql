@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS authors (
     revoked           INTEGER NOT NULL DEFAULT 0, -- 1 when author credentials have been revoked
     invite_sent_at    TEXT NOT NULL DEFAULT '',  -- RFC3339 timestamp when onboarding email was sent via Resend
     invite_message_id TEXT NOT NULL DEFAULT '',  -- Resend message ID for audit/idempotency
+    scopes_json       TEXT NOT NULL DEFAULT '[]', -- Optional JSON array of permission scopes (empty = legacy full access)
+    allowed_chapter_prefixes_json TEXT NOT NULL DEFAULT '[]', -- Optional JSON array of allowed chapter slug prefixes for write_chapters
     created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 

@@ -31,15 +31,69 @@ var (
 	ErrNotFound     = errors.New("record not found")
 )
 
+const (
+	ScopeRead          = "read"
+	ScopeWriteChapters = "write_chapters"
+	ScopeWriteOntology = "write_ontology"
+)
+
 type Author struct {
-	ID              string `json:"id"`
-	DisplayName     string `json:"display_name"`
-	GitEmail        string `json:"git_email"`
-	RoleBadge       string `json:"role_badge"`
-	SecretKey       string `json:"-"`
-	Revoked         bool   `json:"revoked,omitempty"`
-	InviteSentAt    string `json:"invite_sent_at,omitempty"`
-	InviteMessageID string `json:"invite_message_id,omitempty"`
+	ID                     string   `json:"id"`
+	DisplayName            string   `json:"display_name"`
+	GitEmail               string   `json:"git_email"`
+	RoleBadge              string   `json:"role_badge"`
+	SecretKey              string   `json:"-"`
+	Revoked                bool     `json:"revoked,omitempty"`
+	InviteSentAt           string   `json:"invite_sent_at,omitempty"`
+	InviteMessageID        string   `json:"invite_message_id,omitempty"`
+	Scopes                 []string `json:"scopes,omitempty"`
+	AllowedChapterPrefixes []string `json:"allowed_chapter_prefixes,omitempty"`
+}
+
+// HasScope reports whether the author holds the given permission scope.
+// When Scopes is omitted or empty, full backwards-compatible access is granted.
+func (a Author) HasScope(scope string) bool {
+	if len(a.Scopes) == 0 {
+		return true
+	}
+	want := strings.ToLower(strings.TrimSpace(scope))
+	for _, s := range a.Scopes {
+		if strings.ToLower(strings.TrimSpace(s)) == want {
+			return true
+		}
+	}
+	return false
+}
+
+// CanRead reports whether the author is permitted to read book chapters, search, and query the graph.
+func (a Author) CanRead() bool {
+	return a.HasScope(ScopeRead)
+}
+
+// CanWriteChapter reports whether the author is permitted to create, patch, rename, revert, or delete slug.
+func (a Author) CanWriteChapter(slug string) bool {
+	if !a.HasScope(ScopeWriteChapters) {
+		return false
+	}
+	if len(a.AllowedChapterPrefixes) == 0 {
+		return true
+	}
+	cleanSlug := strings.ToLower(strings.TrimSpace(slug))
+	if cleanSlug == "" {
+		return false
+	}
+	for _, prefix := range a.AllowedChapterPrefixes {
+		p := strings.ToLower(strings.TrimSpace(prefix))
+		if p != "" && strings.HasPrefix(cleanSlug, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// CanWriteOntology reports whether the author is permitted to mutate src/ONTOLOGY.json.
+func (a Author) CanWriteOntology() bool {
+	return a.HasScope(ScopeWriteOntology)
 }
 
 func (a Author) AuthIdentifier() string {
@@ -137,11 +191,13 @@ type Store struct {
 
 // AuthorConfig defines a co-author loaded from an authors JSON file or CLI command.
 type AuthorConfig struct {
-	ID          string   `json:"id"`
-	DisplayName string   `json:"display_name"`
-	Email       string   `json:"email"`
-	Badge       string   `json:"role_badge,omitempty"`
-	Aliases     []string `json:"aliases,omitempty"`
+	ID                     string   `json:"id"`
+	DisplayName            string   `json:"display_name"`
+	Email                  string   `json:"email"`
+	Badge                  string   `json:"role_badge,omitempty"`
+	Aliases                []string `json:"aliases,omitempty"`
+	Scopes                 []string `json:"scopes,omitempty"`
+	AllowedChapterPrefixes []string `json:"allowed_chapter_prefixes,omitempty"`
 }
 
 // DefaultDemoAuthors provides neutral sample authors for unit tests and local demos.
@@ -277,13 +333,70 @@ func normalizeAndValidateAuthorConfig(cfg AuthorConfig) (AuthorConfig, error) {
 		}
 		cleanAliases = append(cleanAliases, a)
 	}
+	var cleanScopes []string
+	seenScopes := make(map[string]bool, len(cfg.Scopes))
+	for _, rawScope := range cfg.Scopes {
+		sc := strings.ToLower(strings.TrimSpace(rawScope))
+		switch sc {
+		case ScopeRead, ScopeWriteChapters, ScopeWriteOntology:
+			if !seenScopes[sc] {
+				seenScopes[sc] = true
+				cleanScopes = append(cleanScopes, sc)
+			}
+		default:
+			return AuthorConfig{}, fmt.Errorf("invalid author scope %q (allowed: %s, %s, %s)", rawScope, ScopeRead, ScopeWriteChapters, ScopeWriteOntology)
+		}
+	}
+	var cleanPrefixes []string
+	seenPrefixes := make(map[string]bool, len(cfg.AllowedChapterPrefixes))
+	for _, rawPrefix := range cfg.AllowedChapterPrefixes {
+		p := strings.ToLower(strings.TrimSpace(rawPrefix))
+		if p == "" {
+			return AuthorConfig{}, fmt.Errorf("allowed_chapter_prefixes must not contain empty entries")
+		}
+		if strings.Contains(p, "..") || strings.ContainsAny(p, " :\t\r\n/\\") {
+			return AuthorConfig{}, fmt.Errorf("allowed chapter prefix %q must not contain spaces, colons, slashes, or '..'", rawPrefix)
+		}
+		if !seenPrefixes[p] {
+			seenPrefixes[p] = true
+			cleanPrefixes = append(cleanPrefixes, p)
+		}
+	}
 	return AuthorConfig{
-		ID:          id,
-		DisplayName: displayName,
-		Email:       email,
-		Badge:       badge,
-		Aliases:     cleanAliases,
+		ID:                     id,
+		DisplayName:            displayName,
+		Email:                  email,
+		Badge:                  badge,
+		Aliases:                cleanAliases,
+		Scopes:                 cleanScopes,
+		AllowedChapterPrefixes: cleanPrefixes,
 	}, nil
+}
+
+func marshalStringSliceJSON(v []string) string {
+	if len(v) == 0 {
+		return "[]"
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "[]"
+	}
+	return string(b)
+}
+
+func unmarshalStringSliceJSON(raw string) []string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || trimmed == "[]" || trimmed == "null" {
+		return nil
+	}
+	var out []string
+	if err := json.Unmarshal([]byte(trimmed), &out); err != nil {
+		return nil
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // UpsertAuthor registers or updates a single co-author, generating a random 32-hex (128-bit)
@@ -355,14 +468,18 @@ func (s *Store) upsertAuthorTxLocked(ctx context.Context, tx *sql.Tx, a AuthorCo
 	if insertBadge == "" {
 		insertBadge = "Co-Author"
 	}
+	scopesJSON := marshalStringSliceJSON(a.Scopes)
+	prefixesJSON := marshalStringSliceJSON(a.AllowedChapterPrefixes)
 	_, err := tx.ExecContext(ctx, `
-		INSERT INTO authors (id, display_name, git_email, role_badge)
-		VALUES (?, ?, ?, ?)
+		INSERT INTO authors (id, display_name, git_email, role_badge, scopes_json, allowed_chapter_prefixes_json)
+		VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			display_name = excluded.display_name,
 			git_email = excluded.git_email,
-			role_badge = CASE WHEN ? != '' THEN ? ELSE authors.role_badge END
-	`, a.ID, a.DisplayName, a.Email, insertBadge, a.Badge, a.Badge)
+			role_badge = CASE WHEN ? != '' THEN ? ELSE authors.role_badge END,
+			scopes_json = excluded.scopes_json,
+			allowed_chapter_prefixes_json = excluded.allowed_chapter_prefixes_json
+	`, a.ID, a.DisplayName, a.Email, insertBadge, scopesJSON, prefixesJSON, a.Badge, a.Badge)
 	if err != nil {
 		return nil, fmt.Errorf("upsert author %s: %w", a.ID, err)
 	}
@@ -435,28 +552,34 @@ func (s *Store) upsertAuthorTxLocked(ctx context.Context, tx *sql.Tx, a AuthorCo
 
 	var author Author
 	var revokedInt int
+	var rawScopes, rawPrefixes string
 	err = tx.QueryRowContext(ctx, `
-		SELECT id, display_name, git_email, role_badge, secret_key, revoked, invite_sent_at, invite_message_id
+		SELECT id, display_name, git_email, role_badge, secret_key, revoked, invite_sent_at, invite_message_id, scopes_json, allowed_chapter_prefixes_json
 		FROM authors WHERE id = ?
-	`, a.ID).Scan(&author.ID, &author.DisplayName, &author.GitEmail, &author.RoleBadge, &author.SecretKey, &revokedInt, &author.InviteSentAt, &author.InviteMessageID)
+	`, a.ID).Scan(&author.ID, &author.DisplayName, &author.GitEmail, &author.RoleBadge, &author.SecretKey, &revokedInt, &author.InviteSentAt, &author.InviteMessageID, &rawScopes, &rawPrefixes)
 	if err != nil {
 		return nil, err
 	}
 	author.Revoked = revokedInt != 0
+	author.Scopes = unmarshalStringSliceJSON(rawScopes)
+	author.AllowedChapterPrefixes = unmarshalStringSliceJSON(rawPrefixes)
 	return &author, nil
 }
 
 func (s *Store) queryAuthorByIDLocked(ctx context.Context, authorID string) (*Author, error) {
 	var author Author
 	var revokedInt int
+	var rawScopes, rawPrefixes string
 	err := s.db.QueryRowContext(ctx, `
-		SELECT id, display_name, git_email, role_badge, secret_key, revoked, invite_sent_at, invite_message_id
+		SELECT id, display_name, git_email, role_badge, secret_key, revoked, invite_sent_at, invite_message_id, scopes_json, allowed_chapter_prefixes_json
 		FROM authors WHERE id = ?
-	`, authorID).Scan(&author.ID, &author.DisplayName, &author.GitEmail, &author.RoleBadge, &author.SecretKey, &revokedInt, &author.InviteSentAt, &author.InviteMessageID)
+	`, authorID).Scan(&author.ID, &author.DisplayName, &author.GitEmail, &author.RoleBadge, &author.SecretKey, &revokedInt, &author.InviteSentAt, &author.InviteMessageID, &rawScopes, &rawPrefixes)
 	if err != nil {
 		return nil, err
 	}
 	author.Revoked = revokedInt != 0
+	author.Scopes = unmarshalStringSliceJSON(rawScopes)
+	author.AllowedChapterPrefixes = unmarshalStringSliceJSON(rawPrefixes)
 	return &author, nil
 }
 
@@ -509,11 +632,12 @@ func (s *Store) Authenticate(ctx context.Context, rawTokenOrEmail string) (*Auth
 	} else {
 		var resolved Author
 		var revokedInt int
+		var rawScopes, rawPrefixes string
 		qErr := s.db.QueryRowContext(ctx, `
-			SELECT id, display_name, git_email, role_badge, secret_key, revoked, invite_sent_at, invite_message_id
+			SELECT id, display_name, git_email, role_badge, secret_key, revoked, invite_sent_at, invite_message_id, scopes_json, allowed_chapter_prefixes_json
 			FROM authors
 			WHERE LOWER(git_email) = ? OR LOWER(id) = ?
-		`, emailPart, emailPart).Scan(&resolved.ID, &resolved.DisplayName, &resolved.GitEmail, &resolved.RoleBadge, &resolved.SecretKey, &revokedInt, &resolved.InviteSentAt, &resolved.InviteMessageID)
+		`, emailPart, emailPart).Scan(&resolved.ID, &resolved.DisplayName, &resolved.GitEmail, &resolved.RoleBadge, &resolved.SecretKey, &revokedInt, &resolved.InviteSentAt, &resolved.InviteMessageID, &rawScopes, &rawPrefixes)
 		if qErr != nil {
 			if errors.Is(qErr, sql.ErrNoRows) {
 				return nil, ErrUnauthorized
@@ -524,6 +648,8 @@ func (s *Store) Authenticate(ctx context.Context, rawTokenOrEmail string) (*Auth
 			return nil, ErrUnauthorized
 		}
 		resolved.Revoked = revokedInt != 0
+		resolved.Scopes = unmarshalStringSliceJSON(rawScopes)
+		resolved.AllowedChapterPrefixes = unmarshalStringSliceJSON(rawPrefixes)
 		author = &resolved
 	}
 
@@ -574,15 +700,18 @@ func (s *Store) ResolveAuthorName(ctx context.Context, nameOrEmail string) (*Aut
 
 	var a Author
 	var revokedInt int
+	var rawScopes, rawPrefixes string
 	err := s.db.QueryRowContext(ctx, `
-		SELECT id, display_name, git_email, role_badge, secret_key, revoked, invite_sent_at, invite_message_id
+		SELECT id, display_name, git_email, role_badge, secret_key, revoked, invite_sent_at, invite_message_id, scopes_json, allowed_chapter_prefixes_json
 		FROM authors
 		WHERE revoked = 0 AND (LOWER(display_name) = ? OR LOWER(id) = ? OR LOWER(git_email) = ?)
 		ORDER BY id ASC
 		LIMIT 1
-	`, cleaned, cleaned, cleaned).Scan(&a.ID, &a.DisplayName, &a.GitEmail, &a.RoleBadge, &a.SecretKey, &revokedInt, &a.InviteSentAt, &a.InviteMessageID)
+	`, cleaned, cleaned, cleaned).Scan(&a.ID, &a.DisplayName, &a.GitEmail, &a.RoleBadge, &a.SecretKey, &revokedInt, &a.InviteSentAt, &a.InviteMessageID, &rawScopes, &rawPrefixes)
 	if err == nil {
 		a.Revoked = revokedInt != 0
+		a.Scopes = unmarshalStringSliceJSON(rawScopes)
+		a.AllowedChapterPrefixes = unmarshalStringSliceJSON(rawPrefixes)
 		return &a, nil
 	}
 
@@ -606,7 +735,7 @@ func (s *Store) ListAuthors(ctx context.Context) ([]Author, error) {
 	defer s.mu.Unlock()
 
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, display_name, git_email, role_badge, secret_key, revoked, invite_sent_at, invite_message_id
+		SELECT id, display_name, git_email, role_badge, secret_key, revoked, invite_sent_at, invite_message_id, scopes_json, allowed_chapter_prefixes_json
 		FROM authors
 		WHERE revoked = 0
 		ORDER BY id ASC
@@ -620,10 +749,13 @@ func (s *Store) ListAuthors(ctx context.Context) ([]Author, error) {
 	for rows.Next() {
 		var a Author
 		var revokedInt int
-		if err := rows.Scan(&a.ID, &a.DisplayName, &a.GitEmail, &a.RoleBadge, &a.SecretKey, &revokedInt, &a.InviteSentAt, &a.InviteMessageID); err != nil {
+		var rawScopes, rawPrefixes string
+		if err := rows.Scan(&a.ID, &a.DisplayName, &a.GitEmail, &a.RoleBadge, &a.SecretKey, &revokedInt, &a.InviteSentAt, &a.InviteMessageID, &rawScopes, &rawPrefixes); err != nil {
 			return nil, err
 		}
 		a.Revoked = revokedInt != 0
+		a.Scopes = unmarshalStringSliceJSON(rawScopes)
+		a.AllowedChapterPrefixes = unmarshalStringSliceJSON(rawPrefixes)
 		out = append(out, a)
 	}
 	return out, rows.Err()
