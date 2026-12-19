@@ -15,7 +15,7 @@ import (
 // CurrentSchemaVersion is the SQLite PRAGMA user_version expected by this binary.
 // Any change to schema.sql MUST bump this version, add an additive transactional
 // migration below, and extend upgrade_compat_test.go with a frozen prior-version fixture.
-const CurrentSchemaVersion = 2
+const CurrentSchemaVersion = 3
 
 // ErrSchemaTooNew is returned when opening a SQLite database whose PRAGMA user_version
 // exceeds CurrentSchemaVersion (fail-closed protection against unsafe binary downgrades).
@@ -37,6 +37,11 @@ var schemaMigrations = []schemaMigration{
 		Version:     2,
 		Description: "derived knowledge graph index tables (graph_nodes, graph_edges, graph_nodes_fts)",
 		Apply:       applyMigrationV2,
+	},
+	{
+		Version:     3,
+		Description: "per-author permission scopes and allowed chapter prefixes columns",
+		Apply:       applyMigrationV3,
 	},
 }
 
@@ -175,6 +180,18 @@ CREATE VIRTUAL TABLE IF NOT EXISTS graph_nodes_fts USING fts5(
 `
 	if _, err := db.Exec(v2DDL); err != nil {
 		return fmt.Errorf("apply v2 graph schema: %w", err)
+	}
+	return nil
+}
+
+func applyMigrationV3(db *sql.DB) error {
+	for _, stmt := range []string{
+		`ALTER TABLE authors ADD COLUMN scopes_json TEXT NOT NULL DEFAULT '[]'`,
+		`ALTER TABLE authors ADD COLUMN allowed_chapter_prefixes_json TEXT NOT NULL DEFAULT '[]'`,
+	} {
+		if _, err := db.Exec(stmt); err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate column name") {
+			return fmt.Errorf("apply v3 author scopes schema (%s): %w", stmt, err)
+		}
 	}
 	return nil
 }
