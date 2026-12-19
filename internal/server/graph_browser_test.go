@@ -376,6 +376,146 @@ func TestBrowserEndToEnd_GraphLargeSkewedLayoutsAndControls(t *testing.T) {
 	}
 }
 
+func TestBrowserEndToEnd_GraphExpandFullscreen(t *testing.T) {
+	ctx := context.Background()
+	ts, eng, _ := setupTestServer(t)
+
+	if _, err := engine.SeedLargeDemoBook(ctx, eng); err != nil {
+		t.Fatalf("SeedLargeDemoBook: %v", err)
+	}
+
+	c := startChromeCDP(t, ts.URL+"/graph")
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		ready := c.evalString(t, `(() => {
+			const el = document.getElementById("graphCanvas");
+			const cy = el && el._cyreg && el._cyreg.cy;
+			return String(Boolean(cy && cy.nodes().length >= 130));
+		})()`)
+		if ready == "true" {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	time.Sleep(600 * time.Millisecond)
+
+	type expandState struct {
+		Expanded     bool    `json:"expanded"`
+		BodyLocked   bool    `json:"bodyLocked"`
+		AriaPressed  string  `json:"ariaPressed"`
+		ButtonText   string  `json:"buttonText"`
+		CanvasWidth  float64 `json:"canvasWidth"`
+		CanvasHeight float64 `json:"canvasHeight"`
+		ViewportW    float64 `json:"viewportW"`
+		ViewportH    float64 `json:"viewportH"`
+	}
+	readExpandState := func() expandState {
+		raw := c.evalString(t, `(() => {
+			const panel = document.querySelector(".graph-canvas-panel");
+			const btn = document.getElementById("graphExpand");
+			const canvas = document.getElementById("graphCanvas");
+			const rect = canvas.getBoundingClientRect();
+			return JSON.stringify({
+				expanded: Boolean(panel && panel.classList.contains("graph-expanded")),
+				bodyLocked: document.body.classList.contains("graph-fullscreen-open"),
+				ariaPressed: btn ? btn.getAttribute("aria-pressed") || "" : "",
+				buttonText: btn ? btn.textContent.trim() : "",
+				canvasWidth: rect.width,
+				canvasHeight: rect.height,
+				viewportW: window.innerWidth,
+				viewportH: window.innerHeight,
+			});
+		})()`)
+		var s expandState
+		if err := json.Unmarshal([]byte(raw), &s); err != nil {
+			t.Fatalf("unmarshal expandState: %v (raw=%s)", err, raw)
+		}
+		return s
+	}
+
+	before := readExpandState()
+	if before.Expanded || before.BodyLocked || before.AriaPressed != "false" || before.ButtonText != "Expand" {
+		t.Fatalf("unexpected initial expand state: %+v", before)
+	}
+
+	// Click Expand button.
+	_ = c.evalString(t, `(() => { document.getElementById("graphExpand").click(); return "ok"; })()`)
+	time.Sleep(350 * time.Millisecond)
+
+	expanded := readExpandState()
+	if !expanded.Expanded || !expanded.BodyLocked || expanded.AriaPressed != "true" || expanded.ButtonText != "Exit" {
+		t.Fatalf("unexpected expanded state: %+v", expanded)
+	}
+	if expanded.CanvasWidth <= before.CanvasWidth+100 {
+		t.Fatalf("expected expanded canvas width (%.1f) to grow significantly beyond embedded width (%.1f)",
+			expanded.CanvasWidth, before.CanvasWidth)
+	}
+	if expanded.CanvasHeight <= before.CanvasHeight+100 {
+		t.Fatalf("expected expanded canvas height (%.1f) to grow significantly beyond embedded height (%.1f)",
+			expanded.CanvasHeight, before.CanvasHeight)
+	}
+	if expanded.CanvasWidth < expanded.ViewportW*0.9 {
+		t.Fatalf("expected expanded canvas width (%.1f) to cover viewport width (%.1f)",
+			expanded.CanvasWidth, expanded.ViewportW)
+	}
+	if expanded.CanvasHeight < expanded.ViewportH*0.75 {
+		t.Fatalf("expected expanded canvas height (%.1f) to cover viewport height (%.1f)",
+			expanded.CanvasHeight, expanded.ViewportH)
+	}
+
+	// Verify Force / Hierarchical / Concentric stay interactive inside fullscreen mode.
+	for _, layout := range []string{"breadthfirst", "concentric", "cose"} {
+		_ = c.evalString(t, fmt.Sprintf(`(() => {
+			const sel = document.getElementById("graphLayout");
+			sel.value = %q;
+			sel.dispatchEvent(new Event("change", { bubbles: true }));
+			return sel.value;
+		})()`, layout))
+		time.Sleep(500 * time.Millisecond)
+		m := readGraphMetrics(t, c)
+		assertGraphFitsViewport(t, "expanded/"+layout, m, 130)
+	}
+
+	// Press Escape to exit fullscreen.
+	_ = c.evalString(t, `(() => {
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+		return "ok";
+	})()`)
+	time.Sleep(350 * time.Millisecond)
+
+	afterEsc := readExpandState()
+	if afterEsc.Expanded || afterEsc.BodyLocked || afterEsc.AriaPressed != "false" || afterEsc.ButtonText != "Expand" {
+		t.Fatalf("expected Escape to exit fullscreen, got %+v", afterEsc)
+	}
+	if afterEsc.CanvasWidth >= expanded.CanvasWidth-50 || afterEsc.CanvasHeight >= expanded.CanvasHeight-50 {
+		t.Fatalf("expected canvas to shrink back after Escape: before=%.1fx%.1f expanded=%.1fx%.1f after=%.1fx%.1f",
+			before.CanvasWidth, before.CanvasHeight, expanded.CanvasWidth, expanded.CanvasHeight, afterEsc.CanvasWidth, afterEsc.CanvasHeight)
+	}
+
+	// Toggle expand and collapse via button click as well.
+	_ = c.evalString(t, `(() => { document.getElementById("graphExpand").click(); return "ok"; })()`)
+	time.Sleep(250 * time.Millisecond)
+	if !readExpandState().Expanded {
+		t.Fatalf("expected second click on #graphExpand to re-enter fullscreen")
+	}
+	_ = c.evalString(t, `(() => { document.getElementById("graphExpand").click(); return "ok"; })()`)
+	time.Sleep(250 * time.Millisecond)
+	afterToggle := readExpandState()
+	if afterToggle.Expanded || afterToggle.BodyLocked || afterToggle.AriaPressed != "false" {
+		t.Fatalf("expected clicking #graphExpand again to exit fullscreen, got %+v", afterToggle)
+	}
+
+	if len(c.consoleErrors) > 0 {
+		t.Fatalf("unexpected console errors: %v", c.consoleErrors)
+	}
+	if len(c.pageExceptions) > 0 {
+		t.Fatalf("unexpected page exceptions: %v", c.pageExceptions)
+	}
+	if len(c.badHTTPResponses) > 0 {
+		t.Fatalf("unexpected bad HTTP responses: %v", c.badHTTPResponses)
+	}
+}
+
 type hierarchyQA struct {
 	Depth0Count     int     `json:"depth0Count"`
 	Depth1Count     int     `json:"depth1Count"`

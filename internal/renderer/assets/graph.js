@@ -26,6 +26,8 @@
   const zoomInBtn = document.getElementById("graphZoomIn");
   const zoomOutBtn = document.getElementById("graphZoomOut");
   const resetBtn = document.getElementById("graphReset");
+  const expandBtn = document.getElementById("graphExpand");
+  const panelEl = container.closest(".graph-canvas-panel");
   const searchInput = document.querySelector('#graphFilterForm input[name="q"]');
 
   const PALETTE_LIGHT = ["#2563eb", "#059669", "#dc2626", "#d97706", "#7c3aed", "#0891b2", "#db2777"];
@@ -984,6 +986,46 @@
       fitGraph(30);
     });
   }
+
+  let isExpanded = false;
+  function setExpanded(next) {
+    isExpanded = Boolean(next);
+    if (panelEl) {
+      panelEl.classList.toggle("graph-expanded", isExpanded);
+    }
+    document.body.classList.toggle("graph-fullscreen-open", isExpanded);
+    if (expandBtn) {
+      expandBtn.setAttribute("aria-pressed", isExpanded ? "true" : "false");
+      expandBtn.textContent = isExpanded ? "Exit" : "Expand";
+      const label = isExpanded ? "Exit full screen" : "Expand graph to full screen";
+      expandBtn.title = label;
+      expandBtn.setAttribute("aria-label", label);
+    }
+    requestAnimationFrame(() => {
+      cy.resize();
+      if (cy.elements().length > 0) {
+        cy.fit(undefined, 36);
+      }
+      updateLabelLOD();
+    });
+  }
+
+  if (expandBtn) {
+    expandBtn.addEventListener("click", () => {
+      setExpanded(!isExpanded);
+    });
+  }
+
+  document.addEventListener("keydown", (evt) => {
+    if (evt.key !== "Escape") return;
+    if (isExpanded) {
+      evt.preventDefault();
+      setExpanded(false);
+      if (expandBtn) expandBtn.focus();
+    } else if (selectedId) {
+      applyFocus(null);
+    }
+  });
 
   new MutationObserver(syncTheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   if (window.matchMedia) {
