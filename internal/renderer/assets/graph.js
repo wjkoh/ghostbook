@@ -28,8 +28,28 @@
   const resetBtn = document.getElementById("graphReset");
   const searchInput = document.querySelector('#graphFilterForm input[name="q"]');
 
-  const PALETTE_LIGHT = ["#1d4ed8", "#046c4e", "#6d28d9", "#9a4708", "#b91c1c", "#0f766e", "#4338ca"];
-  const PALETTE_DARK = ["#60a5fa", "#34d399", "#a78bfa", "#fbbf24", "#f87171", "#2dd4bf", "#818cf8"];
+  const PALETTE_LIGHT = ["#2563eb", "#059669", "#dc2626", "#d97706", "#7c3aed", "#0891b2", "#db2777"];
+  const PALETTE_DARK = ["#60a5fa", "#34d399", "#f87171", "#fbbf24", "#a78bfa", "#22d3ee", "#f472b6"];
+
+  const TYPE_COLORS_LIGHT = Object.assign(Object.create(null), {
+    system: "#2563eb",
+    organization: "#059669",
+    regulator: "#dc2626",
+    project: "#d97706",
+    decision: "#7c3aed",
+    technology: "#0891b2",
+    person: "#db2777",
+  });
+
+  const TYPE_COLORS_DARK = Object.assign(Object.create(null), {
+    system: "#60a5fa",
+    organization: "#34d399",
+    regulator: "#f87171",
+    project: "#fbbf24",
+    decision: "#a78bfa",
+    technology: "#22d3ee",
+    person: "#f472b6",
+  });
 
   const SHAPE_MAP = Object.assign(Object.create(null), {
     regulator: "hexagon",
@@ -58,9 +78,10 @@
       bg: cs.getPropertyValue("--bg-surface").trim() || (dark ? "#161615" : "#ffffff"),
       text: cs.getPropertyValue("--text-primary").trim() || (dark ? "#f3f2ee" : "#141413"),
       muted: cs.getPropertyValue("--text-muted").trim() || (dark ? "#a8a69e" : "#5d5c56"),
-      edge: dark ? "#7a776e" : "#9c978b",
+      edge: dark ? "#8c8980" : "#807b6f",
       chapterFill: dark ? "#7a776d" : "#8c8779",
       palette: dark ? PALETTE_DARK : PALETTE_LIGHT,
+      typeColors: dark ? TYPE_COLORS_DARK : TYPE_COLORS_LIGHT,
       dark,
     };
   }
@@ -80,8 +101,34 @@
     return SHAPE_MAP[String(type || "").toLowerCase()] || "ellipse";
   }
 
-  function nodeColor(kind, type, colors) {
+  function buildTypeColorMap(colors) {
+    const map = Object.create(null);
+    const used = new Set();
+    for (const t of typeList) {
+      const key = String(t || "").toLowerCase();
+      if (colors.typeColors[key]) {
+        map[t] = colors.typeColors[key];
+        used.add(colors.typeColors[key]);
+      }
+    }
+    const remaining = colors.palette.filter((c) => !used.has(c));
+    let remIdx = 0;
+    for (const t of typeList) {
+      if (t in map) continue;
+      if (remIdx < remaining.length) {
+        map[t] = remaining[remIdx++];
+      } else {
+        map[t] = colors.palette[(typeIndex[t] || 0) % colors.palette.length];
+      }
+    }
+    return map;
+  }
+
+  function nodeColor(kind, type, colors, colorMap) {
     if (kind === "chapter") return colors.chapterFill;
+    if (colorMap && colorMap[type]) return colorMap[type];
+    const key = String(type || "").toLowerCase();
+    if (colors.typeColors[key]) return colors.typeColors[key];
     return colors.palette[(typeIndex[type] || 0) % colors.palette.length];
   }
 
@@ -139,6 +186,7 @@
 
   function buildElements() {
     const colors = themeColors();
+    const colorMap = buildTypeColorMap(colors);
     const visibleNodes = allNodes.filter((n) => showChapters || n.kind === "entity");
     const visibleSet = new Set(visibleNodes.map((n) => n.id));
     const visibleEdges = allEdges.filter((e) => visibleSet.has(e.source) && visibleSet.has(e.target));
@@ -155,7 +203,7 @@
 
     const elements = [];
     for (const n of finalNodes) {
-      const size = Math.min(46, 22 + Math.sqrt(deg[n.id] || 0) * 6);
+      const size = Math.min(26, 10 + Math.sqrt(deg[n.id] || 0) * 3.2);
       elements.push({
         data: {
           id: n.id,
@@ -163,7 +211,7 @@
           type: n.type,
           kind: n.kind,
           shape: n.shape,
-          color: nodeColor(n.kind, n.type, colors),
+          color: nodeColor(n.kind, n.type, colors, colorMap),
           size,
         },
       });
@@ -202,7 +250,7 @@
           "text-background-opacity": 0.65,
           "text-background-padding": "1px",
           "text-background-shape": "roundrectangle",
-          "border-width": 1.5,
+          "border-width": 1,
           "border-color": c.bg,
         },
       },
@@ -223,8 +271,8 @@
       {
         selector: "edge",
         style: {
-          width: 1.4,
-          opacity: c.dark ? 0.68 : 0.72,
+          width: 1.5,
+          opacity: c.dark ? 0.74 : 0.78,
           "line-color": c.edge,
           "target-arrow-color": c.edge,
           "target-arrow-shape": "triangle",
@@ -355,17 +403,40 @@
     });
   }
 
+  function seedForcePositions() {
+    const nodes = cy.nodes().toArray();
+    nodes.sort((a, b) => {
+      const diff = b.degree() - a.degree();
+      if (diff !== 0) return diff;
+      return a.id().localeCompare(b.id());
+    });
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    const step = nodes.length > 80 ? 52 : 42;
+    cy.batch(() => {
+      for (let i = 0; i < nodes.length; i++) {
+        const r = Math.sqrt(i + 1) * step;
+        const theta = i * goldenAngle;
+        nodes[i].position({
+          x: Math.cos(theta) * r,
+          y: Math.sin(theta) * r,
+        });
+      }
+    });
+  }
+
   function layoutOptions(name) {
     const nodeCount = cy.nodes().length;
     const compact = nodeCount > 40;
+    const wide = nodeCount > 35;
     if (name === "breadthfirst") {
-      const roots = compact ? selectHierarchyRoots() : undefined;
+      const roots = wide ? selectHierarchyRoots() : undefined;
       return {
         name: "breadthfirst",
-        directed: !compact,
+        directed: !wide,
+        circle: wide,
         roots,
         padding: 32,
-        spacingFactor: compact ? 1.15 : 1.3,
+        spacingFactor: wide ? 1.55 : 1.3,
         nodeDimensionsIncludeLabels: !compact,
         avoidOverlap: true,
         grid: false,
@@ -376,7 +447,7 @@
     }
     if (name === "concentric") {
       const { ringById, maxRing } = buildConcentricLevels();
-      const spacing = nodeCount > 80 ? 34 : nodeCount > 35 ? 30 : 38;
+      const spacing = nodeCount > 80 ? 52 : nodeCount > 35 ? 48 : 50;
       return {
         name: "concentric",
         padding: 32,
@@ -395,12 +466,12 @@
       padding: 36,
       animate: true,
       animationDuration: 350,
-      nodeRepulsion: nodeCount > 100 ? 48000 : compact ? 24000 : 16000,
-      componentSpacing: compact ? 120 : 140,
-      nodeOverlap: compact ? 32 : 40,
-      idealEdgeLength: nodeCount > 100 ? 140 : compact ? 110 : 130,
-      edgeElasticity: 120,
-      gravity: compact ? 0.25 : 1,
+      nodeRepulsion: nodeCount > 100 ? 280000 : compact ? 120000 : 32000,
+      componentSpacing: compact ? 140 : 160,
+      nodeOverlap: compact ? 36 : 40,
+      idealEdgeLength: nodeCount > 100 ? 210 : compact ? 150 : 140,
+      edgeElasticity: 100,
+      gravity: nodeCount > 100 ? 0.12 : compact ? 0.18 : 0.8,
       numIter: 1000,
       nodeDimensionsIncludeLabels: !compact,
       randomize: false,
@@ -420,6 +491,7 @@
     if (!legendEl) return;
     legendEl.textContent = "";
     const colors = themeColors();
+    const colorMap = buildTypeColorMap(colors);
     const seen = new Set();
     for (const n of nodes) {
       if (seen.has(n.type)) continue;
@@ -428,7 +500,7 @@
       item.className = "graph-legend-item";
       const dot = document.createElement("span");
       dot.className = n.kind === "chapter" ? "graph-legend-dot graph-legend-dot--chapter" : "graph-legend-dot";
-      dot.style.background = nodeColor(n.kind, n.type, colors);
+      dot.style.background = nodeColor(n.kind, n.type, colors, colorMap);
       const label = document.createElement("span");
       label.textContent = n.type;
       item.append(dot, label);
@@ -616,6 +688,9 @@
 
   function runLayout(name) {
     stopActiveLayout();
+    if (name === "cose") {
+      seedForcePositions();
+    }
     const layout = cy.layout(layoutOptions(name));
     activeLayout = layout;
     layout.one("layoutstop", () => {
@@ -647,8 +722,9 @@
 
   function syncTheme() {
     const colors = themeColors();
+    const colorMap = buildTypeColorMap(colors);
     cy.nodes().forEach((n) => {
-      n.data("color", nodeColor(n.data("kind"), n.data("type"), colors));
+      n.data("color", nodeColor(n.data("kind"), n.data("type"), colors, colorMap));
     });
     cy.style(buildStyle()).update();
     const visibleNodes = cy.nodes().map((n) => nodeMap[n.id()]).filter(Boolean);
