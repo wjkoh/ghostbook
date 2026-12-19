@@ -58,7 +58,7 @@
       bg: cs.getPropertyValue("--bg-surface").trim() || (dark ? "#161615" : "#ffffff"),
       text: cs.getPropertyValue("--text-primary").trim() || (dark ? "#f3f2ee" : "#141413"),
       muted: cs.getPropertyValue("--text-muted").trim() || (dark ? "#a8a69e" : "#5d5c56"),
-      edge: cs.getPropertyValue("--border-subtle").trim() || (dark ? "#3a3834" : "#c7c3b8"),
+      edge: dark ? "#7a776e" : "#9c978b",
       chapterFill: dark ? "#7a776d" : "#8c8779",
       palette: dark ? PALETTE_DARK : PALETTE_LIGHT,
       dark,
@@ -116,15 +116,25 @@
     });
   }
 
+  const urlParams = new URLSearchParams(window.location.search);
+  const validLayouts = new Set(["cose", "breadthfirst", "concentric"]);
+  const initialLayoutParam = urlParams.get("layout");
+  if (layoutEl && initialLayoutParam && validLayouts.has(initialLayoutParam)) {
+    layoutEl.value = initialLayoutParam;
+  }
+
   const hasEntities = allNodes.some((n) => n.kind === "entity");
-  let showChapters = !hasEntities;
-  let hideOrphans = false;
+  let showChapters = !hasEntities || urlParams.get("chapters") === "1" || urlParams.get("chapters") === "true";
+  let hideOrphans = urlParams.get("orphans") === "1" || urlParams.get("orphans") === "true";
   let selectedId = null;
   let activeLayout = null;
 
   if (showChaptersEl) {
     showChaptersEl.checked = showChapters;
     if (!hasEntities) showChaptersEl.disabled = true;
+  }
+  if (hideOrphansEl) {
+    hideOrphansEl.checked = hideOrphans;
   }
 
   function buildElements() {
@@ -180,34 +190,50 @@
           "background-color": "data(color)",
           width: "data(size)",
           height: "data(size)",
-          label: "data(label)",
+          label: "",
           color: c.text,
           "font-size": 11,
           "font-family": "system-ui, -apple-system, sans-serif",
           "text-valign": "bottom",
-          "text-margin-y": 6,
+          "text-margin-y": 5,
           "text-wrap": "ellipsis",
-          "text-max-width": "115px",
+          "text-max-width": "105px",
           "text-background-color": c.bg,
-          "text-background-opacity": 0.8,
-          "text-background-padding": "2px",
+          "text-background-opacity": 0.65,
+          "text-background-padding": "1px",
+          "text-background-shape": "roundrectangle",
           "border-width": 1.5,
           "border-color": c.bg,
         },
       },
       {
+        selector: "node.show-label, node.hub-label, node.focused-node, node.hover-node, node.search-hit, node.neighbor-label",
+        style: {
+          label: "data(label)",
+        },
+      },
+      {
+        selector: "node.hub-label",
+        style: {
+          "font-size": 12,
+          "font-weight": 600,
+          "z-index": 10,
+        },
+      },
+      {
         selector: "edge",
         style: {
-          width: 1.5,
+          width: 1.4,
+          opacity: c.dark ? 0.68 : 0.72,
           "line-color": c.edge,
           "target-arrow-color": c.edge,
           "target-arrow-shape": "triangle",
-          "arrow-scale": 0.9,
+          "arrow-scale": 0.85,
           "curve-style": "bezier",
           "font-size": 9,
           color: c.muted,
           "text-background-color": c.bg,
-          "text-background-opacity": 0.85,
+          "text-background-opacity": 0.78,
           "text-background-padding": "2px",
           "text-rotation": "autorotate",
         },
@@ -220,6 +246,7 @@
         selector: "edge.focused-edge, edge.hover-edge",
         style: {
           width: 2.4,
+          opacity: 1,
           "line-color": c.text,
           "target-arrow-color": c.text,
           color: c.text,
@@ -269,34 +296,90 @@
       if (ringCount >= ringCap) {
         ring += 1;
         ringCount = 0;
-        ringCap = ring * 6;
+        ringCap = ring * 8;
       }
     }
     const maxRing = ringCount === 0 && ring > 0 ? ring - 1 : ring;
     return { ringById, maxRing };
   }
 
+  function selectHierarchyRoots() {
+    const comps = cy.elements().components();
+    const roots = [];
+    for (const comp of comps) {
+      const compNodes = comp.nodes().toArray();
+      if (compNodes.length === 0) continue;
+      compNodes.sort((a, b) => {
+        const degDiff = b.degree() - a.degree();
+        if (degDiff !== 0) return degDiff;
+        const outDiff = b.outdegree() - a.outdegree();
+        if (outDiff !== 0) return outDiff;
+        return a.id().localeCompare(b.id());
+      });
+      roots.push(compNodes[0]);
+    }
+    return cy.collection(roots);
+  }
+
+  function updateLabelLOD() {
+    const nodes = cy.nodes().toArray();
+    const count = nodes.length;
+    const z = cy.zoom();
+    cy.batch(() => {
+      cy.nodes().removeClass("show-label hub-label");
+      if (count <= 35) {
+        cy.nodes().addClass("show-label");
+        return;
+      }
+      nodes.sort((a, b) => {
+        const aEntity = a.data("kind") === "entity" ? 1 : 0;
+        const bEntity = b.data("kind") === "entity" ? 1 : 0;
+        if (aEntity !== bEntity) return bEntity - aEntity;
+        const degDiff = b.degree() - a.degree();
+        if (degDiff !== 0) return degDiff;
+        return a.id().localeCompare(b.id());
+      });
+      const hubLimit = count > 100 ? 14 : 16;
+      for (let i = 0; i < Math.min(hubLimit, nodes.length); i++) {
+        if (nodes[i].degree() > 0) {
+          nodes[i].addClass("hub-label");
+        }
+      }
+      if (z >= 0.95) {
+        cy.nodes().addClass("show-label");
+      } else if (z >= 0.65) {
+        for (let i = 0; i < Math.min(40, nodes.length); i++) {
+          nodes[i].addClass("show-label");
+        }
+      }
+    });
+  }
+
   function layoutOptions(name) {
     const nodeCount = cy.nodes().length;
     const compact = nodeCount > 40;
     if (name === "breadthfirst") {
+      const roots = compact ? selectHierarchyRoots() : undefined;
       return {
         name: "breadthfirst",
-        directed: true,
-        padding: 30,
-        spacingFactor: compact ? 0.95 : 1.25,
+        directed: !compact,
+        roots,
+        padding: 32,
+        spacingFactor: compact ? 1.15 : 1.3,
         nodeDimensionsIncludeLabels: !compact,
         avoidOverlap: true,
+        grid: false,
+        maximal: false,
         animate: true,
         animationDuration: 350,
       };
     }
     if (name === "concentric") {
       const { ringById, maxRing } = buildConcentricLevels();
-      const spacing = nodeCount > 80 ? 18 : nodeCount > 35 ? 24 : 36;
+      const spacing = nodeCount > 80 ? 34 : nodeCount > 35 ? 30 : 38;
       return {
         name: "concentric",
-        padding: 30,
+        padding: 32,
         minNodeSpacing: spacing,
         avoidOverlap: true,
         equidistant: false,
@@ -309,13 +392,16 @@
     }
     return {
       name: "cose",
-      padding: 34,
+      padding: 36,
       animate: true,
       animationDuration: 350,
-      nodeRepulsion: compact ? 6000 : 16000,
-      componentSpacing: compact ? 70 : 140,
-      nodeOverlap: compact ? 16 : 40,
-      idealEdgeLength: compact ? 80 : 130,
+      nodeRepulsion: nodeCount > 100 ? 48000 : compact ? 24000 : 16000,
+      componentSpacing: compact ? 120 : 140,
+      nodeOverlap: compact ? 32 : 40,
+      idealEdgeLength: nodeCount > 100 ? 140 : compact ? 110 : 130,
+      edgeElasticity: 120,
+      gravity: compact ? 0.25 : 1,
+      numIter: 1000,
       nodeDimensionsIncludeLabels: !compact,
       randomize: false,
     };
@@ -363,16 +449,17 @@
   }
 
   function clearHoverHighlight() {
-    cy.elements().removeClass("hover-dimmed hover-node hover-edge");
+    cy.elements().removeClass("hover-dimmed hover-node hover-edge neighbor-label");
   }
 
   function applyHoverHighlight(target) {
     if (selectedId || !target || target.empty()) return;
     cy.batch(() => {
-      cy.elements().removeClass("hover-dimmed hover-node hover-edge");
+      cy.elements().removeClass("hover-dimmed hover-node hover-edge neighbor-label");
       const hood = target.closedNeighborhood();
       cy.elements().difference(hood).addClass("hover-dimmed");
       hood.edges().addClass("hover-edge");
+      hood.nodes().addClass("neighbor-label");
       target.addClass("hover-node");
     });
   }
@@ -380,7 +467,7 @@
   function applyFocus(nodeId) {
     selectedId = nodeId || null;
     clearHoverHighlight();
-    cy.elements().removeClass("dimmed focused-node focused-edge");
+    cy.elements().removeClass("dimmed focused-node focused-edge neighbor-label");
     if (!selectedId) {
       if (inspectorEl) inspectorEl.hidden = true;
       return;
@@ -397,8 +484,10 @@
       if (depth === "2") hood = hood.closedNeighborhood();
       cy.elements().difference(hood).addClass("dimmed");
       hood.edges().addClass("focused-edge");
+      hood.nodes().addClass("neighbor-label");
     } else {
       target.connectedEdges().addClass("focused-edge");
+      target.closedNeighborhood().nodes().addClass("neighbor-label");
     }
     target.addClass("focused-node");
     renderInspector(nodeMap[selectedId]);
@@ -533,6 +622,7 @@
       if (activeLayout === layout) {
         activeLayout = null;
         fitGraph(30);
+        updateLabelLOD();
       }
     });
     layout.run();
@@ -545,6 +635,7 @@
     cy.add(elements);
     renderLegend(finalNodes);
     applySearchHighlight();
+    updateLabelLOD();
     const layoutName = layoutEl ? layoutEl.value : "cose";
     runLayout(layoutName);
     if (selectedId && !cy.getElementById(selectedId).empty()) {
@@ -570,6 +661,7 @@
   });
   cy.on("zoom", () => {
     cy.edges().toggleClass("show-label", cy.zoom() >= 1.25);
+    updateLabelLOD();
   });
   cy.on("mouseover", "node", (evt) => {
     applyHoverHighlight(evt.target);

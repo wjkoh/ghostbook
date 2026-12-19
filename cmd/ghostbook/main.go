@@ -581,6 +581,7 @@ func runDemoCommand(ctx context.Context, args []string, out io.Writer) error {
 		baseURL = fs.String("base-url", "", "Optional canonical base URL (defaults to http://<bound-addr>)")
 		dataDir = fs.String("data-dir", "", "Optional persistent directory for demo data (defaults to a temporary directory cleaned up on exit)")
 		reset   = fs.Bool("reset", false, "Reset and re-seed --data-dir before starting the demo server")
+		large   = fs.Bool("large", false, "Seed a deterministic large synthetic graph (135 entities, 200+ relations, 52 chapters) for large-graph QA")
 	)
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -650,7 +651,12 @@ func runDemoCommand(ctx context.Context, args []string, out io.Writer) error {
 		return fmt.Errorf("init demo book engine: %w", err)
 	}
 
-	demoRes, err := engine.SeedDemoBook(ctx, eng)
+	var demoRes *engine.DemoSeedResult
+	if *large {
+		demoRes, err = engine.SeedLargeDemoBook(ctx, eng)
+	} else {
+		demoRes, err = engine.SeedDemoBook(ctx, eng)
+	}
 	if err != nil {
 		_ = ln.Close()
 		return fmt.Errorf("seed demo book: %w", err)
