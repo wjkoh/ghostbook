@@ -373,6 +373,7 @@ message OntologyEntityInput {
   repeated string aliases = 4;
   string summary = 5;
   string primary_chapter_slug = 6;
+  bool case_sensitive = 7;
 }
 
 message OntologyRelationInput {

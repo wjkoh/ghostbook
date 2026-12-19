@@ -487,6 +487,7 @@ func (a *ConnectAdapter) UpdateOntology(ctx context.Context, req *connect.Reques
 			Aliases:            e.GetAliases(),
 			Summary:            e.GetSummary(),
 			PrimaryChapterSlug: e.GetPrimaryChapterSlug(),
+			CaseSensitive:      e.GetCaseSensitive(),
 		})
 	}
 	upsertRels := make([]engine.OntologyRelation, 0, len(req.Msg.GetUpsertRelations()))

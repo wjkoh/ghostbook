@@ -2833,6 +2833,7 @@ type OntologyEntityInput struct {
 	Aliases            []string               `protobuf:"bytes,4,rep,name=aliases,proto3" json:"aliases,omitempty"`
 	Summary            string                 `protobuf:"bytes,5,opt,name=summary,proto3" json:"summary,omitempty"`
 	PrimaryChapterSlug string                 `protobuf:"bytes,6,opt,name=primary_chapter_slug,json=primaryChapterSlug,proto3" json:"primary_chapter_slug,omitempty"`
+	CaseSensitive      bool                   `protobuf:"varint,7,opt,name=case_sensitive,json=caseSensitive,proto3" json:"case_sensitive,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -2907,6 +2908,13 @@ func (x *OntologyEntityInput) GetPrimaryChapterSlug() string {
 		return x.PrimaryChapterSlug
 	}
 	return ""
+}
+
+func (x *OntologyEntityInput) GetCaseSensitive() bool {
+	if x != nil {
+		return x.CaseSensitive
+	}
+	return false
 }
 
 type OntologyRelationInput struct {
@@ -3448,14 +3456,15 @@ const file_book_v1_book_proto_rawDesc = "" +
 	"\rmatched_nodes\x18\x01 \x03(\v2\x12.book.v1.GraphNodeR\fmatchedNodes\x12(\n" +
 	"\x05nodes\x18\x02 \x03(\v2\x12.book.v1.GraphNodeR\x05nodes\x12(\n" +
 	"\x05edges\x18\x03 \x03(\v2\x12.book.v1.GraphEdgeR\x05edges\x12\x1b\n" +
-	"\tgraph_url\x18\x04 \x01(\tR\bgraphUrl\"\xb3\x01\n" +
+	"\tgraph_url\x18\x04 \x01(\tR\bgraphUrl\"\xda\x01\n" +
 	"\x13OntologyEntityInput\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12\x18\n" +
 	"\aaliases\x18\x04 \x03(\tR\aaliases\x12\x18\n" +
 	"\asummary\x18\x05 \x01(\tR\asummary\x120\n" +
-	"\x14primary_chapter_slug\x18\x06 \x01(\tR\x12primaryChapterSlug\"\xa9\x01\n" +
+	"\x14primary_chapter_slug\x18\x06 \x01(\tR\x12primaryChapterSlug\x12%\n" +
+	"\x0ecase_sensitive\x18\a \x01(\bR\rcaseSensitive\"\xa9\x01\n" +
 	"\x15OntologyRelationInput\x12\x12\n" +
 	"\x04from\x18\x01 \x01(\tR\x04from\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x0e\n" +

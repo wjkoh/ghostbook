@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/wjkoh/ghostbook/internal/renderer"
 	"github.com/wjkoh/ghostbook/internal/store"
@@ -33,6 +34,7 @@ type OntologyEntity struct {
 	Aliases            []string `json:"aliases,omitempty" jsonschema:"Optional alternative names or acronyms for mention indexing and fuzzy search"`
 	Summary            string   `json:"summary,omitempty" jsonschema:"Concise 1-2 sentence description of this entity"`
 	PrimaryChapterSlug string   `json:"primary_chapter_slug,omitempty" jsonschema:"Optional canonical chapter slug where this entity is primarily defined"`
+	CaseSensitive      bool     `json:"case_sensitive,omitempty" jsonschema:"Optional flag requiring case-sensitive whole-word matching for entity mentions (default false)"`
 }
 
 // OntologyRelation represents a directed typed edge in src/ONTOLOGY.json.
@@ -541,26 +543,104 @@ func stripMarkdownCodeFences(md string) string {
 	return b.String()
 }
 
-func containsWholeTerm(lowerText, lowerTerm string) bool {
-	if lowerTerm == "" || len(lowerTerm) < 2 {
+// commonEnglishMentionWords lists common English words (> 5 chars) that frequently
+// double as product, project, or company names. Single-word entity names or aliases
+// in this set (or any single word with <= 5 runes) automatically require case-sensitive
+// whole-word matching so ordinary lowercase prose does not create false entity_mention edges.
+var commonEnglishMentionWords = map[string]bool{
+	"anchor": true, "beacon": true, "branch": true, "bridge": true, "buffer": true,
+	"bundle": true, "button": true, "canvas": true, "carbon": true, "center": true,
+	"change": true, "charge": true, "choice": true, "circle": true, "client": true,
+	"column": true, "commit": true, "common": true, "compass": true, "config": true,
+	"copper": true, "corner": true, "course": true, "create": true, "credit": true,
+	"cursor": true, "custom": true, "define": true, "delete": true, "deploy": true,
+	"design": true, "detail": true, "detect": true, "device": true, "dialog": true,
+	"digest": true, "direct": true, "divide": true, "domain": true, "double": true,
+	"driver": true, "editor": true, "effect": true, "effort": true, "enable": true,
+	"encode": true, "energy": true, "engine": true, "ensure": true, "entity": true,
+	"escape": true, "events": true, "expand": true, "export": true, "extend": true,
+	"fabric": true, "factor": true, "figure": true, "filter": true, "finish": true,
+	"flight": true, "folder": true, "follow": true, "forest": true, "format": true,
+	"future": true, "garden": true, "gather": true, "global": true, "golden": true,
+	"ground": true, "growth": true, "handle": true, "harbor": true, "health": true,
+	"height": true, "helper": true, "hidden": true, "horizon": true, "impact": true,
+	"import": true, "income": true, "inform": true, "inline": true, "insert": true,
+	"inside": true, "intent": true, "island": true, "kernel": true, "launch": true,
+	"layout": true, "leader": true, "legacy": true, "length": true, "letter": true,
+	"linear": true, "listen": true, "living": true, "loader": true, "locate": true,
+	"lookup": true, "manage": true, "manual": true, "margin": true, "market": true,
+	"master": true, "matrix": true, "matter": true, "medium": true, "member": true,
+	"memory": true, "mentor": true, "method": true, "metric": true, "middle": true,
+	"mirror": true, "mobile": true, "modern": true, "modify": true, "module": true,
+	"moment": true, "motion": true, "native": true, "nature": true, "nearby": true,
+	"nested": true, "normal": true, "notice": true, "notion": true, "number": true,
+	"object": true, "office": true, "offset": true, "online": true, "option": true,
+	"oracle": true, "origin": true, "output": true, "packet": true, "parent": true,
+	"parser": true, "people": true, "period": true, "permit": true, "person": true,
+	"phrase": true, "pillar": true, "planet": true, "player": true, "pocket": true,
+	"policy": true, "portal": true, "prefix": true, "profit": true, "prompt": true,
+	"proper": true, "public": true, "pursue": true, "puzzle": true, "radius": true,
+	"random": true, "reader": true, "reason": true, "recall": true, "recent": true,
+	"record": true, "reduce": true, "region": true, "reject": true, "relate": true,
+	"remain": true, "remote": true, "remove": true, "render": true, "repair": true,
+	"repeat": true, "report": true, "rescue": true, "result": true, "retain": true,
+	"return": true, "reveal": true, "review": true, "reward": true, "ripple": true,
+	"rocket": true, "rotate": true, "router": true, "runner": true, "safety": true,
+	"sample": true, "scalar": true, "scheme": true, "school": true, "screen": true,
+	"script": true, "scroll": true, "search": true, "season": true, "second": true,
+	"secret": true, "sector": true, "secure": true, "select": true, "sensor": true,
+	"series": true, "server": true, "settle": true, "shadow": true, "shared": true,
+	"shield": true, "signal": true, "silent": true, "silver": true, "simple": true,
+	"single": true, "sketch": true, "smooth": true, "social": true, "socket": true,
+	"solver": true, "source": true, "sphere": true, "spiral": true, "spirit": true,
+	"spread": true, "spring": true, "sprint": true, "square": true, "stable": true,
+	"static": true, "status": true, "steady": true, "strand": true, "stream": true,
+	"street": true, "stress": true, "strict": true, "stride": true, "strike": true,
+	"string": true, "stripe": true, "stroke": true, "strong": true, "studio": true,
+	"submit": true, "subtle": true, "summer": true, "summit": true, "supply": true,
+	"survey": true, "switch": true, "symbol": true, "syntax": true, "system": true,
+	"tablet": true, "talent": true, "target": true, "tenant": true, "theory": true,
+	"thread": true, "ticket": true, "timber": true, "timing": true, "toggle": true,
+	"toward": true, "tracer": true, "travel": true, "triple": true, "tunnel": true,
+	"unique": true, "united": true, "unless": true, "update": true, "upload": true,
+	"useful": true, "valley": true, "vector": true, "vendor": true, "verify": true,
+	"versus": true, "vessel": true, "viewer": true, "vision": true, "visual": true,
+	"volume": true, "voyage": true, "wallet": true, "weight": true, "widget": true,
+	"window": true, "winner": true, "winter": true, "wisdom": true, "within": true,
+	"wonder": true, "worker": true, "writer": true, "zenith": true,
+}
+
+func requiresCaseSensitiveMention(term string) bool {
+	trimmed := strings.TrimSpace(term)
+	if trimmed == "" || strings.ContainsAny(trimmed, " \t\n\r") {
+		return false
+	}
+	if utf8.RuneCountInString(trimmed) <= 5 {
+		return true
+	}
+	return commonEnglishMentionWords[strings.ToLower(trimmed)]
+}
+
+func containsWholeTerm(text, term string) bool {
+	if term == "" || utf8.RuneCountInString(term) < 2 {
 		return false
 	}
 	start := 0
 	for {
-		idx := strings.Index(lowerText[start:], lowerTerm)
+		idx := strings.Index(text[start:], term)
 		if idx < 0 {
 			return false
 		}
 		absStart := start + idx
-		absEnd := absStart + len(lowerTerm)
+		absEnd := absStart + len(term)
 		leftOK := absStart == 0
 		if !leftOK {
-			r := rune(lowerText[absStart-1])
+			r, _ := utf8.DecodeLastRuneInString(text[:absStart])
 			leftOK = !unicode.IsLetter(r) && !unicode.IsDigit(r)
 		}
-		rightOK := absEnd >= len(lowerText)
+		rightOK := absEnd >= len(text)
 		if !rightOK {
-			r := rune(lowerText[absEnd])
+			r, _ := utf8.DecodeRuneInString(text[absEnd:])
 			rightOK = !unicode.IsLetter(r) && !unicode.IsDigit(r)
 		}
 		if leftOK && rightOK {
@@ -568,6 +648,17 @@ func containsWholeTerm(lowerText, lowerTerm string) bool {
 		}
 		start = absStart + 1
 	}
+}
+
+func entityTermMatches(prose, lowerProse, term string, forceCaseSensitive bool) bool {
+	trimmed := strings.TrimSpace(term)
+	if trimmed == "" || utf8.RuneCountInString(trimmed) < 2 {
+		return false
+	}
+	if forceCaseSensitive || requiresCaseSensitiveMention(trimmed) {
+		return containsWholeTerm(prose, trimmed)
+	}
+	return containsWholeTerm(lowerProse, strings.ToLower(trimmed))
 }
 
 func ontologyEndpointToNodeID(ep string) string {
@@ -699,14 +790,14 @@ func (e *BookEngine) rebuildGraphIndexLocked(
 			})
 		}
 
-		// Entity mentions (case-insensitive whole-term match on entity name + aliases)
+		// Entity mentions (whole-term match on entity name + aliases with case-sensitive / common-word guard)
 		if len(onto.Entities) > 0 {
 			lowerProse := strings.ToLower(prose)
 			for _, ent := range onto.Entities {
-				matched := containsWholeTerm(lowerProse, strings.ToLower(ent.Name))
+				matched := entityTermMatches(prose, lowerProse, ent.Name, ent.CaseSensitive)
 				if !matched {
 					for _, alias := range ent.Aliases {
-						if containsWholeTerm(lowerProse, strings.ToLower(alias)) {
+						if entityTermMatches(prose, lowerProse, alias, ent.CaseSensitive) {
 							matched = true
 							break
 						}
