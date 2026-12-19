@@ -1462,6 +1462,17 @@
     max-width: 240px;
     margin-bottom: 0;
   }
+  .form-input.ssr-search-slug-select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 28px;
+    background-color: var(--bg-page);
+    background-image: var(--select-chevron);
+    background-repeat: no-repeat;
+    background-position: right 9px center;
+    background-size: 12px 12px;
+    cursor: pointer;
+  }
   .ssr-search-card {
     padding: 14px 16px;
     margin-bottom: 14px;
@@ -3015,13 +3026,20 @@
   .board-chapter-select {
     flex: 0 1 260px;
     max-width: 100%;
+    appearance: none;
+    -webkit-appearance: none;
     font-family: var(--font-sans);
     font-size: 0.84rem;
-    padding: 7px 10px;
+    padding: 7px 28px 7px 10px;
     border: 1px solid var(--border-subtle);
     border-radius: 8px;
-    background: var(--bg-surface);
+    background-color: var(--bg-surface);
+    background-image: var(--select-chevron);
+    background-repeat: no-repeat;
+    background-position: right 9px center;
+    background-size: 12px 12px;
     color: var(--text-primary);
+    cursor: pointer;
   }
   .board-filter-chip {
     font-family: var(--font-sans);
@@ -3728,6 +3746,15 @@
 
   .graph-filter-select {
     flex: 0 1 auto;
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 28px;
+    background-color: var(--bg-surface);
+    background-image: var(--select-chevron);
+    background-repeat: no-repeat;
+    background-position: right 9px center;
+    background-size: 12px 12px;
+    cursor: pointer;
   }
 
   .graph-canvas-panel {
@@ -3855,12 +3882,18 @@
   }
 
   .graph-ctrl-select {
-    padding: 0.25rem 0.45rem;
+    appearance: none;
+    -webkit-appearance: none;
+    padding: 0.25rem 28px 0.25rem 0.55rem;
     font-size: 0.8rem;
     line-height: 1.2;
     border: 1px solid var(--border-subtle);
     border-radius: 6px;
-    background: var(--bg-surface);
+    background-color: var(--bg-surface);
+    background-image: var(--select-chevron);
+    background-repeat: no-repeat;
+    background-position: right 9px center;
+    background-size: 12px 12px;
     color: var(--text-primary);
     cursor: pointer;
   }
