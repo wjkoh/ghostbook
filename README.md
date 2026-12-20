@@ -6,7 +6,7 @@ Read the design essay: [GhostBook: A Knowledge Base Only AI Agents Can Write](ht
 
 Every team member connects GhostBook to the AI app they already use: the Claude app, ChatGPT app, Gemini, Antigravity, Cursor, or CLI coding agents. Their AI agents read and edit the same project book simultaneously over remote MCP and ConnectRPC, committing every change to Git under that teammate's name and email with optimistic revision locks. Because the book always holds the latest numbers, decisions, and architecture in one canonical corpus, any teammate can ask their agent to derive a one-pager, a full report, an executive memo, or a slide deck directly from the book in seconds.
 
-Under the hood, GhostBook ships as a single static Go binary with embedded Git, pure-Go SQLite FTS5 search and knowledge graph indexing, immutable revision permalinks, raw Markdown HTTP twins, an RSS 2.0 timeline feed, and 15 authoring tools. There is no web editor, no Node.js runtime, and no external CDN dependency.
+Under the hood, GhostBook ships as a single static Go binary with embedded Git, pure-Go SQLite FTS5 search and knowledge graph indexing, immutable revision permalinks, raw Markdown HTTP twins, an RSS 2.0 timeline feed, and 16 authoring tools. There is no web editor, no Node.js runtime, and no external CDN dependency.
 
 ## Before and After GhostBook
 
@@ -88,7 +88,7 @@ Open `TODO`, `Comment`, and `Question` editorial callouts across every chapter s
 
 ### Interactive Ontology Knowledge Graph (`/graph`, Light Mode)
 
-Define typed domain entities and directed semantic relations in `src/ONTOLOGY.json` (via the `update_ontology` MCP tool) and explore them in the self-hosted `Cytoscape.js` `/graph` viewer alongside automatic `/chapters` cross-links and entity alias mentions. The Ontology-first canvas renders distinct shapes by entity type, directed curved relation labels, hover 1-hop preview, click focus mode (`1-hop` / `2-hop` / `All`), `Show Chapters` and `Hide Orphans` toggles, layout switching (`Force`, `Hierarchical`, `Concentric`), and a clickable provenance inspector linking directly to source chapters.
+Define typed domain entities and directed semantic relations in `src/ONTOLOGY.json` (via the `update_ontology` MCP tool) and explore them in the self-hosted `Cytoscape.js` `/graph` viewer alongside automatic `/chapters` cross-links and entity alias mentions. The Ontology-first canvas renders distinct shapes by entity type, directed curved relation labels, hover 1-hop preview, click focus mode (`1-hop` / `2-hop` / `All`), `Show Chapters` and `Hide Orphans` toggles, a full-viewport **Expand** toggle, layout switching (`Force`, wrapped top-down `Hierarchical` tree, `Concentric`), and a clickable provenance inspector linking directly to source chapters.
 
 ![GhostBook interactive Cytoscape.js ontology knowledge graph showing Atlas Systems Handbook entities, typed directed relations, layout controls, and provenance filters](docs/screenshots/12-ontology-graph.png)
 
@@ -142,7 +142,7 @@ Or if GhostBook is already installed:
 ghostbook demo
 ```
 
-By default, `ghostbook demo` runs on `http://127.0.0.1:8090` in an ephemeral temporary directory cleaned up on exit. Pass `--data-dir ./demo-data` to keep local edits across restarts, or `--reset` to re-seed fresh demo data.
+By default, `ghostbook demo` runs on `http://127.0.0.1:8090` in an ephemeral temporary directory cleaned up on exit. Pass `--data-dir ./demo-data` to keep local edits across restarts (or inspect them offline with `ghostbook lint --data-dir ./demo-data`), `--reset` to re-seed fresh demo data, or `--large` to seed a deterministic 135-entity synthetic large graph (200+ relations, 52 chapters) for large-graph QA.
 
 ### Start Your Own Book
 
@@ -175,7 +175,7 @@ Open http://127.0.0.1:8090 in a browser to read the starter book, or open the pr
 | Subsystem | Implementation | Purpose |
 | --- | --- | --- |
 | Storage | Embedded go-git + pure-Go SQLite WAL & FTS5 | Every chapter edit is an atomic Git commit indexed in memory and SQLite with zero CGo dependencies. |
-| Authoring Protocols | Streamable HTTP MCP + ConnectRPC + OpenAPI 3.1 | Exposes the same 15 tools across MCP, ConnectRPC JSON/Protobuf, and ChatGPT Custom GPT Actions. |
+| Authoring Protocols | Streamable HTTP MCP + ConnectRPC + OpenAPI 3.1 | Exposes the same 16 tools across MCP, ConnectRPC JSON/Protobuf, and ChatGPT Custom GPT Actions. |
 | Human Reader | Server-rendered HTML + vendored KaTeX, Mermaid, Cytoscape.js & SVG sanitizer | Instant page loads with zero external CDNs, strict Content Security Policy, interactive `/graph` ontology explorer, sandboxed fenced `svg` figures, full-width `svg slide` decks with screen-share Present mode (1s auto-fading HUD + arrow-key stepping), and US-Letter print stylesheets. |
 | AI HTTP Discovery | /llms.txt, /llms-full.txt, /book.md, and .md twins | Any browser or AI link fetcher can retrieve exact raw Markdown via .md suffixes or Accept: text/markdown. |
 | Revision Lineage | Immutable /rev/rN permalinks and /feed.xml RSS 2.0 | Historical chapters and Mermaid diagrams remain permanently citable even after chapters are renamed or retired. |
@@ -183,7 +183,7 @@ Open http://127.0.0.1:8090 in a browser to read the starter book, or open the pr
 
 ## Authoring Tools
 
-All 15 tools are served over both MCP at /u/{email}:{secret}/mcp and ConnectRPC at /u/{email}:{secret}/book.v1.BookService/{Method}.
+All 16 tools are served over both MCP at /u/{email}:{secret}/mcp and ConnectRPC at /u/{email}:{secret}/book.v1.BookService/{Method}.
 
 | Tool | Role |
 | --- | --- |
@@ -202,6 +202,25 @@ All 15 tools are served over both MCP at /u/{email}:{secret}/mcp and ConnectRPC 
 | report_platform_feedback | Log structured bug reports or feature requests to SQLite and optionally alert maintainers via Resend. |
 | query_graph | Query the derived SQLite knowledge graph by node ID or fuzzy entity alias, inspect backlinks, and traverse bounded 1-3 hop neighborhoods. |
 | update_ontology | Apply optimistic-locked additions, updates, or removals to entity_types, relation_types, entities, and directed relations in src/ONTOLOGY.json. |
+| audit_book_health | Run deterministic offline health checks across chapters, src/ONTOLOGY.json, and open callouts (also exposed via ConnectRPC `AuditBookHealth` and CLI `ghostbook lint`). |
+
+### Offline Health Auditing (`ghostbook lint`)
+
+Run deterministic structural and editorial drift checks offline against any initialized book directory (without invoking an LLM or starting the HTTP server):
+
+```bash
+ghostbook lint --data-dir ./data [--json] [--strict] [--max-findings 100]
+```
+
+Both `ghostbook lint` and the `audit_book_health` MCP / `AuditBookHealth` ConnectRPC tool report five deterministic checks:
+
+1. **Broken chapter links:** internal `/chapters/<slug>` links whose target slug is missing from active chapters.
+2. **Orphan ontology entities:** entities in `src/ONTOLOGY.json` with zero incident relations and zero prose mentions.
+3. **Stale `primary_chapter_slug`:** ontology entities pointing to a non-existent or retired chapter slug.
+4. **Noisy aliases:** entity aliases that are too short or match too broadly across chapters.
+5. **Overdue callouts (`>14d`):** open `TODO`, `Comment`, or `Question` callouts dated more than 14 days ago.
+
+Pass `--strict` in CI or pre-publish hooks to exit non-zero whenever any finding is reported.
 
 ## HTTP Endpoints
 
@@ -264,7 +283,7 @@ Editorial rules and book-level settings live inside the Git repository alongside
 - **Domain Ontology & Knowledge Graph (`src/ONTOLOGY.json`):** Viewable at `/graph` (interactive self-hosted `Cytoscape.js` explorer), `/graph.json`, and `/graph.md`, and mutated via `update_ontology` with optimistic revision locks and canonical JSON sorting. Agents traverse typed entities, directed relations, chapter backlinks, and alias mentions via `query_graph`.
 - **Read-Only Action Board (`/board` and `/board.md`):** Automatically indexes every open `TODO`, `Comment`, and `Question` editorial callout across chapters plus `Recently Resolved (14d)` items derived from Git commit diffs into a filterable Kanban and table system view (shareable filter URLs, `14d+` overdue flags, and one-click `Copy AI Prompt` buttons). Per-chapter **Save PDF** sits alongside **History & Blame** in every chapter topbar, and slide chapters add a primary **Save Slides PDF** button (`슬라이드 PDF 저장` in Korean) that exports edge-to-edge 16:9 widescreen slides with zero notes, comments, or browser margins.
 - **Operator Additive Styling (`--custom-css-file`):** Load an optional server-side stylesheet after `studio.css` (capped at 256 KiB, cache-busted under strict `style-src 'self'` CSP, never MCP-writable). Because `studio.css` uses CSS `@layer`, unlayered `:root` token overrides cleanly reskin fonts, palette, and tables without forking templates (see `deploy/examples/workspace.css`).
-- **Admin Security Boundary:** Infrastructure settings (`--allowed-hosts`, `--base-url`, `--custom-css-file`, API keys, SSH `known_hosts`) and co-author provisioning (`ghostbook authors add|list|revoke|rotate-key`) remain strictly server-side outside the Git repository.
+- **Admin Security Boundary & Scoped Author Permissions:** Infrastructure settings (`--allowed-hosts`, `--base-url`, `--custom-css-file`, API keys, SSH `known_hosts`) and co-author provisioning (`ghostbook authors add|list|revoke|rotate-key`) remain strictly server-side outside the Git repository. Co-authors configured in `authors.json` support optional per-role permission boundaries via `scopes` (e.g. read-only, chapter-write, ontology-write) and `allowed_chapter_prefixes` to restrict which chapter slugs an agent may mutate.
 
 Example `announcement` block in `src/book.json` (accepts `https://`, `http://`, or root-relative `/...` links; omit `id` to auto-derive a content hash that re-shows whenever the text or link changes):
 

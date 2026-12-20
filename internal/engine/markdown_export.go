@@ -1056,7 +1056,7 @@ func (e *BookEngine) AssembleGuideMarkdown(_ context.Context) (*MarkdownExportRe
 	fmt.Fprintf(&b, "- **Remote MCP Endpoint:** %s/u/<email>:<secret-key>/mcp\n", base)
 	fmt.Fprintf(&b, "- **OpenAPI 3.1 Specification:** %s/openapi.json (HTML reference: %s/api-docs)\n\n", base, base)
 
-	b.WriteString("## 3. All 13 MCP Authoring & Audit Tools\n\n")
+	b.WriteString("## 3. All 16 MCP Authoring & Audit Tools\n\n")
 	b.WriteString("| Tool Name | Capability |\n")
 	b.WriteString("| :--- | :--- |\n")
 	b.WriteString("| **get_table_of_contents** | Returns SUMMARY.md, chapter word counts, last author, and live + permalink URLs. |\n")
@@ -1071,13 +1071,16 @@ func (e *BookEngine) AssembleGuideMarkdown(_ context.Context) (*MarkdownExportRe
 	b.WriteString("| **get_chapter_blame** | Computes section-by-section Git blame attribution for a chapter. |\n")
 	b.WriteString("| **revert_chapter_revision** | Restores a chapter to a prior commit SHA or revision number via a forward Git commit. |\n")
 	b.WriteString("| **list_agent_activity** | Lists recent MCP and ConnectRPC tool calls from the SQLite audit log. |\n")
-	b.WriteString("| **report_platform_feedback** | Submits a platform bug report, UX friction note, or feature request directly to the maintainer with recent tool context. |\n\n")
+	b.WriteString("| **report_platform_feedback** | Submits a platform bug report, UX friction note, or feature request directly to the maintainer with recent tool context. |\n")
+	b.WriteString("| **query_graph** | Queries the derived SQLite knowledge graph by node ID or fuzzy entity alias, inspects chapter backlinks, and traverses bounded 1-3 hop neighborhoods. |\n")
+	b.WriteString("| **update_ontology** | Applies optimistic-locked additions, updates, or removals to entity_types, relation_types, entities, and directed relations in src/ONTOLOGY.json. |\n")
+	b.WriteString("| **audit_book_health** | Runs deterministic offline health checks across chapters, src/ONTOLOGY.json, and open editorial callouts (broken links, orphan entities, stale primary chapters, noisy aliases, overdue callouts). |\n\n")
 
 	b.WriteString("## 4. Reporting Platform Bugs & Requesting Features\n\n")
 	fmt.Fprintf(&b, "Use **report_platform_feedback** strictly for software bugs, UX friction, or feature requests concerning the %s server, Web Studio, or MCP tools (editorial chapter comments belong inline in Markdown via **patch_chapter**):\n\n", e.BookTitle())
 	b.WriteString("- **Report a Bug:** \"Report a platform bug: [what happened]\"\n")
 	b.WriteString("- **Request a Feature:** \"Request a platform feature: [what would make editing easier]\"\n")
-	b.WriteString("- **Schema Refresh Note:** Open a fresh chat session once after server tool updates so your AI client refreshes its 13-tool MCP schema.\n\n")
+	b.WriteString("- **Schema Refresh Note:** Open a fresh chat session once after server tool updates so your AI client refreshes its 16-tool MCP schema.\n\n")
 
 	b.WriteString("## 5. Adding PDFs, Slide Decks & Screenshots\n\n")
 	fmt.Fprintf(&b, "%s is text-native and does not host binary PDFs or local image uploads. Attach a PDF or deck in Claude, ChatGPT, or Gemini and ask your AI assistant:\n\n", e.BookTitle())

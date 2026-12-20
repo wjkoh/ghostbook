@@ -233,10 +233,13 @@ func TestSuiteA_MarkdownExportEngine_UT_MD_ENG_01_to_08(t *testing.T) {
 			"Accept: text/markdown",
 			"?raw=exact",
 			"/u/<email>:<secret-key>/mcp",
-			"## 3. All 13 MCP Authoring & Audit Tools",
+			"## 3. All 16 MCP Authoring & Audit Tools",
 			"patch_chapter",
 			"revert_chapter_revision",
 			"report_platform_feedback",
+			"query_graph",
+			"update_ontology",
+			"audit_book_health",
 		} {
 			if !strings.Contains(gd.Markdown, want) {
 				t.Fatalf("guide.md missing %q:\n%s", want, gd.Markdown)

@@ -154,8 +154,8 @@
           <button type="button" class="studio-btn" data-copy-target="prompt6">Copy Prompt</button>
         </div>
 
-        <!-- 6. ALL 13 TOOLS TABLE -->
-        <h2>Complete Reference: All 13 MCP Tools</h2>
+        <!-- 6. ALL 16 TOOLS TABLE -->
+        <h2>Complete Reference: All 16 MCP Tools</h2>
         <div class="table-scroll-wrap">
         <table>
           <thead>
@@ -217,12 +217,24 @@
               <td><strong>report_platform_feedback</strong></td>
               <td>Submits a bug report, UX friction note, or feature request with recent tool context.</td>
             </tr>
+            <tr>
+              <td><strong>query_graph</strong></td>
+              <td>Queries the derived SQLite knowledge graph by node ID or fuzzy entity alias, inspects chapter backlinks, and traverses bounded 1-3 hop neighborhoods.</td>
+            </tr>
+            <tr>
+              <td><strong>update_ontology</strong></td>
+              <td>Applies optimistic-locked additions, updates, or removals to <code>entity_types</code>, <code>relation_types</code>, <code>entities</code>, and directed <code>relations</code> in <code>src/ONTOLOGY.json</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>audit_book_health</strong></td>
+              <td>Runs deterministic offline health checks across chapters, <code>src/ONTOLOGY.json</code>, and open editorial callouts (broken links, orphan entities, stale primary chapters, noisy aliases, overdue callouts).</td>
+            </tr>
           </tbody>
         </table>
         </div>
 
         <p class="guide-footnote" id="guideOpenApiFootnote">
-          <strong>HTTP / OpenAPI 3.1 Reference:</strong> Building custom scripts or curl automation? Browse the <a href="/api-docs">API Reference</a> or fetch the machine-readable <a href="/openapi.json"><code>/openapi.json</code></a> schema (mirrors all 13 MCP tools 1-for-1).
+          <strong>HTTP / OpenAPI 3.1 Reference:</strong> Building custom scripts or curl automation? Browse the <a href="/api-docs">API Reference</a> or fetch the machine-readable <a href="/openapi.json"><code>/openapi.json</code></a> schema (mirrors all 16 MCP tools 1-for-1).
         </p>
       </article>
     </main>
