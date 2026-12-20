@@ -3201,6 +3201,278 @@ func (x *UpdateOntologyResponse) GetLiveGraphUrl() string {
 	return ""
 }
 
+type AuditBookHealthRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MaxFindings   int32                  `protobuf:"varint,1,opt,name=max_findings,json=maxFindings,proto3" json:"max_findings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditBookHealthRequest) Reset() {
+	*x = AuditBookHealthRequest{}
+	mi := &file_book_v1_book_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditBookHealthRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditBookHealthRequest) ProtoMessage() {}
+
+func (x *AuditBookHealthRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_book_v1_book_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditBookHealthRequest.ProtoReflect.Descriptor instead.
+func (*AuditBookHealthRequest) Descriptor() ([]byte, []int) {
+	return file_book_v1_book_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *AuditBookHealthRequest) GetMaxFindings() int32 {
+	if x != nil {
+		return x.MaxFindings
+	}
+	return 0
+}
+
+type HealthFinding struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Severity       string                 `protobuf:"bytes,1,opt,name=severity,proto3" json:"severity,omitempty"`
+	Category       string                 `protobuf:"bytes,2,opt,name=category,proto3" json:"category,omitempty"`
+	SlugOrEntityId string                 `protobuf:"bytes,3,opt,name=slug_or_entity_id,json=slugOrEntityId,proto3" json:"slug_or_entity_id,omitempty"`
+	Message        string                 `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *HealthFinding) Reset() {
+	*x = HealthFinding{}
+	mi := &file_book_v1_book_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HealthFinding) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HealthFinding) ProtoMessage() {}
+
+func (x *HealthFinding) ProtoReflect() protoreflect.Message {
+	mi := &file_book_v1_book_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HealthFinding.ProtoReflect.Descriptor instead.
+func (*HealthFinding) Descriptor() ([]byte, []int) {
+	return file_book_v1_book_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *HealthFinding) GetSeverity() string {
+	if x != nil {
+		return x.Severity
+	}
+	return ""
+}
+
+func (x *HealthFinding) GetCategory() string {
+	if x != nil {
+		return x.Category
+	}
+	return ""
+}
+
+func (x *HealthFinding) GetSlugOrEntityId() string {
+	if x != nil {
+		return x.SlugOrEntityId
+	}
+	return ""
+}
+
+func (x *HealthFinding) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+type HealthAuditCounts struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	BrokenChapterLinks  int32                  `protobuf:"varint,1,opt,name=broken_chapter_links,json=brokenChapterLinks,proto3" json:"broken_chapter_links,omitempty"`
+	OrphanEntities      int32                  `protobuf:"varint,2,opt,name=orphan_entities,json=orphanEntities,proto3" json:"orphan_entities,omitempty"`
+	StalePrimaryChapter int32                  `protobuf:"varint,3,opt,name=stale_primary_chapter,json=stalePrimaryChapter,proto3" json:"stale_primary_chapter,omitempty"`
+	NoisyAliases        int32                  `protobuf:"varint,4,opt,name=noisy_aliases,json=noisyAliases,proto3" json:"noisy_aliases,omitempty"`
+	OverdueCallouts     int32                  `protobuf:"varint,5,opt,name=overdue_callouts,json=overdueCallouts,proto3" json:"overdue_callouts,omitempty"`
+	TotalFindings       int32                  `protobuf:"varint,6,opt,name=total_findings,json=totalFindings,proto3" json:"total_findings,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *HealthAuditCounts) Reset() {
+	*x = HealthAuditCounts{}
+	mi := &file_book_v1_book_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HealthAuditCounts) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HealthAuditCounts) ProtoMessage() {}
+
+func (x *HealthAuditCounts) ProtoReflect() protoreflect.Message {
+	mi := &file_book_v1_book_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HealthAuditCounts.ProtoReflect.Descriptor instead.
+func (*HealthAuditCounts) Descriptor() ([]byte, []int) {
+	return file_book_v1_book_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *HealthAuditCounts) GetBrokenChapterLinks() int32 {
+	if x != nil {
+		return x.BrokenChapterLinks
+	}
+	return 0
+}
+
+func (x *HealthAuditCounts) GetOrphanEntities() int32 {
+	if x != nil {
+		return x.OrphanEntities
+	}
+	return 0
+}
+
+func (x *HealthAuditCounts) GetStalePrimaryChapter() int32 {
+	if x != nil {
+		return x.StalePrimaryChapter
+	}
+	return 0
+}
+
+func (x *HealthAuditCounts) GetNoisyAliases() int32 {
+	if x != nil {
+		return x.NoisyAliases
+	}
+	return 0
+}
+
+func (x *HealthAuditCounts) GetOverdueCallouts() int32 {
+	if x != nil {
+		return x.OverdueCallouts
+	}
+	return 0
+}
+
+func (x *HealthAuditCounts) GetTotalFindings() int32 {
+	if x != nil {
+		return x.TotalFindings
+	}
+	return 0
+}
+
+type AuditBookHealthResponse struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	ChaptersScanned int32                  `protobuf:"varint,1,opt,name=chapters_scanned,json=chaptersScanned,proto3" json:"chapters_scanned,omitempty"`
+	EntitiesScanned int32                  `protobuf:"varint,2,opt,name=entities_scanned,json=entitiesScanned,proto3" json:"entities_scanned,omitempty"`
+	Counts          *HealthAuditCounts     `protobuf:"bytes,3,opt,name=counts,proto3" json:"counts,omitempty"`
+	Findings        []*HealthFinding       `protobuf:"bytes,4,rep,name=findings,proto3" json:"findings,omitempty"`
+	Truncated       bool                   `protobuf:"varint,5,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *AuditBookHealthResponse) Reset() {
+	*x = AuditBookHealthResponse{}
+	mi := &file_book_v1_book_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditBookHealthResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditBookHealthResponse) ProtoMessage() {}
+
+func (x *AuditBookHealthResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_book_v1_book_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditBookHealthResponse.ProtoReflect.Descriptor instead.
+func (*AuditBookHealthResponse) Descriptor() ([]byte, []int) {
+	return file_book_v1_book_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *AuditBookHealthResponse) GetChaptersScanned() int32 {
+	if x != nil {
+		return x.ChaptersScanned
+	}
+	return 0
+}
+
+func (x *AuditBookHealthResponse) GetEntitiesScanned() int32 {
+	if x != nil {
+		return x.EntitiesScanned
+	}
+	return 0
+}
+
+func (x *AuditBookHealthResponse) GetCounts() *HealthAuditCounts {
+	if x != nil {
+		return x.Counts
+	}
+	return nil
+}
+
+func (x *AuditBookHealthResponse) GetFindings() []*HealthFinding {
+	if x != nil {
+		return x.Findings
+	}
+	return nil
+}
+
+func (x *AuditBookHealthResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
 var File_book_v1_book_proto protoreflect.FileDescriptor
 
 const file_book_v1_book_proto_rawDesc = "" +
@@ -3492,8 +3764,27 @@ const file_book_v1_book_proto_rawDesc = "" +
 	"\fcommitted_by\x18\x02 \x01(\tR\vcommittedBy\x12!\n" +
 	"\fentity_count\x18\x03 \x01(\x05R\ventityCount\x12%\n" +
 	"\x0erelation_count\x18\x04 \x01(\x05R\rrelationCount\x12$\n" +
-	"\x0elive_graph_url\x18\x05 \x01(\tR\fliveGraphUrl2\xad\n" +
-	"\n" +
+	"\x0elive_graph_url\x18\x05 \x01(\tR\fliveGraphUrl\";\n" +
+	"\x16AuditBookHealthRequest\x12!\n" +
+	"\fmax_findings\x18\x01 \x01(\x05R\vmaxFindings\"\x8c\x01\n" +
+	"\rHealthFinding\x12\x1a\n" +
+	"\bseverity\x18\x01 \x01(\tR\bseverity\x12\x1a\n" +
+	"\bcategory\x18\x02 \x01(\tR\bcategory\x12)\n" +
+	"\x11slug_or_entity_id\x18\x03 \x01(\tR\x0eslugOrEntityId\x12\x18\n" +
+	"\amessage\x18\x04 \x01(\tR\amessage\"\x99\x02\n" +
+	"\x11HealthAuditCounts\x120\n" +
+	"\x14broken_chapter_links\x18\x01 \x01(\x05R\x12brokenChapterLinks\x12'\n" +
+	"\x0forphan_entities\x18\x02 \x01(\x05R\x0eorphanEntities\x122\n" +
+	"\x15stale_primary_chapter\x18\x03 \x01(\x05R\x13stalePrimaryChapter\x12#\n" +
+	"\rnoisy_aliases\x18\x04 \x01(\x05R\fnoisyAliases\x12)\n" +
+	"\x10overdue_callouts\x18\x05 \x01(\x05R\x0foverdueCallouts\x12%\n" +
+	"\x0etotal_findings\x18\x06 \x01(\x05R\rtotalFindings\"\xf5\x01\n" +
+	"\x17AuditBookHealthResponse\x12)\n" +
+	"\x10chapters_scanned\x18\x01 \x01(\x05R\x0fchaptersScanned\x12)\n" +
+	"\x10entities_scanned\x18\x02 \x01(\x05R\x0fentitiesScanned\x122\n" +
+	"\x06counts\x18\x03 \x01(\v2\x1a.book.v1.HealthAuditCountsR\x06counts\x122\n" +
+	"\bfindings\x18\x04 \x03(\v2\x16.book.v1.HealthFindingR\bfindings\x12\x1c\n" +
+	"\ttruncated\x18\x05 \x01(\bR\ttruncated2\x88\v\n" +
 	"\vBookService\x12b\n" +
 	"\x12GetTableOfContents\x12\".book.v1.GetTableOfContentsRequest\x1a#.book.v1.GetTableOfContentsResponse\"\x03\x90\x02\x01\x12M\n" +
 	"\vReadChapter\x12\x1b.book.v1.ReadChapterRequest\x1a\x1c.book.v1.ReadChapterResponse\"\x03\x90\x02\x01\x12J\n" +
@@ -3511,7 +3802,8 @@ const file_book_v1_book_proto_rawDesc = "" +
 	"\x16ReportPlatformFeedback\x12&.book.v1.ReportPlatformFeedbackRequest\x1a'.book.v1.ReportPlatformFeedbackResponse\x12J\n" +
 	"\n" +
 	"QueryGraph\x12\x1a.book.v1.QueryGraphRequest\x1a\x1b.book.v1.QueryGraphResponse\"\x03\x90\x02\x01\x12Q\n" +
-	"\x0eUpdateOntology\x12\x1e.book.v1.UpdateOntologyRequest\x1a\x1f.book.v1.UpdateOntologyResponseB/Z-github.com/wjkoh/ghostbook/gen/book/v1;bookv1b\x06proto3"
+	"\x0eUpdateOntology\x12\x1e.book.v1.UpdateOntologyRequest\x1a\x1f.book.v1.UpdateOntologyResponse\x12Y\n" +
+	"\x0fAuditBookHealth\x12\x1f.book.v1.AuditBookHealthRequest\x1a .book.v1.AuditBookHealthResponse\"\x03\x90\x02\x01B/Z-github.com/wjkoh/ghostbook/gen/book/v1;bookv1b\x06proto3"
 
 var (
 	file_book_v1_book_proto_rawDescOnce sync.Once
@@ -3525,7 +3817,7 @@ func file_book_v1_book_proto_rawDescGZIP() []byte {
 	return file_book_v1_book_proto_rawDescData
 }
 
-var file_book_v1_book_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
+var file_book_v1_book_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
 var file_book_v1_book_proto_goTypes = []any{
 	(*GetTableOfContentsRequest)(nil),      // 0: book.v1.GetTableOfContentsRequest
 	(*ChapterSummary)(nil),                 // 1: book.v1.ChapterSummary
@@ -3568,6 +3860,10 @@ var file_book_v1_book_proto_goTypes = []any{
 	(*OntologyRelationInput)(nil),          // 38: book.v1.OntologyRelationInput
 	(*UpdateOntologyRequest)(nil),          // 39: book.v1.UpdateOntologyRequest
 	(*UpdateOntologyResponse)(nil),         // 40: book.v1.UpdateOntologyResponse
+	(*AuditBookHealthRequest)(nil),         // 41: book.v1.AuditBookHealthRequest
+	(*HealthFinding)(nil),                  // 42: book.v1.HealthFinding
+	(*HealthAuditCounts)(nil),              // 43: book.v1.HealthAuditCounts
+	(*AuditBookHealthResponse)(nil),        // 44: book.v1.AuditBookHealthResponse
 }
 var file_book_v1_book_proto_depIdxs = []int32{
 	1,  // 0: book.v1.GetTableOfContentsResponse.chapters:type_name -> book.v1.ChapterSummary
@@ -3583,41 +3879,45 @@ var file_book_v1_book_proto_depIdxs = []int32{
 	37, // 10: book.v1.UpdateOntologyRequest.upsert_entities:type_name -> book.v1.OntologyEntityInput
 	38, // 11: book.v1.UpdateOntologyRequest.upsert_relations:type_name -> book.v1.OntologyRelationInput
 	38, // 12: book.v1.UpdateOntologyRequest.remove_relations:type_name -> book.v1.OntologyRelationInput
-	0,  // 13: book.v1.BookService.GetTableOfContents:input_type -> book.v1.GetTableOfContentsRequest
-	3,  // 14: book.v1.BookService.ReadChapter:input_type -> book.v1.ReadChapterRequest
-	5,  // 15: book.v1.BookService.SearchBook:input_type -> book.v1.SearchBookRequest
-	10, // 16: book.v1.BookService.PatchChapter:input_type -> book.v1.PatchChapterRequest
-	12, // 17: book.v1.BookService.CreateChapter:input_type -> book.v1.CreateChapterRequest
-	14, // 18: book.v1.BookService.RenameChapter:input_type -> book.v1.RenameChapterRequest
-	16, // 19: book.v1.BookService.DeleteChapter:input_type -> book.v1.DeleteChapterRequest
-	18, // 20: book.v1.BookService.ListRecentChanges:input_type -> book.v1.ListRecentChangesRequest
-	21, // 21: book.v1.BookService.GetCommitDiff:input_type -> book.v1.GetCommitDiffRequest
-	23, // 22: book.v1.BookService.GetChapterBlame:input_type -> book.v1.GetChapterBlameRequest
-	26, // 23: book.v1.BookService.RevertChapterRevision:input_type -> book.v1.RevertChapterRevisionRequest
-	28, // 24: book.v1.BookService.ListAgentActivity:input_type -> book.v1.ListAgentActivityRequest
-	31, // 25: book.v1.BookService.ReportPlatformFeedback:input_type -> book.v1.ReportPlatformFeedbackRequest
-	35, // 26: book.v1.BookService.QueryGraph:input_type -> book.v1.QueryGraphRequest
-	39, // 27: book.v1.BookService.UpdateOntology:input_type -> book.v1.UpdateOntologyRequest
-	2,  // 28: book.v1.BookService.GetTableOfContents:output_type -> book.v1.GetTableOfContentsResponse
-	4,  // 29: book.v1.BookService.ReadChapter:output_type -> book.v1.ReadChapterResponse
-	8,  // 30: book.v1.BookService.SearchBook:output_type -> book.v1.SearchBookResponse
-	11, // 31: book.v1.BookService.PatchChapter:output_type -> book.v1.PatchChapterResponse
-	13, // 32: book.v1.BookService.CreateChapter:output_type -> book.v1.CreateChapterResponse
-	15, // 33: book.v1.BookService.RenameChapter:output_type -> book.v1.RenameChapterResponse
-	17, // 34: book.v1.BookService.DeleteChapter:output_type -> book.v1.DeleteChapterResponse
-	20, // 35: book.v1.BookService.ListRecentChanges:output_type -> book.v1.ListRecentChangesResponse
-	22, // 36: book.v1.BookService.GetCommitDiff:output_type -> book.v1.GetCommitDiffResponse
-	25, // 37: book.v1.BookService.GetChapterBlame:output_type -> book.v1.GetChapterBlameResponse
-	27, // 38: book.v1.BookService.RevertChapterRevision:output_type -> book.v1.RevertChapterRevisionResponse
-	30, // 39: book.v1.BookService.ListAgentActivity:output_type -> book.v1.ListAgentActivityResponse
-	32, // 40: book.v1.BookService.ReportPlatformFeedback:output_type -> book.v1.ReportPlatformFeedbackResponse
-	36, // 41: book.v1.BookService.QueryGraph:output_type -> book.v1.QueryGraphResponse
-	40, // 42: book.v1.BookService.UpdateOntology:output_type -> book.v1.UpdateOntologyResponse
-	28, // [28:43] is the sub-list for method output_type
-	13, // [13:28] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	43, // 13: book.v1.AuditBookHealthResponse.counts:type_name -> book.v1.HealthAuditCounts
+	42, // 14: book.v1.AuditBookHealthResponse.findings:type_name -> book.v1.HealthFinding
+	0,  // 15: book.v1.BookService.GetTableOfContents:input_type -> book.v1.GetTableOfContentsRequest
+	3,  // 16: book.v1.BookService.ReadChapter:input_type -> book.v1.ReadChapterRequest
+	5,  // 17: book.v1.BookService.SearchBook:input_type -> book.v1.SearchBookRequest
+	10, // 18: book.v1.BookService.PatchChapter:input_type -> book.v1.PatchChapterRequest
+	12, // 19: book.v1.BookService.CreateChapter:input_type -> book.v1.CreateChapterRequest
+	14, // 20: book.v1.BookService.RenameChapter:input_type -> book.v1.RenameChapterRequest
+	16, // 21: book.v1.BookService.DeleteChapter:input_type -> book.v1.DeleteChapterRequest
+	18, // 22: book.v1.BookService.ListRecentChanges:input_type -> book.v1.ListRecentChangesRequest
+	21, // 23: book.v1.BookService.GetCommitDiff:input_type -> book.v1.GetCommitDiffRequest
+	23, // 24: book.v1.BookService.GetChapterBlame:input_type -> book.v1.GetChapterBlameRequest
+	26, // 25: book.v1.BookService.RevertChapterRevision:input_type -> book.v1.RevertChapterRevisionRequest
+	28, // 26: book.v1.BookService.ListAgentActivity:input_type -> book.v1.ListAgentActivityRequest
+	31, // 27: book.v1.BookService.ReportPlatformFeedback:input_type -> book.v1.ReportPlatformFeedbackRequest
+	35, // 28: book.v1.BookService.QueryGraph:input_type -> book.v1.QueryGraphRequest
+	39, // 29: book.v1.BookService.UpdateOntology:input_type -> book.v1.UpdateOntologyRequest
+	41, // 30: book.v1.BookService.AuditBookHealth:input_type -> book.v1.AuditBookHealthRequest
+	2,  // 31: book.v1.BookService.GetTableOfContents:output_type -> book.v1.GetTableOfContentsResponse
+	4,  // 32: book.v1.BookService.ReadChapter:output_type -> book.v1.ReadChapterResponse
+	8,  // 33: book.v1.BookService.SearchBook:output_type -> book.v1.SearchBookResponse
+	11, // 34: book.v1.BookService.PatchChapter:output_type -> book.v1.PatchChapterResponse
+	13, // 35: book.v1.BookService.CreateChapter:output_type -> book.v1.CreateChapterResponse
+	15, // 36: book.v1.BookService.RenameChapter:output_type -> book.v1.RenameChapterResponse
+	17, // 37: book.v1.BookService.DeleteChapter:output_type -> book.v1.DeleteChapterResponse
+	20, // 38: book.v1.BookService.ListRecentChanges:output_type -> book.v1.ListRecentChangesResponse
+	22, // 39: book.v1.BookService.GetCommitDiff:output_type -> book.v1.GetCommitDiffResponse
+	25, // 40: book.v1.BookService.GetChapterBlame:output_type -> book.v1.GetChapterBlameResponse
+	27, // 41: book.v1.BookService.RevertChapterRevision:output_type -> book.v1.RevertChapterRevisionResponse
+	30, // 42: book.v1.BookService.ListAgentActivity:output_type -> book.v1.ListAgentActivityResponse
+	32, // 43: book.v1.BookService.ReportPlatformFeedback:output_type -> book.v1.ReportPlatformFeedbackResponse
+	36, // 44: book.v1.BookService.QueryGraph:output_type -> book.v1.QueryGraphResponse
+	40, // 45: book.v1.BookService.UpdateOntology:output_type -> book.v1.UpdateOntologyResponse
+	44, // 46: book.v1.BookService.AuditBookHealth:output_type -> book.v1.AuditBookHealthResponse
+	31, // [31:47] is the sub-list for method output_type
+	15, // [15:31] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_book_v1_book_proto_init() }
@@ -3631,7 +3931,7 @@ func file_book_v1_book_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_book_v1_book_proto_rawDesc), len(file_book_v1_book_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   41,
+			NumMessages:   45,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

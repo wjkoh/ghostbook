@@ -68,6 +68,11 @@ service BookService {
 
   // 15. Applies optimistic-locked entity and relation mutations to src/ONTOLOGY.json and commits via go-git.
   rpc UpdateOntology(UpdateOntologyRequest) returns (UpdateOntologyResponse);
+
+  // 16. Runs a deterministic offline book health audit across chapters, ontology, and editorial callouts.
+  rpc AuditBookHealth(AuditBookHealthRequest) returns (AuditBookHealthResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 message GetTableOfContentsRequest {}
@@ -405,4 +410,32 @@ message UpdateOntologyResponse {
   int32 entity_count = 3;
   int32 relation_count = 4;
   string live_graph_url = 5;
+}
+
+message AuditBookHealthRequest {
+  int32 max_findings = 1;
+}
+
+message HealthFinding {
+  string severity = 1;
+  string category = 2;
+  string slug_or_entity_id = 3;
+  string message = 4;
+}
+
+message HealthAuditCounts {
+  int32 broken_chapter_links = 1;
+  int32 orphan_entities = 2;
+  int32 stale_primary_chapter = 3;
+  int32 noisy_aliases = 4;
+  int32 overdue_callouts = 5;
+  int32 total_findings = 6;
+}
+
+message AuditBookHealthResponse {
+  int32 chapters_scanned = 1;
+  int32 entities_scanned = 2;
+  HealthAuditCounts counts = 3;
+  repeated HealthFinding findings = 4;
+  bool truncated = 5;
 }

@@ -84,6 +84,9 @@ func TestScopedAuthorPermissions_EndToEnd(t *testing.T) {
 	if _, err := eng.QueryGraph(ctxScout, &engine.QueryGraphInput{Query: "architecture"}); err != nil {
 		t.Fatalf("scout QueryGraph failed: %v", err)
 	}
+	if _, err := eng.AuditBookHealth(ctxScout, &engine.AuditBookHealthInput{}); err != nil {
+		t.Fatalf("scout AuditBookHealth failed: %v", err)
+	}
 
 	// Read-only scout is rejected fail-closed on chapter writes and ontology writes.
 	if _, err := eng.PatchChapter(ctxScout, &engine.PatchChapterInput{
@@ -119,6 +122,9 @@ func TestScopedAuthorPermissions_EndToEnd(t *testing.T) {
 	}
 	if _, err := eng.QueryGraph(ctxWriteOnly, &engine.QueryGraphInput{Query: "architecture"}); !errors.Is(err, engine.ErrPermissionDenied) {
 		t.Fatalf("expected ErrPermissionDenied for write-only QueryGraph, got %v", err)
+	}
+	if _, err := eng.AuditBookHealth(ctxWriteOnly, &engine.AuditBookHealthInput{}); !errors.Is(err, engine.ErrPermissionDenied) {
+		t.Fatalf("expected ErrPermissionDenied for write-only AuditBookHealth, got %v", err)
 	}
 	if _, err := eng.ListRecentChanges(ctxWriteOnly, &engine.ListRecentChangesInput{Limit: 5}); !errors.Is(err, engine.ErrPermissionDenied) {
 		t.Fatalf("expected ErrPermissionDenied for write-only ListRecentChanges, got %v", err)

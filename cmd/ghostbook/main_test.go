@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -17,6 +18,8 @@ import (
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/wjkoh/ghostbook/internal/engine"
+	"github.com/wjkoh/ghostbook/internal/store"
 )
 
 func TestRun_FlagErrorsAndInvalidListenAddr(t *testing.T) {
@@ -588,5 +591,65 @@ func TestRun_CustomCSSFileFlagAndLimits(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatalf("timed out waiting for shutdown")
+	}
+}
+
+func TestRun_LintSubcommand(t *testing.T) {
+	ctx := context.Background()
+	dataDir := t.TempDir()
+
+	// --help exits cleanly with nil error.
+	var helpBuf bytes.Buffer
+	if err := run(ctx, []string{"lint", "--help"}, &helpBuf); err != nil {
+		t.Fatalf("lint --help: %v", err)
+	}
+
+	// Clean book passes both default and --strict modes.
+	var cleanBuf bytes.Buffer
+	if err := run(ctx, []string{"lint", "--data-dir", dataDir, "--strict"}, &cleanBuf); err != nil {
+		t.Fatalf("lint clean --strict: %v (out=%s)", err, cleanBuf.String())
+	}
+	if !strings.Contains(cleanBuf.String(), "total_findings:        0") {
+		t.Fatalf("expected 0 findings in clean output, got %q", cleanBuf.String())
+	}
+
+	// Introduce a broken chapter link to trigger a finding.
+	st, err := store.Open(filepath.Join(dataDir, "book_studio.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	eng, err := engine.NewBookEngineWithConfig(filepath.Join(dataDir, "repo"), st, "http://127.0.0.1:8090", engine.EngineConfig{})
+	if err != nil {
+		_ = st.Close()
+		t.Fatalf("NewBookEngineWithConfig: %v", err)
+	}
+	if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
+		Slug:            "lint-broken",
+		Title:           "Lint Broken",
+		InitialMarkdown: "# Lint Broken\n\nSee [missing](/chapters/does-not-exist).\n",
+		CommitMessage:   "Add chapter with broken link",
+	}); err != nil {
+		_ = st.Close()
+		t.Fatalf("CreateChapter: %v", err)
+	}
+	_ = st.Close()
+
+	// Default mode exits 0 (nil error) even with findings and emits valid JSON with --json.
+	var jsonBuf bytes.Buffer
+	if err := run(ctx, []string{"lint", "--data-dir", dataDir, "--json"}, &jsonBuf); err != nil {
+		t.Fatalf("lint --json without --strict should exit 0, got %v", err)
+	}
+	var parsed engine.AuditBookHealthOutput
+	if err := json.Unmarshal(jsonBuf.Bytes(), &parsed); err != nil {
+		t.Fatalf("json.Unmarshal lint output: %v (raw=%s)", err, jsonBuf.String())
+	}
+	if parsed.Counts.BrokenChapterLinks != 1 || parsed.Counts.TotalFindings != 1 {
+		t.Fatalf("expected 1 broken link finding, got %+v", parsed.Counts)
+	}
+
+	// --strict mode returns an error when findings exist.
+	var strictBuf bytes.Buffer
+	if err := run(ctx, []string{"lint", "--data-dir", dataDir, "--strict"}, &strictBuf); err == nil {
+		t.Fatalf("expected non-nil error in --strict mode with findings, out=%s", strictBuf.String())
 	}
 }

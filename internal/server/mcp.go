@@ -362,5 +362,12 @@ func NewMCPServer(eng *engine.BookEngine) *mcp.Server {
 		},
 	)
 
+	registerMCPTool(s, eng,
+		"audit_book_health",
+		"Run a deterministic offline book health audit scanning active chapters, src/ONTOLOGY.json, and open editorial callouts for broken chapter links, orphan entities, stale primary_chapter_slug values, noisy aliases, and overdue callouts.",
+		eng.AuditBookHealth,
+		nil,
+	)
+
 	return s
 }
