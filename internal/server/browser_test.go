@@ -75,6 +75,9 @@ func startChromeCDP(t *testing.T, initialURL string) *cdpClient {
 	t.Helper()
 	chromeBin, err := findChromeBin()
 	if err != nil {
+		if os.Getenv("GHOSTBOOK_REQUIRE_BROWSER_E2E") == "1" {
+			t.Fatalf("Chrome/Chromium required (GHOSTBOOK_REQUIRE_BROWSER_E2E=1): %v", err)
+		}
 		t.Skipf("Chrome/Chromium unavailable: %v", err)
 	}
 
