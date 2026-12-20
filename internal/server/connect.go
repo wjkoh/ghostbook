@@ -82,8 +82,11 @@ func (a *ConnectAdapter) GetTableOfContents(ctx context.Context, _ *connect.Requ
 func (a *ConnectAdapter) ReadChapter(ctx context.Context, req *connect.Request[bookv1.ReadChapterRequest]) (*connect.Response[bookv1.ReadChapterResponse], error) {
 	start := time.Now()
 	out, err := a.eng.ReadChapter(ctx, &engine.ReadChapterInput{
-		Slug:     req.Msg.GetSlug(),
-		Revision: req.Msg.GetRevision(),
+		Slug:           req.Msg.GetSlug(),
+		Revision:       req.Msg.GetRevision(),
+		SectionHeading: req.Msg.GetSectionHeading(),
+		StartLine:      req.Msg.GetStartLine(),
+		EndLine:        req.Msg.GetEndLine(),
 	})
 	revSHA := req.Msg.GetRevision()
 	if out != nil && out.RevisionSHA != "" {
@@ -115,6 +118,10 @@ func (a *ConnectAdapter) ReadChapter(ctx context.Context, req *connect.Request[b
 		LifecycleAuthor:       out.LifecycleAuthor,
 		LifecycleTimestampIso: out.LifecycleTimestampISO,
 		LifecycleMessage:      out.LifecycleMessage,
+		TotalLines:            out.TotalLines,
+		ReturnedStartLine:     out.ReturnedStartLine,
+		ReturnedEndLine:       out.ReturnedEndLine,
+		Truncated:             out.Truncated,
 	}), nil
 }
 
@@ -170,6 +177,7 @@ func (a *ConnectAdapter) PatchChapter(ctx context.Context, req *connect.Request[
 		CommitMessage:       req.Msg.GetCommitMessage(),
 		ExpectedRevisionSHA: req.Msg.GetExpectedRevisionSha(),
 		AuthorName:          req.Msg.GetAuthorName(),
+		DryRun:              req.Msg.GetDryRun(),
 	})
 	var sha string
 	if out != nil {
@@ -186,6 +194,7 @@ func (a *ConnectAdapter) PatchChapter(ctx context.Context, req *connect.Request[
 		DiffPreview:    out.DiffPreview,
 		LiveChapterUrl: out.LiveChapterURL,
 		StyleWarnings:  out.StyleWarnings,
+		DryRun:         out.DryRun,
 	}), nil
 }
 
@@ -523,6 +532,7 @@ func (a *ConnectAdapter) UpdateOntology(ctx context.Context, req *connect.Reques
 		RemoveRelations:     removeRels,
 		CommitMessage:       req.Msg.GetCommitMessage(),
 		AuthorName:          req.Msg.GetAuthorName(),
+		DryRun:              req.Msg.GetDryRun(),
 	})
 	var sha string
 	if out != nil {
@@ -538,6 +548,8 @@ func (a *ConnectAdapter) UpdateOntology(ctx context.Context, req *connect.Reques
 		EntityCount:    out.EntityCount,
 		RelationCount:  out.RelationCount,
 		LiveGraphUrl:   out.LiveGraphURL,
+		DryRun:         out.DryRun,
+		DiffPreview:    out.DiffPreview,
 	}), nil
 }
 

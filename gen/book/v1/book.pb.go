@@ -290,11 +290,14 @@ func (x *GetTableOfContentsResponse) GetHeadRevisionNumber() int32 {
 }
 
 type ReadChapterRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Slug          string                 `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
-	Revision      string                 `protobuf:"bytes,2,opt,name=revision,proto3" json:"revision,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Slug           string                 `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
+	Revision       string                 `protobuf:"bytes,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	SectionHeading string                 `protobuf:"bytes,3,opt,name=section_heading,json=sectionHeading,proto3" json:"section_heading,omitempty"`
+	StartLine      int32                  `protobuf:"varint,4,opt,name=start_line,json=startLine,proto3" json:"start_line,omitempty"`
+	EndLine        int32                  `protobuf:"varint,5,opt,name=end_line,json=endLine,proto3" json:"end_line,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ReadChapterRequest) Reset() {
@@ -341,6 +344,27 @@ func (x *ReadChapterRequest) GetRevision() string {
 	return ""
 }
 
+func (x *ReadChapterRequest) GetSectionHeading() string {
+	if x != nil {
+		return x.SectionHeading
+	}
+	return ""
+}
+
+func (x *ReadChapterRequest) GetStartLine() int32 {
+	if x != nil {
+		return x.StartLine
+	}
+	return 0
+}
+
+func (x *ReadChapterRequest) GetEndLine() int32 {
+	if x != nil {
+		return x.EndLine
+	}
+	return 0
+}
+
 type ReadChapterResponse struct {
 	state                 protoimpl.MessageState `protogen:"open.v1"`
 	Slug                  string                 `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
@@ -364,6 +388,10 @@ type ReadChapterResponse struct {
 	LifecycleAuthor       string                 `protobuf:"bytes,20,opt,name=lifecycle_author,json=lifecycleAuthor,proto3" json:"lifecycle_author,omitempty"`
 	LifecycleTimestampIso string                 `protobuf:"bytes,21,opt,name=lifecycle_timestamp_iso,json=lifecycleTimestampIso,proto3" json:"lifecycle_timestamp_iso,omitempty"`
 	LifecycleMessage      string                 `protobuf:"bytes,22,opt,name=lifecycle_message,json=lifecycleMessage,proto3" json:"lifecycle_message,omitempty"`
+	TotalLines            int32                  `protobuf:"varint,23,opt,name=total_lines,json=totalLines,proto3" json:"total_lines,omitempty"`
+	ReturnedStartLine     int32                  `protobuf:"varint,24,opt,name=returned_start_line,json=returnedStartLine,proto3" json:"returned_start_line,omitempty"`
+	ReturnedEndLine       int32                  `protobuf:"varint,25,opt,name=returned_end_line,json=returnedEndLine,proto3" json:"returned_end_line,omitempty"`
+	Truncated             bool                   `protobuf:"varint,26,opt,name=truncated,proto3" json:"truncated,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
@@ -543,6 +571,34 @@ func (x *ReadChapterResponse) GetLifecycleMessage() string {
 		return x.LifecycleMessage
 	}
 	return ""
+}
+
+func (x *ReadChapterResponse) GetTotalLines() int32 {
+	if x != nil {
+		return x.TotalLines
+	}
+	return 0
+}
+
+func (x *ReadChapterResponse) GetReturnedStartLine() int32 {
+	if x != nil {
+		return x.ReturnedStartLine
+	}
+	return 0
+}
+
+func (x *ReadChapterResponse) GetReturnedEndLine() int32 {
+	if x != nil {
+		return x.ReturnedEndLine
+	}
+	return 0
+}
+
+func (x *ReadChapterResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
 }
 
 type SearchBookRequest struct {
@@ -846,6 +902,7 @@ type PatchChapterRequest struct {
 	ExpectedRevisionSha string                 `protobuf:"bytes,5,opt,name=expected_revision_sha,json=expectedRevisionSha,proto3" json:"expected_revision_sha,omitempty"`
 	AuthorName          string                 `protobuf:"bytes,6,opt,name=author_name,json=authorName,proto3" json:"author_name,omitempty"`
 	Patches             []*ChapterPatchHunk    `protobuf:"bytes,7,rep,name=patches,proto3" json:"patches,omitempty"`
+	DryRun              bool                   `protobuf:"varint,8,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -929,6 +986,13 @@ func (x *PatchChapterRequest) GetPatches() []*ChapterPatchHunk {
 	return nil
 }
 
+func (x *PatchChapterRequest) GetDryRun() bool {
+	if x != nil {
+		return x.DryRun
+	}
+	return false
+}
+
 type PatchChapterResponse struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Slug           string                 `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
@@ -937,6 +1001,7 @@ type PatchChapterResponse struct {
 	DiffPreview    string                 `protobuf:"bytes,4,opt,name=diff_preview,json=diffPreview,proto3" json:"diff_preview,omitempty"`
 	LiveChapterUrl string                 `protobuf:"bytes,5,opt,name=live_chapter_url,json=liveChapterUrl,proto3" json:"live_chapter_url,omitempty"`
 	StyleWarnings  []string               `protobuf:"bytes,6,rep,name=style_warnings,json=styleWarnings,proto3" json:"style_warnings,omitempty"`
+	DryRun         bool                   `protobuf:"varint,7,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -1011,6 +1076,13 @@ func (x *PatchChapterResponse) GetStyleWarnings() []string {
 		return x.StyleWarnings
 	}
 	return nil
+}
+
+func (x *PatchChapterResponse) GetDryRun() bool {
+	if x != nil {
+		return x.DryRun
+	}
+	return false
 }
 
 type CreateChapterRequest struct {
@@ -3014,6 +3086,7 @@ type UpdateOntologyRequest struct {
 	RemoveRelations     []*OntologyRelationInput `protobuf:"bytes,9,rep,name=remove_relations,json=removeRelations,proto3" json:"remove_relations,omitempty"`
 	CommitMessage       string                   `protobuf:"bytes,10,opt,name=commit_message,json=commitMessage,proto3" json:"commit_message,omitempty"`
 	AuthorName          string                   `protobuf:"bytes,11,opt,name=author_name,json=authorName,proto3" json:"author_name,omitempty"`
+	DryRun              bool                     `protobuf:"varint,12,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -3125,6 +3198,13 @@ func (x *UpdateOntologyRequest) GetAuthorName() string {
 	return ""
 }
 
+func (x *UpdateOntologyRequest) GetDryRun() bool {
+	if x != nil {
+		return x.DryRun
+	}
+	return false
+}
+
 type UpdateOntologyResponse struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	NewRevisionSha string                 `protobuf:"bytes,1,opt,name=new_revision_sha,json=newRevisionSha,proto3" json:"new_revision_sha,omitempty"`
@@ -3132,6 +3212,8 @@ type UpdateOntologyResponse struct {
 	EntityCount    int32                  `protobuf:"varint,3,opt,name=entity_count,json=entityCount,proto3" json:"entity_count,omitempty"`
 	RelationCount  int32                  `protobuf:"varint,4,opt,name=relation_count,json=relationCount,proto3" json:"relation_count,omitempty"`
 	LiveGraphUrl   string                 `protobuf:"bytes,5,opt,name=live_graph_url,json=liveGraphUrl,proto3" json:"live_graph_url,omitempty"`
+	DryRun         bool                   `protobuf:"varint,6,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
+	DiffPreview    string                 `protobuf:"bytes,7,opt,name=diff_preview,json=diffPreview,proto3" json:"diff_preview,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -3197,6 +3279,20 @@ func (x *UpdateOntologyResponse) GetRelationCount() int32 {
 func (x *UpdateOntologyResponse) GetLiveGraphUrl() string {
 	if x != nil {
 		return x.LiveGraphUrl
+	}
+	return ""
+}
+
+func (x *UpdateOntologyResponse) GetDryRun() bool {
+	if x != nil {
+		return x.DryRun
+	}
+	return false
+}
+
+func (x *UpdateOntologyResponse) GetDiffPreview() string {
+	if x != nil {
+		return x.DiffPreview
 	}
 	return ""
 }
@@ -3506,10 +3602,14 @@ const file_book_v1_book_proto_rawDesc = "" +
 	"\rbook_home_url\x18\x04 \x01(\tR\vbookHomeUrl\x12 \n" +
 	"\fbook_pdf_url\x18\x05 \x01(\tR\n" +
 	"bookPdfUrl\x120\n" +
-	"\x14head_revision_number\x18\x06 \x01(\x05R\x12headRevisionNumber\"D\n" +
+	"\x14head_revision_number\x18\x06 \x01(\x05R\x12headRevisionNumber\"\xa7\x01\n" +
 	"\x12ReadChapterRequest\x12\x12\n" +
 	"\x04slug\x18\x01 \x01(\tR\x04slug\x12\x1a\n" +
-	"\brevision\x18\x02 \x01(\tR\brevision\"\xdf\x06\n" +
+	"\brevision\x18\x02 \x01(\tR\brevision\x12'\n" +
+	"\x0fsection_heading\x18\x03 \x01(\tR\x0esectionHeading\x12\x1d\n" +
+	"\n" +
+	"start_line\x18\x04 \x01(\x05R\tstartLine\x12\x19\n" +
+	"\bend_line\x18\x05 \x01(\x05R\aendLine\"\xfa\a\n" +
 	"\x13ReadChapterResponse\x12\x12\n" +
 	"\x04slug\x18\x01 \x01(\tR\x04slug\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12)\n" +
@@ -3533,7 +3633,12 @@ const file_book_v1_book_proto_rawDesc = "" +
 	"\x14lifecycle_commit_sha\x18\x13 \x01(\tR\x12lifecycleCommitSha\x12)\n" +
 	"\x10lifecycle_author\x18\x14 \x01(\tR\x0flifecycleAuthor\x126\n" +
 	"\x17lifecycle_timestamp_iso\x18\x15 \x01(\tR\x15lifecycleTimestampIso\x12+\n" +
-	"\x11lifecycle_message\x18\x16 \x01(\tR\x10lifecycleMessageJ\x04\b\b\x10\tR\ropen_comments\"S\n" +
+	"\x11lifecycle_message\x18\x16 \x01(\tR\x10lifecycleMessage\x12\x1f\n" +
+	"\vtotal_lines\x18\x17 \x01(\x05R\n" +
+	"totalLines\x12.\n" +
+	"\x13returned_start_line\x18\x18 \x01(\x05R\x11returnedStartLine\x12*\n" +
+	"\x11returned_end_line\x18\x19 \x01(\x05R\x0freturnedEndLine\x12\x1c\n" +
+	"\ttruncated\x18\x1a \x01(\bR\ttruncatedJ\x04\b\b\x10\tR\ropen_comments\"S\n" +
 	"\x11SearchBookRequest\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12\x12\n" +
@@ -3554,7 +3659,7 @@ const file_book_v1_book_proto_rawDesc = "" +
 	"\amatches\x18\x01 \x03(\v2\x14.book.v1.SearchMatchR\amatches\"H\n" +
 	"\x10ChapterPatchHunk\x12\x19\n" +
 	"\bold_text\x18\x01 \x01(\tR\aoldText\x12\x19\n" +
-	"\bnew_text\x18\x02 \x01(\tR\anewText\"\x90\x02\n" +
+	"\bnew_text\x18\x02 \x01(\tR\anewText\"\xa9\x02\n" +
 	"\x13PatchChapterRequest\x12\x12\n" +
 	"\x04slug\x18\x01 \x01(\tR\x04slug\x12\x19\n" +
 	"\bold_text\x18\x02 \x01(\tR\aoldText\x12\x19\n" +
@@ -3563,14 +3668,16 @@ const file_book_v1_book_proto_rawDesc = "" +
 	"\x15expected_revision_sha\x18\x05 \x01(\tR\x13expectedRevisionSha\x12\x1f\n" +
 	"\vauthor_name\x18\x06 \x01(\tR\n" +
 	"authorName\x123\n" +
-	"\apatches\x18\a \x03(\v2\x19.book.v1.ChapterPatchHunkR\apatches\"\xeb\x01\n" +
+	"\apatches\x18\a \x03(\v2\x19.book.v1.ChapterPatchHunkR\apatches\x12\x17\n" +
+	"\adry_run\x18\b \x01(\bR\x06dryRun\"\x84\x02\n" +
 	"\x14PatchChapterResponse\x12\x12\n" +
 	"\x04slug\x18\x01 \x01(\tR\x04slug\x12(\n" +
 	"\x10new_revision_sha\x18\x02 \x01(\tR\x0enewRevisionSha\x12!\n" +
 	"\fcommitted_by\x18\x03 \x01(\tR\vcommittedBy\x12!\n" +
 	"\fdiff_preview\x18\x04 \x01(\tR\vdiffPreview\x12(\n" +
 	"\x10live_chapter_url\x18\x05 \x01(\tR\x0eliveChapterUrl\x12%\n" +
-	"\x0estyle_warnings\x18\x06 \x03(\tR\rstyleWarnings\"\xf3\x01\n" +
+	"\x0estyle_warnings\x18\x06 \x03(\tR\rstyleWarnings\x12\x17\n" +
+	"\adry_run\x18\a \x01(\bR\x06dryRun\"\xf3\x01\n" +
 	"\x14CreateChapterRequest\x12\x12\n" +
 	"\x04slug\x18\x01 \x01(\tR\x04slug\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12)\n" +
@@ -3744,7 +3851,7 @@ const file_book_v1_book_proto_rawDesc = "" +
 	"\vsource_slug\x18\x04 \x01(\tR\n" +
 	"sourceSlug\x12#\n" +
 	"\rsource_anchor\x18\x05 \x01(\tR\fsourceAnchor\x12\x12\n" +
-	"\x04note\x18\x06 \x01(\tR\x04note\"\xd8\x04\n" +
+	"\x04note\x18\x06 \x01(\tR\x04note\"\xf1\x04\n" +
 	"\x15UpdateOntologyRequest\x122\n" +
 	"\x15expected_revision_sha\x18\x01 \x01(\tR\x13expectedRevisionSha\x12(\n" +
 	"\x10add_entity_types\x18\x02 \x03(\tR\x0eaddEntityTypes\x12.\n" +
@@ -3758,13 +3865,16 @@ const file_book_v1_book_proto_rawDesc = "" +
 	"\x0ecommit_message\x18\n" +
 	" \x01(\tR\rcommitMessage\x12\x1f\n" +
 	"\vauthor_name\x18\v \x01(\tR\n" +
-	"authorName\"\xd5\x01\n" +
+	"authorName\x12\x17\n" +
+	"\adry_run\x18\f \x01(\bR\x06dryRun\"\x91\x02\n" +
 	"\x16UpdateOntologyResponse\x12(\n" +
 	"\x10new_revision_sha\x18\x01 \x01(\tR\x0enewRevisionSha\x12!\n" +
 	"\fcommitted_by\x18\x02 \x01(\tR\vcommittedBy\x12!\n" +
 	"\fentity_count\x18\x03 \x01(\x05R\ventityCount\x12%\n" +
 	"\x0erelation_count\x18\x04 \x01(\x05R\rrelationCount\x12$\n" +
-	"\x0elive_graph_url\x18\x05 \x01(\tR\fliveGraphUrl\";\n" +
+	"\x0elive_graph_url\x18\x05 \x01(\tR\fliveGraphUrl\x12\x17\n" +
+	"\adry_run\x18\x06 \x01(\bR\x06dryRun\x12!\n" +
+	"\fdiff_preview\x18\a \x01(\tR\vdiffPreview\";\n" +
 	"\x16AuditBookHealthRequest\x12!\n" +
 	"\fmax_findings\x18\x01 \x01(\x05R\vmaxFindings\"\x8c\x01\n" +
 	"\rHealthFinding\x12\x1a\n" +

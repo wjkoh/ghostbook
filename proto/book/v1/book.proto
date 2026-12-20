@@ -106,6 +106,9 @@ message GetTableOfContentsResponse {
 message ReadChapterRequest {
   string slug = 1;
   string revision = 2;
+  string section_heading = 3;
+  int32 start_line = 4;
+  int32 end_line = 5;
 }
 
 message ReadChapterResponse {
@@ -132,6 +135,10 @@ message ReadChapterResponse {
   string lifecycle_author = 20;
   string lifecycle_timestamp_iso = 21;
   string lifecycle_message = 22;
+  int32 total_lines = 23;
+  int32 returned_start_line = 24;
+  int32 returned_end_line = 25;
+  bool truncated = 26;
 }
 
 message SearchBookRequest {
@@ -171,6 +178,7 @@ message PatchChapterRequest {
   string expected_revision_sha = 5;
   string author_name = 6;
   repeated ChapterPatchHunk patches = 7;
+  bool dry_run = 8;
 }
 
 message PatchChapterResponse {
@@ -180,6 +188,7 @@ message PatchChapterResponse {
   string diff_preview = 4;
   string live_chapter_url = 5;
   repeated string style_warnings = 6;
+  bool dry_run = 7;
 }
 
 message CreateChapterRequest {
@@ -402,6 +411,7 @@ message UpdateOntologyRequest {
   repeated OntologyRelationInput remove_relations = 9;
   string commit_message = 10;
   string author_name = 11;
+  bool dry_run = 12;
 }
 
 message UpdateOntologyResponse {
@@ -410,6 +420,8 @@ message UpdateOntologyResponse {
   int32 entity_count = 3;
   int32 relation_count = 4;
   string live_graph_url = 5;
+  bool dry_run = 6;
+  string diff_preview = 7;
 }
 
 message AuditBookHealthRequest {

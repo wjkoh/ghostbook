@@ -216,7 +216,7 @@ func NewMCPServer(eng *engine.BookEngine) *mcp.Server {
 
 	registerMCPTool(s, eng,
 		"read_chapter",
-		"Read the full Markdown prose or JSON config and current Git revision SHA of a chapter by slug (or SUMMARY / STYLE_GUIDE / BOOK_CONFIG).",
+		"Read the full or sliced Markdown prose or JSON config and current Git revision SHA of a chapter by slug (or SUMMARY / STYLE_GUIDE / BOOK_CONFIG / ONTOLOGY). Supports optional section_heading or 1-based start_line/end_line slicing to save tokens on long chapters.",
 		eng.ReadChapter,
 		func(in *engine.ReadChapterInput, out *engine.ReadChapterOutput) (string, string) {
 			if out != nil {
@@ -237,7 +237,7 @@ func NewMCPServer(eng *engine.BookEngine) *mcp.Server {
 
 	registerMCPTool(s, eng,
 		"patch_chapter",
-		"Apply a surgical search-and-replace edit (or multi-hunk patches array) to a chapter or meta-file (SUMMARY, STYLE_GUIDE, BOOK_CONFIG), commit to Git via go-git under the author's identity, update FTS5, and re-render the live book. To add or upload a PDF, slide deck, or image into an existing chapter, reconstruct it as Markdown tables, fenced mermaid, clean fenced svg charts, or text captions per STYLE_GUIDE rather than embedding binaries.",
+		"Apply a surgical search-and-replace edit (or multi-hunk patches array) to a chapter or meta-file (SUMMARY, STYLE_GUIDE, BOOK_CONFIG), commit to Git via go-git under the author's identity, update FTS5, and re-render the live book. Set dry_run=true to validate optimistic concurrency, patch uniqueness, diff_preview, and style_warnings with zero Git or SQLite mutations. To add or upload a PDF, slide deck, or image into an existing chapter, reconstruct it as Markdown tables, fenced mermaid, clean fenced svg charts, or text captions per STYLE_GUIDE rather than embedding binaries.",
 		eng.PatchChapter,
 		func(in *engine.PatchChapterInput, out *engine.PatchChapterOutput) (string, string) {
 			if out != nil {
@@ -352,7 +352,7 @@ func NewMCPServer(eng *engine.BookEngine) *mcp.Server {
 
 	registerMCPTool(s, eng,
 		"update_ontology",
-		"Apply optimistic-locked additions, updates, or removals of entity_types, relation_types, entities, and directed relations in src/ONTOLOGY.json and commit canonically sorted JSON via go-git.",
+		"Apply optimistic-locked additions, updates, or removals of entity_types, relation_types, entities, and directed relations in src/ONTOLOGY.json and commit canonically sorted JSON via go-git. Set dry_run=true to validate concurrency, schema normalization, counts, and diff_preview with zero Git or SQLite mutations.",
 		eng.UpdateOntology,
 		func(_ *engine.UpdateOntologyInput, out *engine.UpdateOntologyOutput) (string, string) {
 			if out != nil {

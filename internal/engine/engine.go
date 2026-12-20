@@ -464,17 +464,21 @@ func (e *BookEngine) ReadChapter(ctx context.Context, in *ReadChapterInput) (*Re
 	if in == nil {
 		return nil, fmt.Errorf("%w: nil input", ErrInvalidArgument)
 	}
+	if err := validateReadChapterSliceInput(in); err != nil {
+		return nil, err
+	}
 	slug, isMeta, err := NormalizeChapterOrMetaSlug(in.Slug)
 	if err != nil {
 		return nil, err
 	}
 	revSpec := strings.TrimSpace(in.Revision)
 
+	var out *ReadChapterOutput
 	snap := e.CurrentSnapshot()
 	if !isMeta && revSpec == "" && snap != nil {
 		if ch, ok := snap.BySlug[slug]; ok {
 			liveURL := fmt.Sprintf("%s/chapters/%s", e.baseURL, ch.Slug)
-			return &ReadChapterOutput{
+			out = &ReadChapterOutput{
 				Slug:                 ch.Slug,
 				Title:                ch.Title,
 				ContentMarkdown:      ch.Markdown,
@@ -490,68 +494,73 @@ func (e *BookEngine) ReadChapter(ctx context.Context, in *ReadChapterInput) (*Re
 				LatestRevisionSHA:    ch.LastCommitSHA,
 				LatestRevisionNumber: ch.RevisionNumber,
 				LatestLiveURL:        liveURL,
-			}, nil
+			}
 		}
 	}
 
-	e.mu.RLock()
-	out, err := e.resolveChapterPermalinkLocked(slug, revSpec)
-	e.mu.RUnlock()
-	if err != nil {
-		if slug == "STYLE_GUIDE" && revSpec == "" && errors.Is(err, ErrNotFound) && snap != nil {
-			md := e.StyleGuide()
-			liveURL := fmt.Sprintf("%s/STYLE_GUIDE.md", e.baseURL)
-			return &ReadChapterOutput{
-				Slug:                 "STYLE_GUIDE",
-				Title:                extractMarkdownH1(md),
-				ContentMarkdown:      md + "\n",
-				RevisionSHA:          snap.HeadCommitSHA,
-				RevisionNumber:       snap.HeadRevisionNumber,
-				LiveURL:              liveURL,
-				PermalinkURL:         fmt.Sprintf("%s/rev/%s/STYLE_GUIDE.md", e.baseURL, snap.HeadCommitSHA),
-				LifecycleStatus:      "current",
-				IsLatest:             true,
-				LatestRevisionSHA:    snap.HeadCommitSHA,
-				LatestRevisionNumber: snap.HeadRevisionNumber,
-				LatestLiveURL:        liveURL,
-			}, nil
+	if out == nil {
+		e.mu.RLock()
+		out, err = e.resolveChapterPermalinkLocked(slug, revSpec)
+		e.mu.RUnlock()
+		if err != nil {
+			if slug == "STYLE_GUIDE" && revSpec == "" && errors.Is(err, ErrNotFound) && snap != nil {
+				md := e.StyleGuide()
+				liveURL := fmt.Sprintf("%s/STYLE_GUIDE.md", e.baseURL)
+				out = &ReadChapterOutput{
+					Slug:                 "STYLE_GUIDE",
+					Title:                extractMarkdownH1(md),
+					ContentMarkdown:      md + "\n",
+					RevisionSHA:          snap.HeadCommitSHA,
+					RevisionNumber:       snap.HeadRevisionNumber,
+					LiveURL:              liveURL,
+					PermalinkURL:         fmt.Sprintf("%s/rev/%s/STYLE_GUIDE.md", e.baseURL, snap.HeadCommitSHA),
+					LifecycleStatus:      "current",
+					IsLatest:             true,
+					LatestRevisionSHA:    snap.HeadCommitSHA,
+					LatestRevisionNumber: snap.HeadRevisionNumber,
+					LatestLiveURL:        liveURL,
+				}
+			} else if slug == "BOOK_CONFIG" && revSpec == "" && errors.Is(err, ErrNotFound) && snap != nil {
+				jsonBody := FormatEffectiveBookConfigJSON(e.EffectiveConfig())
+				liveURL := fmt.Sprintf("%s/book.json", e.baseURL)
+				out = &ReadChapterOutput{
+					Slug:                 "BOOK_CONFIG",
+					Title:                "Book Configuration",
+					ContentMarkdown:      jsonBody,
+					RevisionSHA:          snap.HeadCommitSHA,
+					RevisionNumber:       snap.HeadRevisionNumber,
+					LiveURL:              liveURL,
+					PermalinkURL:         fmt.Sprintf("%s/rev/%s/book.json", e.baseURL, snap.HeadCommitSHA),
+					LifecycleStatus:      "current",
+					IsLatest:             true,
+					LatestRevisionSHA:    snap.HeadCommitSHA,
+					LatestRevisionNumber: snap.HeadRevisionNumber,
+					LatestLiveURL:        liveURL,
+				}
+			} else if slug == "ONTOLOGY" && revSpec == "" && errors.Is(err, ErrNotFound) && snap != nil {
+				jsonBody := FormatOntologyJSON(defaultEmptyOntology())
+				liveURL := fmt.Sprintf("%s/graph", e.baseURL)
+				out = &ReadChapterOutput{
+					Slug:                 "ONTOLOGY",
+					Title:                "Knowledge Graph Ontology",
+					ContentMarkdown:      jsonBody,
+					RevisionSHA:          snap.HeadCommitSHA,
+					RevisionNumber:       snap.HeadRevisionNumber,
+					LiveURL:              liveURL,
+					PermalinkURL:         fmt.Sprintf("%s/graph", e.baseURL),
+					LifecycleStatus:      "current",
+					IsLatest:             true,
+					LatestRevisionSHA:    snap.HeadCommitSHA,
+					LatestRevisionNumber: snap.HeadRevisionNumber,
+					LatestLiveURL:        liveURL,
+				}
+			} else {
+				return nil, err
+			}
 		}
-		if slug == "BOOK_CONFIG" && revSpec == "" && errors.Is(err, ErrNotFound) && snap != nil {
-			jsonBody := FormatEffectiveBookConfigJSON(e.EffectiveConfig())
-			liveURL := fmt.Sprintf("%s/book.json", e.baseURL)
-			return &ReadChapterOutput{
-				Slug:                 "BOOK_CONFIG",
-				Title:                "Book Configuration",
-				ContentMarkdown:      jsonBody,
-				RevisionSHA:          snap.HeadCommitSHA,
-				RevisionNumber:       snap.HeadRevisionNumber,
-				LiveURL:              liveURL,
-				PermalinkURL:         fmt.Sprintf("%s/rev/%s/book.json", e.baseURL, snap.HeadCommitSHA),
-				LifecycleStatus:      "current",
-				IsLatest:             true,
-				LatestRevisionSHA:    snap.HeadCommitSHA,
-				LatestRevisionNumber: snap.HeadRevisionNumber,
-				LatestLiveURL:        liveURL,
-			}, nil
-		}
-		if slug == "ONTOLOGY" && revSpec == "" && errors.Is(err, ErrNotFound) && snap != nil {
-			jsonBody := FormatOntologyJSON(defaultEmptyOntology())
-			liveURL := fmt.Sprintf("%s/graph", e.baseURL)
-			return &ReadChapterOutput{
-				Slug:                 "ONTOLOGY",
-				Title:                "Knowledge Graph Ontology",
-				ContentMarkdown:      jsonBody,
-				RevisionSHA:          snap.HeadCommitSHA,
-				RevisionNumber:       snap.HeadRevisionNumber,
-				LiveURL:              liveURL,
-				PermalinkURL:         fmt.Sprintf("%s/graph", e.baseURL),
-				LifecycleStatus:      "current",
-				IsLatest:             true,
-				LatestRevisionSHA:    snap.HeadCommitSHA,
-				LatestRevisionNumber: snap.HeadRevisionNumber,
-				LatestLiveURL:        liveURL,
-			}, nil
-		}
+	}
+
+	if err := applyReadChapterSlice(out, in); err != nil {
 		return nil, err
 	}
 	return out, nil
