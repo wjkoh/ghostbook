@@ -199,8 +199,8 @@ func TestRenderPages_ChapterChangelogPrintAndGuide(t *testing.T) {
 	if err != nil || !strings.Contains(string(gdBytes), "Co-Author AI Setup Guide") || !strings.Contains(string(gdBytes), `data-base-url="https://docs.example.com"`) {
 		t.Fatalf("RenderGuidePage failed: err=%v", err)
 	}
-	if !strings.Contains(string(gdBytes), "rename_chapter") || !strings.Contains(string(gdBytes), "delete_chapter") {
-		t.Fatalf("expected RenderGuidePage to document all 15 tools including rename_chapter and delete_chapter")
+	if !strings.Contains(string(gdBytes), "All 16 MCP Tools") || !strings.Contains(string(gdBytes), "rename_chapter") || !strings.Contains(string(gdBytes), "delete_chapter") || !strings.Contains(string(gdBytes), "query_graph") || !strings.Contains(string(gdBytes), "update_ontology") || !strings.Contains(string(gdBytes), "audit_book_health") {
+		t.Fatalf("expected RenderGuidePage to document all 16 tools including rename_chapter, delete_chapter, query_graph, update_ontology, and audit_book_health")
 	}
 	if strings.Contains(string(gdBytes), "Copy OpenAPI URL") || strings.Contains(string(gdBytes), "ConnectRPC HTTP Endpoint") {
 		t.Fatalf("expected RenderGuidePage to omit OpenAPI and ConnectRPC HTTP endpoint sections for human MCP users")

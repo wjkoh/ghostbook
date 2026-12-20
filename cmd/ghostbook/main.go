@@ -145,7 +145,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return fmt.Errorf("parse flags: %w", err)
 	}
 	if fs.NArg() > 0 {
-		return fmt.Errorf("unexpected argument %q (available subcommands: demo, authors, version)", fs.Arg(0))
+		return fmt.Errorf("unexpected argument %q (available subcommands: demo, authors, lint, version)", fs.Arg(0))
 	}
 
 	effectivePprofAddr := firstNonEmpty(*pprofAddr, os.Getenv("GHOSTBOOK_PPROF_ADDR"))
@@ -695,6 +695,8 @@ func runDemoCommand(ctx context.Context, args []string, out io.Writer) error {
 	_, _ = fmt.Fprintf(out, "Data:    %s\n\n", storageMode)
 	_, _ = fmt.Fprintf(out, "Explore in your browser:\n")
 	_, _ = fmt.Fprintf(out, "  Timeline:        %s/\n", effectiveBaseURL)
+	_, _ = fmt.Fprintf(out, "  Action Board:    %s/board\n", effectiveBaseURL)
+	_, _ = fmt.Fprintf(out, "  Graph Explorer:  %s/graph\n", effectiveBaseURL)
 	_, _ = fmt.Fprintf(out, "  Chapter 1:       %s/chapters/01-system-architecture\n", effectiveBaseURL)
 	_, _ = fmt.Fprintf(out, "  History & Blame: %s/chapters/01-system-architecture/history\n", effectiveBaseURL)
 	_, _ = fmt.Fprintf(out, "  Style & Config:  %s/STYLE_GUIDE\n", effectiveBaseURL)
@@ -708,6 +710,11 @@ func runDemoCommand(ctx context.Context, args []string, out io.Writer) error {
 		_, _ = fmt.Fprintf(out, "\nTry live AI authoring right away (%s):\n", primary.DisplayName)
 		_, _ = fmt.Fprintf(out, "  Setup Guide:     %s/u/%s/guide\n", effectiveBaseURL, primary.AuthIdentifier())
 		_, _ = fmt.Fprintf(out, "  Local MCP URL:   %s/u/%s/mcp\n", effectiveBaseURL, primary.AuthIdentifier())
+	}
+	if ephemeral {
+		_, _ = fmt.Fprintf(out, "  Offline Lint:    ghostbook lint --data-dir ./demo-data (when started with --data-dir)\n")
+	} else {
+		_, _ = fmt.Fprintf(out, "  Offline Lint:    ghostbook lint --data-dir %s\n", effectiveDataDir)
 	}
 	_, _ = fmt.Fprintf(out, "\nPress Ctrl+C to stop.\n")
 
