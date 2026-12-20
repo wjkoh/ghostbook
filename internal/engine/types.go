@@ -60,14 +60,17 @@ type GetTableOfContentsOutput struct {
 }
 
 type ReadChapterInput struct {
-	Slug     string `json:"slug" jsonschema:"Chapter or meta slug to read (e.g. 01-system-architecture, SUMMARY, STYLE_GUIDE, or BOOK_CONFIG)"`
-	Revision string `json:"revision,omitempty" jsonschema:"Optional revision SHA (e.g. a1b2c3d) or sequential revision number (e.g. r1, r2) to read a historical permalink snapshot"`
+	Slug           string `json:"slug" jsonschema:"Chapter or meta slug to read (e.g. 01-system-architecture, SUMMARY, STYLE_GUIDE, or BOOK_CONFIG)"`
+	Revision       string `json:"revision,omitempty" jsonschema:"Optional revision SHA (e.g. a1b2c3d) or sequential revision number (e.g. r1, r2) to read a historical permalink snapshot"`
+	SectionHeading string `json:"section_heading,omitempty" jsonschema:"Optional case-insensitive Markdown heading to return only that section through the line before the next heading of equal or higher level"`
+	StartLine      int32  `json:"start_line,omitempty" jsonschema:"Optional 1-based inclusive starting line number to slice the chapter content"`
+	EndLine        int32  `json:"end_line,omitempty" jsonschema:"Optional 1-based inclusive ending line number to slice the chapter content"`
 }
 
 type ReadChapterOutput struct {
 	Slug                  string `json:"slug" jsonschema:"Canonical chapter slug"`
 	Title                 string `json:"title" jsonschema:"Chapter title at the requested revision"`
-	ContentMarkdown       string `json:"content_markdown" jsonschema:"Full Markdown prose of the chapter at the requested revision"`
+	ContentMarkdown       string `json:"content_markdown" jsonschema:"Full or sliced Markdown prose of the chapter at the requested revision"`
 	RevisionSHA           string `json:"revision_sha" jsonschema:"Git revision SHA of the chapter"`
 	RevisionNumber        int32  `json:"revision_number" jsonschema:"1-based sequential revision number (r1, r2, ...)"`
 	LastAuthor            string `json:"last_author" jsonschema:"Author who modified this revision"`
@@ -86,6 +89,10 @@ type ReadChapterOutput struct {
 	LifecycleAuthor       string `json:"lifecycle_author,omitempty" jsonschema:"Author who performed the latest update, rename, move, or deletion"`
 	LifecycleTimestampISO string `json:"lifecycle_timestamp_iso,omitempty" jsonschema:"ISO-8601 UTC timestamp of the lifecycle event"`
 	LifecycleMessage      string `json:"lifecycle_message,omitempty" jsonschema:"Commit summary of the lifecycle event"`
+	TotalLines            int32  `json:"total_lines" jsonschema:"Total number of lines in the full chapter content"`
+	ReturnedStartLine     int32  `json:"returned_start_line" jsonschema:"1-based starting line number of the returned content (0 if empty)"`
+	ReturnedEndLine       int32  `json:"returned_end_line" jsonschema:"1-based ending line number of the returned content (0 if empty)"`
+	Truncated             bool   `json:"truncated" jsonschema:"True if the returned content is a slice of the full chapter"`
 }
 
 type SearchBookInput struct {
@@ -125,15 +132,17 @@ type PatchChapterInput struct {
 	CommitMessage       string             `json:"commit_message" jsonschema:"Concise editorial commit summary explaining the change"`
 	ExpectedRevisionSHA string             `json:"expected_revision_sha,omitempty" jsonschema:"Optional revision SHA from ReadChapter to enforce optimistic concurrency"`
 	AuthorName          string             `json:"author_name,omitempty" jsonschema:"Optional author override (email or name)"`
+	DryRun              bool               `json:"dry_run,omitempty" jsonschema:"When true, run full validation, concurrency checks, diff preview, and style lint without writing files or committing to Git"`
 }
 
 type PatchChapterOutput struct {
 	Slug           string   `json:"slug" jsonschema:"Updated chapter slug"`
-	NewRevisionSHA string   `json:"new_revision_sha" jsonschema:"New Git commit SHA created by this edit"`
+	NewRevisionSHA string   `json:"new_revision_sha" jsonschema:"New Git commit SHA created by this edit (empty when dry_run=true)"`
 	CommittedBy    string   `json:"committed_by" jsonschema:"Author identity recorded in Git"`
 	DiffPreview    string   `json:"diff_preview" jsonschema:"Unified diff preview of the applied change"`
 	LiveChapterURL string   `json:"live_chapter_url" jsonschema:"Direct URL to view the updated chapter"`
 	StyleWarnings  []string `json:"style_warnings,omitempty" jsonschema:"Non-blocking editorial style warnings from STYLE_GUIDE.md"`
+	DryRun         bool     `json:"dry_run,omitempty" jsonschema:"True when this response is a dry-run preview with zero Git or SQLite mutations"`
 }
 
 type CreateChapterInput struct {

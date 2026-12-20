@@ -71,8 +71,11 @@ func buildOpenAPISpecDocument(baseURL, bookTitle string) map[string]any {
 		"Read chapter Markdown and permalink revision state",
 		"Reads full Markdown prose or JSON config, revision number/SHA, and permalink lineage state (current, outdated, renamed, moved, deleted) for any chapter, SUMMARY, STYLE_GUIDE, or BOOK_CONFIG.",
 		map[string]any{
-			"slug":     prop{"type": "string", "description": "Chapter or meta slug (e.g. 01-system-architecture, SUMMARY, STYLE_GUIDE, BOOK_CONFIG)", "example": "01-system-architecture"},
-			"revision": prop{"type": "string", "description": "Optional commit SHA (e.g. 6ca162a) or sequential revision number (e.g. r1, r2) to read a historical permalink revision"},
+			"slug":            prop{"type": "string", "description": "Chapter or meta slug (e.g. 01-system-architecture, SUMMARY, STYLE_GUIDE, BOOK_CONFIG)", "example": "01-system-architecture"},
+			"revision":        prop{"type": "string", "description": "Optional commit SHA (e.g. 6ca162a) or sequential revision number (e.g. r1, r2) to read a historical permalink revision"},
+			"section_heading": prop{"type": "string", "description": "Optional case-insensitive Markdown heading to return only that section"},
+			"start_line":      prop{"type": "integer", "description": "Optional 1-based inclusive starting line number"},
+			"end_line":        prop{"type": "integer", "description": "Optional 1-based inclusive ending line number"},
 		},
 		[]string{"slug"},
 	)
@@ -128,6 +131,7 @@ func buildOpenAPISpecDocument(baseURL, bookTitle string) map[string]any {
 			"remove_relations":      prop{"type": "array", "items": prop{"type": "object"}},
 			"commit_message":        prop{"type": "string", "description": "Concise Git commit summary"},
 			"author_name":           prop{"type": "string", "description": "Optional author override"},
+			"dry_run":               prop{"type": "boolean", "description": "When true, validate and return diff_preview and counts without writing files or committing to Git"},
 		},
 		[]string{"commit_message"},
 	)
@@ -146,6 +150,7 @@ func buildOpenAPISpecDocument(baseURL, bookTitle string) map[string]any {
 			"commit_message":        prop{"type": "string", "description": "Optional concise Git commit summary (defaults to 'Update <slug>')", "example": "Clarify SQLite FTS5 indexing flow"},
 			"expected_revision_sha": prop{"type": "string", "description": "Optional optimistic lock SHA"},
 			"author_name":           prop{"type": "string", "description": "Optional author name or ID override"},
+			"dry_run":               prop{"type": "boolean", "description": "When true, validate and return diff_preview and style_warnings without writing files or committing to Git"},
 		},
 		[]string{"slug"},
 	)

@@ -89,6 +89,7 @@ type UpdateOntologyInput struct {
 	RemoveRelations     []OntologyRelation `json:"remove_relations,omitempty" jsonschema:"Directed relations to remove (matched by from, type, to)"`
 	CommitMessage       string             `json:"commit_message" jsonschema:"Concise editorial commit summary explaining the ontology change"`
 	AuthorName          string             `json:"author_name,omitempty" jsonschema:"Optional author override"`
+	DryRun              bool               `json:"dry_run,omitempty" jsonschema:"When true, run full validation, concurrency checks, and diff preview without writing files or committing to Git"`
 }
 
 // UpdateOntologyOutput summarizes the committed ontology update.
@@ -98,6 +99,8 @@ type UpdateOntologyOutput struct {
 	EntityCount    int32  `json:"entity_count"`
 	RelationCount  int32  `json:"relation_count"`
 	LiveGraphURL   string `json:"live_graph_url"`
+	DryRun         bool   `json:"dry_run,omitempty"`
+	DiffPreview    string `json:"diff_preview,omitempty"`
 }
 
 func defaultEmptyOntology() *OntologyFile {
@@ -440,6 +443,18 @@ func (e *BookEngine) UpdateOntology(ctx context.Context, in *UpdateOntologyInput
 	if existed && updatedJSON == currentJSON {
 		return nil, fmt.Errorf("%w: update_ontology produced no changes in src/ONTOLOGY.json", ErrInvalidArgument)
 	}
+	diffPreview := buildTextDiffPreview(ontologyRelPath, currentJSON, updatedJSON)
+	if in.DryRun {
+		return &UpdateOntologyOutput{
+			NewRevisionSHA: "",
+			CommittedBy:    fmt.Sprintf("%s <%s>", author.DisplayName, author.GitEmail),
+			EntityCount:    int32(len(onto.Entities)),
+			RelationCount:  int32(len(onto.Relations)),
+			LiveGraphURL:   fmt.Sprintf("%s/graph", e.baseURL),
+			DryRun:         true,
+			DiffPreview:    diffPreview,
+		}, nil
+	}
 
 	fullPath := filepath.Join(e.repoDir, "src", ontologyFilename)
 	if err := e.writeSrcFileSafe(ontologyFilename, []byte(updatedJSON)); err != nil {
@@ -473,6 +488,7 @@ func (e *BookEngine) UpdateOntology(ctx context.Context, in *UpdateOntologyInput
 		EntityCount:    int32(len(onto.Entities)),
 		RelationCount:  int32(len(onto.Relations)),
 		LiveGraphURL:   fmt.Sprintf("%s/graph", e.baseURL),
+		DiffPreview:    diffPreview,
 	}, nil
 }
 

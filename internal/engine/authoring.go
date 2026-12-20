@@ -270,6 +270,163 @@ func buildInlineDiffPreview(slug string, hunks []ChapterPatchHunk) string {
 	return buf.String()
 }
 
+func buildTextDiffPreview(relPath, before, after string) string {
+	oldLines := splitContentLines(before)
+	newLines := splitContentLines(after)
+	var buf bytes.Buffer
+	fmt.Fprintf(&buf, "--- a/%s\n+++ b/%s\n", relPath, relPath)
+	// Trim common prefix and suffix for a concise diff preview.
+	prefix := 0
+	for prefix < len(oldLines) && prefix < len(newLines) && oldLines[prefix] == newLines[prefix] {
+		prefix++
+	}
+	oldEnd := len(oldLines)
+	newEnd := len(newLines)
+	for oldEnd > prefix && newEnd > prefix && oldLines[oldEnd-1] == newLines[newEnd-1] {
+		oldEnd--
+		newEnd--
+	}
+	if prefix == oldEnd && prefix == newEnd {
+		return buf.String()
+	}
+	fmt.Fprintf(&buf, "@@ -%d,%d +%d,%d @@\n", prefix+1, oldEnd-prefix, prefix+1, newEnd-prefix)
+	for i := prefix; i < oldEnd; i++ {
+		fmt.Fprintf(&buf, "-%s\n", oldLines[i])
+	}
+	for i := prefix; i < newEnd; i++ {
+		fmt.Fprintf(&buf, "+%s\n", newLines[i])
+	}
+	return buf.String()
+}
+
+func splitContentLines(content string) []string {
+	if content == "" {
+		return nil
+	}
+	trimmed := strings.TrimSuffix(content, "\n")
+	return strings.Split(trimmed, "\n")
+}
+
+func parseATXHeading(line string) (level int, text string, ok bool) {
+	trimmed := strings.TrimSpace(line)
+	if !strings.HasPrefix(trimmed, "#") {
+		return 0, "", false
+	}
+	for level < len(trimmed) && trimmed[level] == '#' {
+		level++
+	}
+	if level < 1 || level > 6 || level >= len(trimmed) || (trimmed[level] != ' ' && trimmed[level] != '\t') {
+		return 0, "", false
+	}
+	rest := strings.TrimSpace(trimmed[level:])
+	rest = strings.TrimSpace(strings.TrimRight(rest, "#"))
+	if rest == "" {
+		return 0, "", false
+	}
+	return level, rest, true
+}
+
+func validateReadChapterSliceInput(in *ReadChapterInput) error {
+	heading := strings.TrimSpace(in.SectionHeading)
+	hasLineBounds := in.StartLine != 0 || in.EndLine != 0
+	if heading != "" && hasLineBounds {
+		return fmt.Errorf("%w: section_heading cannot be combined with start_line or end_line", ErrInvalidArgument)
+	}
+	if in.StartLine < 0 || in.EndLine < 0 {
+		return fmt.Errorf("%w: start_line and end_line must be >= 0", ErrInvalidArgument)
+	}
+	if in.StartLine > 0 && in.EndLine > 0 && in.EndLine < in.StartLine {
+		return fmt.Errorf("%w: end_line (%d) must be >= start_line (%d)", ErrInvalidArgument, in.EndLine, in.StartLine)
+	}
+	return nil
+}
+
+func applyReadChapterSlice(out *ReadChapterOutput, in *ReadChapterInput) error {
+	if out == nil || in == nil {
+		return nil
+	}
+	lines := splitContentLines(out.ContentMarkdown)
+	totalLines := int32(len(lines))
+	out.TotalLines = totalLines
+
+	heading := strings.TrimSpace(in.SectionHeading)
+	hasLineBounds := in.StartLine > 0 || in.EndLine > 0
+
+	if heading == "" && !hasLineBounds {
+		if totalLines > 0 {
+			out.ReturnedStartLine = 1
+			out.ReturnedEndLine = totalLines
+		}
+		out.Truncated = false
+		return nil
+	}
+
+	if totalLines == 0 {
+		if heading != "" {
+			return fmt.Errorf("%w: section heading %q not found in %s", ErrNotFound, in.SectionHeading, out.Slug)
+		}
+		return fmt.Errorf("%w: line range out of bounds for empty chapter %s", ErrInvalidArgument, out.Slug)
+	}
+
+	var startLine, endLine int32
+	if heading != "" {
+		target := strings.TrimSpace(strings.TrimLeft(heading, "#"))
+		target = strings.TrimSpace(strings.TrimRight(target, "#"))
+		inFence := false
+		matchLevel := 0
+		for idx, line := range lines {
+			if isMarkdownCodeFence(strings.TrimSpace(line)) {
+				inFence = !inFence
+				continue
+			}
+			if inFence {
+				continue
+			}
+			lvl, text, ok := parseATXHeading(line)
+			if !ok {
+				continue
+			}
+			if startLine == 0 {
+				if strings.EqualFold(text, target) {
+					startLine = int32(idx + 1)
+					matchLevel = lvl
+				}
+			} else if lvl <= matchLevel {
+				endLine = int32(idx)
+				break
+			}
+		}
+		if startLine == 0 {
+			return fmt.Errorf("%w: section heading %q not found in %s", ErrNotFound, in.SectionHeading, out.Slug)
+		}
+		if endLine == 0 {
+			endLine = totalLines
+		}
+	} else {
+		startLine = in.StartLine
+		if startLine == 0 {
+			startLine = 1
+		}
+		if startLine > totalLines {
+			return fmt.Errorf("%w: start_line (%d) exceeds total_lines (%d) in %s", ErrInvalidArgument, startLine, totalLines, out.Slug)
+		}
+		endLine = in.EndLine
+		if endLine == 0 || endLine > totalLines {
+			endLine = totalLines
+		}
+	}
+
+	sliced := strings.Join(lines[startLine-1:endLine], "\n")
+	if strings.HasSuffix(out.ContentMarkdown, "\n") {
+		sliced += "\n"
+	}
+	out.ContentMarkdown = sliced
+	out.ReturnedStartLine = startLine
+	out.ReturnedEndLine = endLine
+	out.Truncated = startLine > 1 || endLine < totalLines
+	return nil
+}
+
 func (e *BookEngine) verifyOptimisticRevisionLocked(relPath, expectedRaw, currentContent string) (string, error) {
 	lastCommit, err := e.latestCommitForFileLocked(relPath)
 	if err != nil {
@@ -455,6 +612,17 @@ func (e *BookEngine) PatchChapter(ctx context.Context, in *PatchChapterInput) (*
 		if valErr := ValidateMarkdownBinaryEmbedsDelta(slug, currentContent, updatedContent); valErr != nil {
 			return nil, valErr
 		}
+	}
+	if in.DryRun {
+		return &PatchChapterOutput{
+			Slug:           slug,
+			NewRevisionSHA: "",
+			CommittedBy:    fmt.Sprintf("%s <%s>", author.DisplayName, author.GitEmail),
+			DiffPreview:    buildInlineDiffPreview(slug, appliedHunks),
+			LiveChapterURL: e.liveURLForSlug(slug),
+			StyleWarnings:  LintChapterMarkdownWithConfig(slug, updatedContent, e.LintConfig()),
+			DryRun:         true,
+		}, nil
 	}
 	if err := e.writeSrcFileSafe(filename, []byte(updatedContent)); err != nil {
 		return nil, err
