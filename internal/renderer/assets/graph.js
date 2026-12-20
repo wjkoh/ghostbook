@@ -457,10 +457,10 @@
     orphanNodes.sort((a, b) => a.id().localeCompare(b.id()));
 
     const cellX = 56;
-    const cellY = 56;
-    const clusterGap = 52;
-    const compGap = 96;
-    const tierStep = 150;
+    const cellY = 68;
+    const clusterGap = 48;
+    const compGap = 88;
+    const tierStep = 175;
     const positions = Object.create(null);
 
     function sortNodes(list) {
@@ -516,7 +516,7 @@
         }
       }
 
-      const directLeafRows = directLeaves.length === 0 ? 0 : directLeaves.length <= 6 ? 1 : Math.min(3, Math.ceil(directLeaves.length / 8));
+      const directLeafRows = directLeaves.length === 0 ? 0 : directLeaves.length <= 4 ? 1 : Math.min(4, Math.ceil(directLeaves.length / 5));
       const directLeafCols = directLeafRows === 0 ? 0 : Math.ceil(directLeaves.length / directLeafRows);
       const depth1Y = tierStep;
       const depth2StartY = Math.max(tierStep * 2, depth1Y + Math.max(1, directLeafRows) * cellY + 56);
@@ -543,7 +543,7 @@
           return a.id().localeCompare(b.id());
         });
 
-        const cols = descendants.length <= 1 ? 1 : descendants.length <= 4 ? 2 : descendants.length <= 12 ? 3 : 4;
+        const cols = descendants.length <= 1 ? 1 : descendants.length <= 4 ? 2 : 3;
         const rows = Math.ceil(descendants.length / cols);
         const gridW = Math.max(0, (cols - 1) * cellX);
         slots.push({
