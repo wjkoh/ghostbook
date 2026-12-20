@@ -624,12 +624,12 @@ func TestRun_LintSubcommand(t *testing.T) {
 		}
 	}
 
-	// Initialize the book before linting.
+	// Initialize the book before linting (seeded book has zero open callouts, so --strict is date-independent).
 	st, err := store.Open(filepath.Join(dataDir, "book_studio.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	eng, err := engine.NewBookEngineWithConfig(filepath.Join(dataDir, "repo"), st, "http://127.0.0.1:8090", engine.EngineConfig{})
+	_, err = engine.NewBookEngineWithConfig(filepath.Join(dataDir, "repo"), st, "http://127.0.0.1:8090", engine.EngineConfig{})
 	if err != nil {
 		_ = st.Close()
 		t.Fatalf("NewBookEngineWithConfig: %v", err)
@@ -650,7 +650,7 @@ func TestRun_LintSubcommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	eng, err = engine.NewBookEngineWithConfig(filepath.Join(dataDir, "repo"), st, "http://127.0.0.1:8090", engine.EngineConfig{})
+	eng, err := engine.NewBookEngineWithConfig(filepath.Join(dataDir, "repo"), st, "http://127.0.0.1:8090", engine.EngineConfig{})
 	if err != nil {
 		_ = st.Close()
 		t.Fatalf("NewBookEngineWithConfig: %v", err)
