@@ -67,10 +67,6 @@ func (e *BookEngine) auditBookHealthAt(ctx context.Context, in *AuditBookHealthI
 	if err := requireReadScope(ctx); err != nil {
 		return nil, err
 	}
-	snap := e.CurrentSnapshot()
-	if snap == nil {
-		return nil, fmt.Errorf("%w: snapshot not initialized", ErrNotFound)
-	}
 
 	maxFindings := defaultHealthAuditMaxFindings
 	if in != nil && in.MaxFindings > 0 {
@@ -81,6 +77,11 @@ func (e *BookEngine) auditBookHealthAt(ctx context.Context, in *AuditBookHealthI
 	}
 
 	e.mu.RLock()
+	snap := e.snapshot.Load()
+	if snap == nil {
+		e.mu.RUnlock()
+		return nil, fmt.Errorf("%w: snapshot not initialized", ErrNotFound)
+	}
 	onto, _, err := e.loadOntologyLocked()
 	e.mu.RUnlock()
 	if err != nil {

@@ -604,6 +604,38 @@ func TestRun_LintSubcommand(t *testing.T) {
 		t.Fatalf("lint --help: %v", err)
 	}
 
+	// Uninitialized data-dir must fail closed without creating book_studio.db or repo.
+	var uninitBuf bytes.Buffer
+	if err := run(ctx, []string{"lint", "--data-dir", dataDir, "--strict"}, &uninitBuf); err == nil {
+		t.Fatalf("expected error on uninitialized data-dir, got nil (out=%s)", uninitBuf.String())
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, "book_studio.db")); !os.IsNotExist(err) {
+		t.Fatalf("expected lint not to create book_studio.db in uninitialized data-dir")
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, "repo")); !os.IsNotExist(err) {
+		t.Fatalf("expected lint not to create repo in uninitialized data-dir")
+	}
+
+	// Out-of-range --max-findings must be rejected.
+	for _, badMax := range []string{"-1", "501"} {
+		var badBuf bytes.Buffer
+		if err := run(ctx, []string{"lint", "--data-dir", dataDir, "--max-findings", badMax}, &badBuf); err == nil {
+			t.Fatalf("expected error for --max-findings %s, got nil", badMax)
+		}
+	}
+
+	// Initialize the book before linting.
+	st, err := store.Open(filepath.Join(dataDir, "book_studio.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	eng, err := engine.NewBookEngineWithConfig(filepath.Join(dataDir, "repo"), st, "http://127.0.0.1:8090", engine.EngineConfig{})
+	if err != nil {
+		_ = st.Close()
+		t.Fatalf("NewBookEngineWithConfig: %v", err)
+	}
+	_ = st.Close()
+
 	// Clean book passes both default and --strict modes.
 	var cleanBuf bytes.Buffer
 	if err := run(ctx, []string{"lint", "--data-dir", dataDir, "--strict"}, &cleanBuf); err != nil {
@@ -614,11 +646,11 @@ func TestRun_LintSubcommand(t *testing.T) {
 	}
 
 	// Introduce a broken chapter link to trigger a finding.
-	st, err := store.Open(filepath.Join(dataDir, "book_studio.db"))
+	st, err = store.Open(filepath.Join(dataDir, "book_studio.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	eng, err := engine.NewBookEngineWithConfig(filepath.Join(dataDir, "repo"), st, "http://127.0.0.1:8090", engine.EngineConfig{})
+	eng, err = engine.NewBookEngineWithConfig(filepath.Join(dataDir, "repo"), st, "http://127.0.0.1:8090", engine.EngineConfig{})
 	if err != nil {
 		_ = st.Close()
 		t.Fatalf("NewBookEngineWithConfig: %v", err)

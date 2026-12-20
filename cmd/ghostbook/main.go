@@ -736,6 +736,10 @@ func runLintCommand(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 
+	if *maxFindings < 0 || *maxFindings > 500 {
+		return fmt.Errorf("invalid --max-findings %d: must be between 0 and 500", *maxFindings)
+	}
+
 	absDataDir, err := filepath.Abs(strings.TrimSpace(*dataDir))
 	if err != nil {
 		return fmt.Errorf("resolve data-dir: %w", err)
@@ -743,8 +747,17 @@ func runLintCommand(ctx context.Context, args []string, out io.Writer) error {
 	if _, err := os.Stat(absDataDir); err != nil {
 		return fmt.Errorf("data-dir %q not accessible: %w", absDataDir, err)
 	}
+	dbPath := filepath.Join(absDataDir, "book_studio.db")
+	dbInfo, err := os.Stat(dbPath)
+	if err != nil || dbInfo.IsDir() {
+		return fmt.Errorf("data-dir %q is not initialized (missing book_studio.db)", absDataDir)
+	}
+	repoGitPath := filepath.Join(absDataDir, "repo", ".git")
+	if _, err := os.Stat(repoGitPath); err != nil {
+		return fmt.Errorf("data-dir %q is not initialized (missing repo/.git)", absDataDir)
+	}
 
-	st, err := store.Open(filepath.Join(absDataDir, "book_studio.db"))
+	st, err := store.Open(dbPath)
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -103,12 +104,22 @@ func startChromeCDP(t *testing.T, initialURL string) *cdpClient {
 	}
 	args = append(args, initialURL)
 	cmd := exec.Command(chromeBin, args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start chrome: %v", err)
 	}
 	t.Cleanup(func() {
-		_ = cmd.Process.Kill()
-		_, _ = cmd.Process.Wait()
+		if cmd.Process != nil {
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			_ = cmd.Process.Kill()
+			_, _ = cmd.Process.Wait()
+		}
+		for range 10 {
+			if err := os.RemoveAll(userDataDir); err == nil {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
 	})
 
 	listURL := fmt.Sprintf("http://127.0.0.1:%d/json/list", debugPort)

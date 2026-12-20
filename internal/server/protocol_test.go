@@ -146,6 +146,7 @@ func TestMCPProtocol_OfficialGoSDKClient_And_EmailURLPath(t *testing.T) {
 		"reason":            "Restore chapter 1 to initial revision via MCP",
 	})
 	callMCP("list_agent_activity", map[string]any{"limit": 10})
+	callMCP("audit_book_health", map[string]any{"max_findings": 50})
 	callMCP("report_platform_feedback", map[string]any{
 		"kind":         "feature_request",
 		"summary":      "Support atomic multi-chapter renumbering in SUMMARY.md",
@@ -335,6 +336,11 @@ func TestConnectRPC_JSON_HTTP_Post(t *testing.T) {
 
 	if _, err := client.GetChapterBlame(ctx, connect.NewRequest(&bookv1.GetChapterBlameRequest{Slug: "03-editorial-lineage"})); err != nil {
 		t.Fatalf("ConnectRPC GetChapterBlame: %v", err)
+	}
+
+	auditRes, err := client.AuditBookHealth(ctx, connect.NewRequest(&bookv1.AuditBookHealthRequest{MaxFindings: 50}))
+	if err != nil || auditRes.Msg.GetChaptersScanned() == 0 {
+		t.Fatalf("ConnectRPC AuditBookHealth expected chapters_scanned > 0, got %+v (err=%v)", auditRes, err)
 	}
 
 	if _, err := client.RevertChapterRevision(ctx, connect.NewRequest(&bookv1.RevertChapterRevisionRequest{
