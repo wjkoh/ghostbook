@@ -87,8 +87,8 @@ func TestMCPProtocol_OfficialGoSDKClient_And_EmailURLPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("mcp ListTools: %v", err)
 	}
-	if len(toolsRes.Tools) != 15 {
-		t.Fatalf("expected 15 MCP tools, got %d", len(toolsRes.Tools))
+	if len(toolsRes.Tools) != 16 {
+		t.Fatalf("expected 16 MCP tools, got %d", len(toolsRes.Tools))
 	}
 
 	// Exercise all 13 MCP tools through the live session
@@ -146,6 +146,7 @@ func TestMCPProtocol_OfficialGoSDKClient_And_EmailURLPath(t *testing.T) {
 		"reason":            "Restore chapter 1 to initial revision via MCP",
 	})
 	callMCP("list_agent_activity", map[string]any{"limit": 10})
+	callMCP("audit_book_health", map[string]any{"max_findings": 50})
 	callMCP("report_platform_feedback", map[string]any{
 		"kind":         "feature_request",
 		"summary":      "Support atomic multi-chapter renumbering in SUMMARY.md",
@@ -337,6 +338,11 @@ func TestConnectRPC_JSON_HTTP_Post(t *testing.T) {
 		t.Fatalf("ConnectRPC GetChapterBlame: %v", err)
 	}
 
+	auditRes, err := client.AuditBookHealth(ctx, connect.NewRequest(&bookv1.AuditBookHealthRequest{MaxFindings: 50}))
+	if err != nil || auditRes.Msg.GetChaptersScanned() == 0 {
+		t.Fatalf("ConnectRPC AuditBookHealth expected chapters_scanned > 0, got %+v (err=%v)", auditRes, err)
+	}
+
 	if _, err := client.RevertChapterRevision(ctx, connect.NewRequest(&bookv1.RevertChapterRevisionRequest{
 		Slug:            "03-editorial-lineage",
 		TargetCommitSha: initialCh3.RevisionSHA,
@@ -418,8 +424,8 @@ func TestOpenAPISpec_And_PeriodicGitRemoteSync(t *testing.T) {
 		t.Fatalf("expected openapi 3.1.0, got %v", spec["openapi"])
 	}
 	paths, ok := spec["paths"].(map[string]any)
-	if !ok || len(paths) != 15 {
-		t.Fatalf("expected 15 ConnectRPC paths in OpenAPI spec, got %d", len(paths))
+	if !ok || len(paths) != 16 {
+		t.Fatalf("expected 16 ConnectRPC paths in OpenAPI spec, got %d", len(paths))
 	}
 
 	// Verify untrusted Host / X-Forwarded-Proto headers are never reflected into /openapi.json servers[0].url
@@ -520,8 +526,8 @@ func TestRT05_OpenAPI31ParityWithProtobufSchema(t *testing.T) {
 	}
 
 	methods := svcDesc.Methods()
-	if methods.Len() != 15 || len(paths) != 15 {
-		t.Fatalf("expected 15 RPCs in both BookService (%d) and /openapi.json (%d)", methods.Len(), len(paths))
+	if methods.Len() != 16 || len(paths) != 16 {
+		t.Fatalf("expected 16 RPCs in both BookService (%d) and /openapi.json (%d)", methods.Len(), len(paths))
 	}
 
 	// Fetch live MCP tool list and verify exact 13-to-13-to-13 bijection (snake_case MCP <-> PascalCase ConnectRPC/OpenAPI)
@@ -533,8 +539,8 @@ func TestRT05_OpenAPI31ParityWithProtobufSchema(t *testing.T) {
 	}
 	defer func() { _ = mcpSession.Close() }()
 	toolsList, err := mcpSession.ListTools(ctx, nil)
-	if err != nil || len(toolsList.Tools) != 15 {
-		t.Fatalf("expected 15 MCP tools, got %+v (err=%v)", toolsList, err)
+	if err != nil || len(toolsList.Tools) != 16 {
+		t.Fatalf("expected 16 MCP tools, got %+v (err=%v)", toolsList, err)
 	}
 
 	snakeToPascal := func(snake string) string {

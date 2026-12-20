@@ -540,3 +540,37 @@ func (a *ConnectAdapter) UpdateOntology(ctx context.Context, req *connect.Reques
 		LiveGraphUrl:   out.LiveGraphURL,
 	}), nil
 }
+
+func (a *ConnectAdapter) AuditBookHealth(ctx context.Context, req *connect.Request[bookv1.AuditBookHealthRequest]) (*connect.Response[bookv1.AuditBookHealthResponse], error) {
+	start := time.Now()
+	out, err := a.eng.AuditBookHealth(ctx, &engine.AuditBookHealthInput{
+		MaxFindings: req.Msg.GetMaxFindings(),
+	})
+	auditToolCall(ctx, a.eng, "connectrpc", "AuditBookHealth", "", "", start, err)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	findings := make([]*bookv1.HealthFinding, 0, len(out.Findings))
+	for _, f := range out.Findings {
+		findings = append(findings, &bookv1.HealthFinding{
+			Severity:       f.Severity,
+			Category:       f.Category,
+			SlugOrEntityId: f.SlugOrEntityID,
+			Message:        f.Message,
+		})
+	}
+	return connect.NewResponse(&bookv1.AuditBookHealthResponse{
+		ChaptersScanned: out.ChaptersScanned,
+		EntitiesScanned: out.EntitiesScanned,
+		Counts: &bookv1.HealthAuditCounts{
+			BrokenChapterLinks:  out.Counts.BrokenChapterLinks,
+			OrphanEntities:      out.Counts.OrphanEntities,
+			StalePrimaryChapter: out.Counts.StalePrimaryChapter,
+			NoisyAliases:        out.Counts.NoisyAliases,
+			OverdueCallouts:     out.Counts.OverdueCallouts,
+			TotalFindings:       out.Counts.TotalFindings,
+		},
+		Findings:  findings,
+		Truncated: out.Truncated,
+	}), nil
+}

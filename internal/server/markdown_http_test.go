@@ -795,7 +795,7 @@ func TestSuiteC_RFC9110ContentNegotiation_UT_MD_NEG_01_to_06(t *testing.T) {
 		}
 	})
 
-	t.Run("UT-MD-DISC-03_OpenAPISpecDocumentsRawMarkdownAndKeeps15Paths", func(t *testing.T) {
+	t.Run("UT-MD-DISC-03_OpenAPISpecDocumentsRawMarkdownAndKeeps16Paths", func(t *testing.T) {
 		st, body, _ := fetchHTTP(t, http.MethodGet, ts.URL+"/openapi.json", nil)
 		if st != http.StatusOK {
 			t.Fatalf("GET /openapi.json status=%d", st)
@@ -812,8 +812,8 @@ func TestSuiteC_RFC9110ContentNegotiation_UT_MD_NEG_01_to_06(t *testing.T) {
 			}
 		}
 		paths, _ := doc["paths"].(map[string]any)
-		if len(paths) != 15 {
-			t.Fatalf("expected exactly 15 ConnectRPC paths in /openapi.json, got %d", len(paths))
+		if len(paths) != 16 {
+			t.Fatalf("expected exactly 16 ConnectRPC paths in /openapi.json, got %d", len(paths))
 		}
 	})
 }

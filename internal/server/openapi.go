@@ -282,6 +282,18 @@ func buildOpenAPISpecDocument(baseURL, bookTitle string) map[string]any {
 		[]string{"summary"},
 	)
 
+	addPostOp(
+		"/book.v1.BookService/AuditBookHealth",
+		"Reading & Search",
+		"AuditBookHealth",
+		"Run deterministic offline book health audit",
+		"Scans active chapters, src/ONTOLOGY.json, and open editorial callouts for broken chapter links, orphan ontology entities, stale primary_chapter_slug values, noisy aliases, and overdue callouts (>14 days).",
+		map[string]any{
+			"max_findings": prop{"type": "integer", "description": "Maximum number of findings to return (default 100, max 500)", "example": 100},
+		},
+		nil,
+	)
+
 	spec := map[string]any{
 		"openapi": "3.1.0",
 		"info": map[string]any{

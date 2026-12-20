@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -99,6 +100,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			return runAuthorsCommand(ctx, args[1:], out)
 		case "demo":
 			return runDemoCommand(ctx, args[1:], out)
+		case "lint":
+			return runLintCommand(ctx, args[1:], out)
 		}
 	}
 
@@ -713,6 +716,94 @@ func runDemoCommand(ctx context.Context, args []string, out io.Writer) error {
 	<-shutdownDone
 	if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
 		return fmt.Errorf("demo http server error: %w", serveErr)
+	}
+	return nil
+}
+
+func runLintCommand(ctx context.Context, args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("ghostbook lint", flag.ContinueOnError)
+	fs.SetOutput(out)
+	var (
+		dataDir     = fs.String("data-dir", firstNonEmpty(os.Getenv("GHOSTBOOK_DATA_DIR"), "./data"), "Directory for Git repo and SQLite WAL database")
+		asJSON      = fs.Bool("json", false, "Emit machine-readable JSON output")
+		strict      = fs.Bool("strict", false, "Exit non-zero if any health findings exist")
+		maxFindings = fs.Int("max-findings", 0, "Maximum number of findings to return (default 100, max 500)")
+	)
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+
+	if *maxFindings < 0 || *maxFindings > 500 {
+		return fmt.Errorf("invalid --max-findings %d: must be between 0 and 500", *maxFindings)
+	}
+
+	absDataDir, err := filepath.Abs(strings.TrimSpace(*dataDir))
+	if err != nil {
+		return fmt.Errorf("resolve data-dir: %w", err)
+	}
+	if _, err := os.Stat(absDataDir); err != nil {
+		return fmt.Errorf("data-dir %q not accessible: %w", absDataDir, err)
+	}
+	dbPath := filepath.Join(absDataDir, "book_studio.db")
+	dbInfo, err := os.Stat(dbPath)
+	if err != nil || dbInfo.IsDir() {
+		return fmt.Errorf("data-dir %q is not initialized (missing book_studio.db)", absDataDir)
+	}
+	repoGitPath := filepath.Join(absDataDir, "repo", ".git")
+	if _, err := os.Stat(repoGitPath); err != nil {
+		return fmt.Errorf("data-dir %q is not initialized (missing repo/.git)", absDataDir)
+	}
+
+	st, err := store.Open(dbPath)
+	if err != nil {
+		return fmt.Errorf("open store: %w", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	eng, err := engine.NewBookEngineWithConfig(
+		filepath.Join(absDataDir, "repo"),
+		st,
+		"http://127.0.0.1:8090",
+		engine.EngineConfig{},
+	)
+	if err != nil {
+		return fmt.Errorf("initialize book engine: %w", err)
+	}
+
+	res, err := eng.AuditBookHealth(ctx, &engine.AuditBookHealthInput{
+		MaxFindings: int32(*maxFindings),
+	})
+	if err != nil {
+		return fmt.Errorf("audit book health: %w", err)
+	}
+
+	if *asJSON {
+		enc := json.NewEncoder(out)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(res); err != nil {
+			return fmt.Errorf("encode lint json: %w", err)
+		}
+	} else {
+		_, _ = fmt.Fprintf(out, "GhostBook Health Audit (%d chapters, %d entities)\n", res.ChaptersScanned, res.EntitiesScanned)
+		_, _ = fmt.Fprintf(out, "  broken_chapter_links:  %d\n", res.Counts.BrokenChapterLinks)
+		_, _ = fmt.Fprintf(out, "  orphan_entities:       %d\n", res.Counts.OrphanEntities)
+		_, _ = fmt.Fprintf(out, "  stale_primary_chapter: %d\n", res.Counts.StalePrimaryChapter)
+		_, _ = fmt.Fprintf(out, "  noisy_aliases:         %d\n", res.Counts.NoisyAliases)
+		_, _ = fmt.Fprintf(out, "  overdue_callouts:      %d\n", res.Counts.OverdueCallouts)
+		_, _ = fmt.Fprintf(out, "  total_findings:        %d\n", res.Counts.TotalFindings)
+		for _, f := range res.Findings {
+			_, _ = fmt.Fprintf(out, "[%s] %s (%s): %s\n", strings.ToUpper(f.Severity), f.Category, f.SlugOrEntityID, f.Message)
+		}
+		if res.Truncated {
+			_, _ = fmt.Fprintf(out, "... findings truncated (showing %d of %d)\n", len(res.Findings), res.Counts.TotalFindings)
+		}
+	}
+
+	if *strict && res.Counts.TotalFindings > 0 {
+		return fmt.Errorf("lint failed in strict mode: %d finding(s)", res.Counts.TotalFindings)
 	}
 	return nil
 }

@@ -75,6 +75,9 @@ const (
 	// BookServiceUpdateOntologyProcedure is the fully-qualified name of the BookService's
 	// UpdateOntology RPC.
 	BookServiceUpdateOntologyProcedure = "/book.v1.BookService/UpdateOntology"
+	// BookServiceAuditBookHealthProcedure is the fully-qualified name of the BookService's
+	// AuditBookHealth RPC.
+	BookServiceAuditBookHealthProcedure = "/book.v1.BookService/AuditBookHealth"
 )
 
 // BookServiceClient is a client for the book.v1.BookService service.
@@ -109,6 +112,8 @@ type BookServiceClient interface {
 	QueryGraph(context.Context, *connect.Request[v1.QueryGraphRequest]) (*connect.Response[v1.QueryGraphResponse], error)
 	// 15. Applies optimistic-locked entity and relation mutations to src/ONTOLOGY.json and commits via go-git.
 	UpdateOntology(context.Context, *connect.Request[v1.UpdateOntologyRequest]) (*connect.Response[v1.UpdateOntologyResponse], error)
+	// 16. Runs a deterministic offline book health audit across chapters, ontology, and editorial callouts.
+	AuditBookHealth(context.Context, *connect.Request[v1.AuditBookHealthRequest]) (*connect.Response[v1.AuditBookHealthResponse], error)
 }
 
 // NewBookServiceClient constructs a client for the book.v1.BookService service. By default, it uses
@@ -220,6 +225,13 @@ func NewBookServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(bookServiceMethods.ByName("UpdateOntology")),
 			connect.WithClientOptions(opts...),
 		),
+		auditBookHealth: connect.NewClient[v1.AuditBookHealthRequest, v1.AuditBookHealthResponse](
+			httpClient,
+			baseURL+BookServiceAuditBookHealthProcedure,
+			connect.WithSchema(bookServiceMethods.ByName("AuditBookHealth")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -240,6 +252,7 @@ type bookServiceClient struct {
 	reportPlatformFeedback *connect.Client[v1.ReportPlatformFeedbackRequest, v1.ReportPlatformFeedbackResponse]
 	queryGraph             *connect.Client[v1.QueryGraphRequest, v1.QueryGraphResponse]
 	updateOntology         *connect.Client[v1.UpdateOntologyRequest, v1.UpdateOntologyResponse]
+	auditBookHealth        *connect.Client[v1.AuditBookHealthRequest, v1.AuditBookHealthResponse]
 }
 
 // GetTableOfContents calls book.v1.BookService.GetTableOfContents.
@@ -317,6 +330,11 @@ func (c *bookServiceClient) UpdateOntology(ctx context.Context, req *connect.Req
 	return c.updateOntology.CallUnary(ctx, req)
 }
 
+// AuditBookHealth calls book.v1.BookService.AuditBookHealth.
+func (c *bookServiceClient) AuditBookHealth(ctx context.Context, req *connect.Request[v1.AuditBookHealthRequest]) (*connect.Response[v1.AuditBookHealthResponse], error) {
+	return c.auditBookHealth.CallUnary(ctx, req)
+}
+
 // BookServiceHandler is an implementation of the book.v1.BookService service.
 type BookServiceHandler interface {
 	// 1. Returns the full Table of Contents (SUMMARY.md), word counts, and last-modified metadata.
@@ -349,6 +367,8 @@ type BookServiceHandler interface {
 	QueryGraph(context.Context, *connect.Request[v1.QueryGraphRequest]) (*connect.Response[v1.QueryGraphResponse], error)
 	// 15. Applies optimistic-locked entity and relation mutations to src/ONTOLOGY.json and commits via go-git.
 	UpdateOntology(context.Context, *connect.Request[v1.UpdateOntologyRequest]) (*connect.Response[v1.UpdateOntologyResponse], error)
+	// 16. Runs a deterministic offline book health audit across chapters, ontology, and editorial callouts.
+	AuditBookHealth(context.Context, *connect.Request[v1.AuditBookHealthRequest]) (*connect.Response[v1.AuditBookHealthResponse], error)
 }
 
 // NewBookServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -456,6 +476,13 @@ func NewBookServiceHandler(svc BookServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(bookServiceMethods.ByName("UpdateOntology")),
 		connect.WithHandlerOptions(opts...),
 	)
+	bookServiceAuditBookHealthHandler := connect.NewUnaryHandler(
+		BookServiceAuditBookHealthProcedure,
+		svc.AuditBookHealth,
+		connect.WithSchema(bookServiceMethods.ByName("AuditBookHealth")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/book.v1.BookService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case BookServiceGetTableOfContentsProcedure:
@@ -488,6 +515,8 @@ func NewBookServiceHandler(svc BookServiceHandler, opts ...connect.HandlerOption
 			bookServiceQueryGraphHandler.ServeHTTP(w, r)
 		case BookServiceUpdateOntologyProcedure:
 			bookServiceUpdateOntologyHandler.ServeHTTP(w, r)
+		case BookServiceAuditBookHealthProcedure:
+			bookServiceAuditBookHealthHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -555,4 +584,8 @@ func (UnimplementedBookServiceHandler) QueryGraph(context.Context, *connect.Requ
 
 func (UnimplementedBookServiceHandler) UpdateOntology(context.Context, *connect.Request[v1.UpdateOntologyRequest]) (*connect.Response[v1.UpdateOntologyResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("book.v1.BookService.UpdateOntology is not implemented"))
+}
+
+func (UnimplementedBookServiceHandler) AuditBookHealth(context.Context, *connect.Request[v1.AuditBookHealthRequest]) (*connect.Response[v1.AuditBookHealthResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("book.v1.BookService.AuditBookHealth is not implemented"))
 }
