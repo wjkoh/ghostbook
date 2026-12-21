@@ -8,6 +8,17 @@ Every team member connects GhostBook to the AI app they already use: the Claude 
 
 Under the hood, GhostBook ships as a single static Go binary with embedded Git, pure-Go SQLite FTS5 search and knowledge graph indexing, immutable revision permalinks, raw Markdown HTTP twins, an RSS 2.0 timeline feed, and 16 authoring tools. There is no web editor, no Node.js runtime, and no external CDN dependency.
 
+## Companion Project: GhostTeam
+
+GhostBook is the Context Layer of a two-repository open-source stack paired with [GhostTeam](https://github.com/wjkoh/ghostteam).
+
+| Layer | Repository | Responsibility |
+| :--- | :--- | :--- |
+| **Context Layer** | [wjkoh/ghostbook](https://github.com/wjkoh/ghostbook) | Git-canonical Master Book, versioned Markdown chapters, entity Knowledge Graph in `ONTOLOGY.json`, and Streamable HTTP MCP server. |
+| **Execution Layer** | [wjkoh/ghostteam](https://github.com/wjkoh/ghostteam) | Single-binary Go AI agent team routing Telegram, email, meetings, calendar events, and GitHub pull requests through fail-closed policy gates, blind multi-persona reviews, and a web Approval Inbox. |
+
+GhostBook runs standalone with any MCP client, including Claude, ChatGPT, Gemini, Antigravity, and Cursor. Pairing GhostBook with [GhostTeam](https://github.com/wjkoh/ghostteam) adds an always-on team agent daemon that compiles meeting notes and group discussions into attributed GhostBook commits through blind editorial auditors and cites exact chapter links in teammate replies. Read the [GhostTeam release post](https://wjkoh.com/posts/ghostteam/).
+
 ## Before and After GhostBook
 
 | Workflow | Before GhostBook | After GhostBook |
