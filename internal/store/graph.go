@@ -649,7 +649,7 @@ func (s *Store) listGraphFilteredLocked(ctx context.Context, entityTypeSet, relT
 		node_degrees AS (
 			SELECT
 				node_id,
-				SUM(CASE WHEN origin = 'ontology' THEN 1 ELSE 0 END) AS ontology_degree,
+				SUM(CASE WHEN LOWER(origin) = 'ontology' THEN 1 ELSE 0 END) AS ontology_degree,
 				COUNT(*) AS total_degree
 			FROM edge_endpoints
 			GROUP BY node_id

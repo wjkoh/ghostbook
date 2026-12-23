@@ -331,9 +331,36 @@ func TestQueryGraph_UnfilteredRanksByEdgeDegreeOverAlphabeticalType(t *testing.T
 		t.Fatalf("QueryGraph explicit_link origin: %v", err)
 	}
 	if len(linkOnly.Nodes) == 0 || (linkOnly.Nodes[0].ID != "entity:person-link" && linkOnly.Nodes[0].ID != "entity:person-peer") {
-		t.Fatalf("expected explicit_link-connected person node ranked first, got %+v", linkOnly.Nodes[0])
+		t.Fatalf("expected explicit_link-connected person node ranked first, got %+v", linkOnly.Nodes)
 	}
 	if len(linkOnly.Edges) != 2 {
 		t.Fatalf("expected 2 explicit_link edges, got %d", len(linkOnly.Edges))
+	}
+
+	// Combined EntityTypes + RelationTypes + Origins filter with Limit >= TotalNodes
+	// verifies edgeArgs/nodeArgs placeholder binding, filtered TotalNodes, and Truncated=false.
+	combined, err := st.QueryGraph(ctx, store.GraphQueryParams{
+		EntityTypes:   []string{"person"},
+		RelationTypes: []string{"references"},
+		Origins:       []string{store.GraphOriginExplicitLink},
+		Limit:         10,
+	})
+	if err != nil {
+		t.Fatalf("QueryGraph combined filters: %v", err)
+	}
+	if combined.TotalNodes != 2 {
+		t.Fatalf("expected filtered TotalNodes=2 (2 person entities), got %d", combined.TotalNodes)
+	}
+	if combined.Truncated {
+		t.Fatalf("expected Truncated=false when Limit=10 >= TotalNodes=2")
+	}
+	if len(combined.Nodes) != 2 {
+		t.Fatalf("expected 2 person nodes, got %d", len(combined.Nodes))
+	}
+	if combined.Nodes[0].ID != "entity:person-link" && combined.Nodes[0].ID != "entity:person-peer" {
+		t.Fatalf("expected connected person node ranked first under combined filters, got %+v", combined.Nodes)
+	}
+	if len(combined.Edges) != 2 {
+		t.Fatalf("expected 2 references/explicit_link edges between person nodes, got %d", len(combined.Edges))
 	}
 }

@@ -1237,6 +1237,7 @@ func TestBrowserEndToEndSidebarActiveScroll(t *testing.T) {
 func TestBrowserEndToEnd_ActionBoardInteractions(t *testing.T) {
 	ts, eng, _ := setupTestServer(t)
 	ctx := context.Background()
+	recentDate := time.Now().UTC().Format("2006-01-02")
 
 	if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
 		Slug:  "01-storage",
@@ -1248,11 +1249,11 @@ func TestBrowserEndToEnd_ActionBoardInteractions(t *testing.T) {
 			"",
 			"> **[TODO · Alice Chen · 2025-01-10]:** Benchmark NVMe WAL flush latency under load.",
 			"",
-			"> **[Comment · Bob Rivera · 2026-12-08]:** Confirm WAL fsync group commit size.",
+			fmt.Sprintf("> **[Comment · Bob Rivera · %s]:** Confirm WAL fsync group commit size.", recentDate),
 			"",
-			"> **[Question · Alice Chen · 2026-12-08]:** Should learner nodes participate in pre-vote?",
+			fmt.Sprintf("> **[Question · Alice Chen · %s]:** Should learner nodes participate in pre-vote?", recentDate),
 			"",
-			"> **[TODO · Bob Rivera · 2026-12-08]:** Remove temporary debug log before release.",
+			fmt.Sprintf("> **[TODO · Bob Rivera · %s]:** Remove temporary debug log before release.", recentDate),
 		}, "\n"),
 		CommitMessage: "Seed storage chapter with board callouts",
 	}); err != nil {
@@ -1260,7 +1261,7 @@ func TestBrowserEndToEnd_ActionBoardInteractions(t *testing.T) {
 	}
 	if _, err := eng.PatchChapter(ctx, &engine.PatchChapterInput{
 		Slug:          "01-storage",
-		OldText:       "> **[TODO · Bob Rivera · 2026-12-08]:** Remove temporary debug log before release.",
+		OldText:       fmt.Sprintf("> **[TODO · Bob Rivera · %s]:** Remove temporary debug log before release.", recentDate),
 		NewText:       "Temporary debug log removed.",
 		CommitMessage: "Resolve debug log TODO",
 	}); err != nil {
