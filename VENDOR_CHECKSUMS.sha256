@@ -1,11 +1,16 @@
 # GhostBook Vendored Asset SHA-256 Checksums
-# KaTeX (MIT) | Mermaid (MIT) | Cytoscape.js (MIT) | Scalar OpenAPI Viewer (MIT) | Literata, Source Sans 3, JetBrains Mono Latin woff2 (SIL OFL-1.1)
+# KaTeX (MIT) | Mermaid (MIT) | Cytoscape.js (MIT) | Scalar OpenAPI Viewer (MIT) | Literata, Source Sans 3, JetBrains Mono Latin woff2 & Noto Serif KR, Pretendard KS X 1001 Korean woff2 (SIL OFL-1.1)
 # Verify with: shasum -a 256 -c VENDOR_CHECKSUMS.sha256 (macOS) or sha256sum -c VENDOR_CHECKSUMS.sha256 (Linux)
 1bb5340e549511e111b31e5684872c949ad33d40ea5dba0ad8e7d90c62c7b3b9  internal/renderer/assets/vendor/cytoscape/cytoscape.min.js
 00ba27973ba2965d3e7e03ee0f2c66491956cda2ecf8cc6066c969696577f47b  internal/renderer/assets/vendor/fonts/jetbrains-mono-italic.woff2
 2c32b9b3ee358c119e210f6f5195f9bd34894d78a785ff2e95d60e718e400af4  internal/renderer/assets/vendor/fonts/jetbrains-mono-normal.woff2
 07cc4f2be8b0f8a354f7dbf91078c1246d445e9b5df392becc4e25dfceea9830  internal/renderer/assets/vendor/fonts/literata-italic.woff2
 55c10c2e8178fb96a0f39842382c2c778dade7860286f47049b574d1df15c80f  internal/renderer/assets/vendor/fonts/literata-normal.woff2
+32238d3202427131d640cb9f8d81bab96e2aa15b8f21ff75a5e2b2fc1905c184  internal/renderer/assets/vendor/fonts/noto-serif-kr-bold.woff2
+5dbb44335723e8aa8f3f5ed38ec6a61d9f070860de5282e041d82d9a122d8d9a  internal/renderer/assets/vendor/fonts/noto-serif-kr-regular.woff2
+78eb71c33101ee7d4f8d1b777d193a12d00f8a296e712a8c417cf27abe946397  internal/renderer/assets/vendor/fonts/pretendard-bold.woff2
+01dd73155fdfab7ce9b25224523e85a96927e21aef97f21957d41f1bfa7e3878  internal/renderer/assets/vendor/fonts/pretendard-regular.woff2
+4247dc5e260b92640c2cbd0e75091154647b71e1d5884116655e2903468c54cc  internal/renderer/assets/vendor/fonts/pretendard-semibold.woff2
 587435ca9d90732b8c1ce4958222c6ad3ade2b875500188e1d318efbcb61f4c5  internal/renderer/assets/vendor/fonts/source-sans-3-normal.woff2
 7b57d427ac6270677daf8d8380ded2cc73336f9149a167b8e1fe0d6ef66604ae  internal/renderer/assets/vendor/katex/auto-render.min.js
 0cdd387c9590a1a9f9794560022dbb59654a7d86f187aa0c81495ad42d3a7308  internal/renderer/assets/vendor/katex/fonts/KaTeX_AMS-Regular.woff2
