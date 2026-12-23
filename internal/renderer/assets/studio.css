@@ -47,6 +47,57 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
+/* Self-hosted Korean KS X 1001 subsetted woff2 fonts (Noto Serif KR, Pretendard) — SIL OFL-1.1 */
+@font-face {
+  font-family: "Noto Serif KR";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  size-adjust: 95%;
+  src: url("/static/vendor/fonts/noto-serif-kr-regular.woff2") format("woff2");
+  unicode-range: U+AC00-D7A3, U+1100-11FF, U+3130-318F, U+3000-303F, U+FF01-FF0F, U+FF1A-FF20, U+FF3B-FF40, U+FF5B-FF65;
+}
+
+@font-face {
+  font-family: "Noto Serif KR";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  size-adjust: 95%;
+  src: url("/static/vendor/fonts/noto-serif-kr-bold.woff2") format("woff2");
+  unicode-range: U+AC00-D7A3, U+1100-11FF, U+3130-318F, U+3000-303F, U+FF01-FF0F, U+FF1A-FF20, U+FF3B-FF40, U+FF5B-FF65;
+}
+
+@font-face {
+  font-family: "Pretendard";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  size-adjust: 96%;
+  src: url("/static/vendor/fonts/pretendard-regular.woff2") format("woff2");
+  unicode-range: U+AC00-D7A3, U+1100-11FF, U+3130-318F, U+3000-303F, U+FF01-FF0F, U+FF1A-FF20, U+FF3B-FF40, U+FF5B-FF65;
+}
+
+@font-face {
+  font-family: "Pretendard";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  size-adjust: 96%;
+  src: url("/static/vendor/fonts/pretendard-semibold.woff2") format("woff2");
+  unicode-range: U+AC00-D7A3, U+1100-11FF, U+3130-318F, U+3000-303F, U+FF01-FF0F, U+FF1A-FF20, U+FF3B-FF40, U+FF5B-FF65;
+}
+
+@font-face {
+  font-family: "Pretendard";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  size-adjust: 96%;
+  src: url("/static/vendor/fonts/pretendard-bold.woff2") format("woff2");
+  unicode-range: U+AC00-D7A3, U+1100-11FF, U+3130-318F, U+3000-303F, U+FF01-FF0F, U+FF1A-FF20, U+FF3B-FF40, U+FF5B-FF65;
+}
+
 @layer reset {
   *, *::before, *::after {
     box-sizing: border-box;
@@ -64,8 +115,8 @@
 @layer tokens {
   :root, [data-theme="light"] {
     color-scheme: light;
-    --font-serif: "Literata", "Charter", "Newsreader", Georgia, Cambria, ui-serif, serif;
-    --font-sans: "Source Sans 3", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, ui-sans-serif, sans-serif;
+    --font-serif: "Literata", "Noto Serif KR", "Charter", "Newsreader", Georgia, Cambria, ui-serif, serif;
+    --font-sans: "Source Sans 3", "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, ui-sans-serif, sans-serif;
     --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas, monospace;
 
     --content-max: 690px;
@@ -771,9 +822,25 @@
     letter-spacing: 0.008em;
   }
 
+  /* Korean typography tokens: Hangul full-square leading and tracking */
+  html[lang="ko"] .book-prose {
+    line-height: 1.78;
+    letter-spacing: -0.018em;
+    word-break: keep-all;
+  }
+
+  html[lang="ko"][data-theme="dark"] .book-prose {
+    font-weight: 400;
+    letter-spacing: -0.015em;
+  }
+
   @media screen and (max-width: 640px) {
     .book-prose {
       line-height: 1.56;
+    }
+
+    html[lang="ko"] .book-prose {
+      line-height: 1.72;
     }
   }
 
@@ -3452,6 +3519,12 @@
     [data-theme="dark"] .book-prose {
       font-weight: 400;
       letter-spacing: 0;
+    }
+
+    html[lang="ko"] .book-prose {
+      line-height: 1.65;
+      letter-spacing: -0.015em;
+      word-break: keep-all;
     }
 
     .skip-link,
