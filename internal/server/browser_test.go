@@ -165,7 +165,38 @@ func startChromeCDP(t *testing.T, initialURL string) *cdpClient {
 	_, _ = c.call("Runtime.enable", nil)
 	_, _ = c.call("Network.enable", nil)
 	_, _ = c.call("Log.enable", nil)
+	c.waitForInitialLoad(t, initialURL)
 	return c
+}
+
+func (c *cdpClient) waitForInitialLoad(t *testing.T, initialURL string) {
+	t.Helper()
+	if initialURL == "" || initialURL == "about:blank" {
+		return
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		raw, err := c.call("Runtime.evaluate", map[string]any{
+			"expression":    `window.location.href !== 'about:blank' && document.readyState === 'complete'`,
+			"returnByValue": true,
+		})
+		if err == nil {
+			var res struct {
+				Result struct {
+					Value bool `json:"value"`
+				} `json:"result"`
+			}
+			if json.Unmarshal(raw, &res) == nil && res.Result.Value {
+				return
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for initial page load of %s (href=%q, readyState=%q)",
+		initialURL,
+		c.evalString(t, `window.location.href`),
+		c.evalString(t, `document.readyState`),
+	)
 }
 
 func (c *cdpClient) recordCDPEvent(msg cdpMessage) {
@@ -1398,13 +1429,13 @@ func TestBrowserEndToEnd_BFCacheStateSync(t *testing.T) {
 		t.Helper()
 		deadline := time.Now().Add(8 * time.Second)
 		for time.Now().Before(deadline) {
-			if got := cdp.evalString(t, `window.location.pathname`); got == wantPath {
+			if got := cdp.evalString(t, `window.location.pathname + '|' + document.readyState`); got == wantPath+"|complete" {
 				time.Sleep(150 * time.Millisecond)
 				return
 			}
 			time.Sleep(60 * time.Millisecond)
 		}
-		t.Fatalf("timed out waiting for pathname %q, got %q", wantPath, cdp.evalString(t, `window.location.pathname`))
+		t.Fatalf("timed out waiting for pathname %q complete, got %q", wantPath, cdp.evalString(t, `window.location.pathname + '|' + document.readyState`))
 	}
 
 	// 1. Desktop (1440x900): start on Chapter 1 in light theme with visible announcement bar,
