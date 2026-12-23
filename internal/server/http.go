@@ -2214,6 +2214,8 @@ func serveWebStudio(eng *engine.BookEngine, cache *studioRenderCache, urlPrefixS
 			AllRelationTypes: allRelationTypes,
 			Nodes:            out.Nodes,
 			Edges:            out.Edges,
+			TotalNodes:       out.TotalNodes,
+			Truncated:        out.Truncated,
 		})
 		writeHTMLResponse(w, r, pageBytes, err, "/graph.md")
 

@@ -246,3 +246,94 @@ func TestGraphOverviewPrioritizesOntologyEdgesOverMentions(t *testing.T) {
 		t.Fatalf("expected 1 ontology edge when filtered by origin=ontology, got %+v", ontOnly.Edges)
 	}
 }
+
+func TestQueryGraph_UnfilteredRanksByEdgeDegreeOverAlphabeticalType(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "degree.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	// Seed 210 isolated early-alphabet entities ("conference" and "decision") that would
+	// consume the entire LIMIT 200 budget under alphabetical entity_type ordering.
+	nodes := make([]store.GraphNode, 0, 221)
+	for i := 0; i < 105; i++ {
+		nodes = append(nodes, store.GraphNode{
+			ID:         fmt.Sprintf("entity:conf-%03d", i),
+			NodeKind:   store.GraphNodeKindEntity,
+			EntityType: "conference",
+			Label:      fmt.Sprintf("Conference %03d", i),
+		})
+		nodes = append(nodes, store.GraphNode{
+			ID:         fmt.Sprintf("entity:dec-%03d", i),
+			NodeKind:   store.GraphNodeKindEntity,
+			EntityType: "decision",
+			Label:      fmt.Sprintf("Decision %03d", i),
+		})
+	}
+
+	// Seed late-alphabet core hubs ("organization", "strategy", "person") with edges.
+	nodes = append(nodes,
+		store.GraphNode{ID: "entity:org-core", NodeKind: store.GraphNodeKindEntity, EntityType: "organization", Label: "Core Org"},
+		store.GraphNode{ID: "entity:strat-alpha", NodeKind: store.GraphNodeKindEntity, EntityType: "strategy", Label: "Alpha Strategy"},
+		store.GraphNode{ID: "entity:strat-beta", NodeKind: store.GraphNodeKindEntity, EntityType: "strategy", Label: "Beta Strategy"},
+		store.GraphNode{ID: "entity:strat-gamma", NodeKind: store.GraphNodeKindEntity, EntityType: "strategy", Label: "Gamma Strategy"},
+		store.GraphNode{ID: "entity:person-link", NodeKind: store.GraphNodeKindEntity, EntityType: "person", Label: "Linked Person"},
+		store.GraphNode{ID: "entity:person-peer", NodeKind: store.GraphNodeKindEntity, EntityType: "person", Label: "Peer Person"},
+	)
+
+	edges := []store.GraphEdge{
+		// Core Org has ontology degree 3; each strategy has ontology degree 1.
+		{FromID: "entity:org-core", ToID: "entity:strat-alpha", RelationType: "runs", Origin: store.GraphOriginOntology},
+		{FromID: "entity:org-core", ToID: "entity:strat-beta", RelationType: "runs", Origin: store.GraphOriginOntology},
+		{FromID: "entity:org-core", ToID: "entity:strat-gamma", RelationType: "runs", Origin: store.GraphOriginOntology},
+		// Linked Person has explicit_link degree 2 (0 ontology degree).
+		{FromID: "entity:person-link", ToID: "entity:person-peer", RelationType: "references", Origin: store.GraphOriginExplicitLink},
+		{FromID: "entity:person-peer", ToID: "entity:person-link", RelationType: "references", Origin: store.GraphOriginExplicitLink},
+	}
+	if err := st.ReplaceGraphIndex(ctx, nodes, edges); err != nil {
+		t.Fatalf("ReplaceGraphIndex: %v", err)
+	}
+
+	res, err := st.QueryGraph(ctx, store.GraphQueryParams{Limit: 200})
+	if err != nil {
+		t.Fatalf("QueryGraph unfiltered: %v", err)
+	}
+	if len(res.Nodes) != 200 {
+		t.Fatalf("expected 200 nodes, got %d", len(res.Nodes))
+	}
+	if res.TotalNodes != len(nodes) || !res.Truncated {
+		t.Fatalf("expected TotalNodes=%d Truncated=true, got TotalNodes=%d Truncated=%v", len(nodes), res.TotalNodes, res.Truncated)
+	}
+	if res.Nodes[0].ID != "entity:org-core" {
+		t.Fatalf("expected highest ontology-degree hub entity:org-core first, got %s", res.Nodes[0].ID)
+	}
+	returned := make(map[string]bool, len(res.Nodes))
+	for _, n := range res.Nodes {
+		returned[n.ID] = true
+	}
+	for _, want := range []string{"entity:org-core", "entity:strat-alpha", "entity:strat-beta", "entity:strat-gamma", "entity:person-link", "entity:person-peer"} {
+		if !returned[want] {
+			t.Fatalf("expected connected late-alphabet hub %s in top-200 snapshot", want)
+		}
+	}
+	if len(res.Edges) != len(edges) {
+		t.Fatalf("expected all %d incident edges between returned hubs, got %d", len(edges), len(res.Edges))
+	}
+
+	// Origin-filtered query must rank by degree within the active origin filter.
+	linkOnly, err := st.QueryGraph(ctx, store.GraphQueryParams{
+		Origins: []string{store.GraphOriginExplicitLink},
+		Limit:   200,
+	})
+	if err != nil {
+		t.Fatalf("QueryGraph explicit_link origin: %v", err)
+	}
+	if len(linkOnly.Nodes) == 0 || (linkOnly.Nodes[0].ID != "entity:person-link" && linkOnly.Nodes[0].ID != "entity:person-peer") {
+		t.Fatalf("expected explicit_link-connected person node ranked first, got %+v", linkOnly.Nodes[0])
+	}
+	if len(linkOnly.Edges) != 2 {
+		t.Fatalf("expected 2 explicit_link edges, got %d", len(linkOnly.Edges))
+	}
+}

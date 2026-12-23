@@ -1384,6 +1384,8 @@ type GraphPageData struct {
 	AllRelationTypes  []string
 	Nodes             []store.GraphNode
 	Edges             []store.GraphEdge
+	TotalNodes        int
+	Truncated         bool
 }
 
 // GraphDataScript renders the non-executable JSON payload consumed by graph.js.

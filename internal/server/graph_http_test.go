@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -121,5 +122,87 @@ func TestGraphEndpointsAndChapterBacklinksFooter(t *testing.T) {
 	}
 	if strings.Contains(string(chBytes), "cytoscape.min.js") {
 		t.Fatalf("expected regular chapter page NOT to load cytoscape.min.js")
+	}
+}
+
+func TestGraphEndpoints_UnfilteredRanksLateAlphabetHubsByDegree(t *testing.T) {
+	ctx := context.Background()
+	ts, eng, _ := setupTestServer(t)
+
+	entities := make([]engine.OntologyEntity, 0, 210)
+	for i := 0; i < 103; i++ {
+		entities = append(entities,
+			engine.OntologyEntity{
+				ID:      fmt.Sprintf("conf-%03d", i),
+				Type:    "conference",
+				Name:    fmt.Sprintf("Conference %03d", i),
+				Summary: "Early-alphabet conference entity.",
+			},
+			engine.OntologyEntity{
+				ID:      fmt.Sprintf("dec-%03d", i),
+				Type:    "decision",
+				Name:    fmt.Sprintf("Decision %03d", i),
+				Summary: "Early-alphabet decision entity.",
+			},
+		)
+	}
+	entities = append(entities,
+		engine.OntologyEntity{ID: "org-hub", Type: "organization", Name: "Hub Organization", Summary: "Core organization hub."},
+		engine.OntologyEntity{ID: "strat-one", Type: "strategy", Name: "Strategy One", Summary: "Core strategy one."},
+		engine.OntologyEntity{ID: "strat-two", Type: "strategy", Name: "Strategy Two", Summary: "Core strategy two."},
+		engine.OntologyEntity{ID: "strat-three", Type: "strategy", Name: "Strategy Three", Summary: "Core strategy three."},
+	)
+	relations := []engine.OntologyRelation{
+		{From: "org-hub", Type: "operates", To: "strat-one"},
+		{From: "org-hub", Type: "operates", To: "strat-two"},
+		{From: "org-hub", Type: "operates", To: "strat-three"},
+	}
+
+	if _, err := eng.UpdateOntology(ctx, &engine.UpdateOntologyInput{
+		AddEntityTypes:   []string{"conference", "decision", "organization", "strategy"},
+		AddRelationTypes: []string{"operates"},
+		UpsertEntities:   entities,
+		UpsertRelations:  relations,
+		CommitMessage:    "Seed >200 ontology entities with late-alphabet hubs",
+	}); err != nil {
+		t.Fatalf("UpdateOntology: %v", err)
+	}
+
+	respJSON, err := http.Get(ts.URL + "/graph.json")
+	if err != nil {
+		t.Fatalf("GET /graph.json: %v", err)
+	}
+	defer func() { _ = respJSON.Body.Close() }()
+	if respJSON.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 for /graph.json, got %d", respJSON.StatusCode)
+	}
+	var payload engine.QueryGraphOutput
+	if err := json.NewDecoder(respJSON.Body).Decode(&payload); err != nil {
+		t.Fatalf("decode /graph.json: %v", err)
+	}
+	if len(payload.Nodes) != 200 {
+		t.Fatalf("expected 200 nodes in /graph.json, got %d", len(payload.Nodes))
+	}
+	if !payload.Truncated || payload.TotalNodes < 210 {
+		t.Fatalf("expected truncated=true and total_nodes>=210, got truncated=%v total_nodes=%d", payload.Truncated, payload.TotalNodes)
+	}
+	if payload.Nodes[0].ID != "entity:org-hub" {
+		t.Fatalf("expected entity:org-hub first in /graph.json, got %s", payload.Nodes[0].ID)
+	}
+	if len(payload.Edges) < 3 {
+		t.Fatalf("expected >=3 incident hub edges in /graph.json, got %d", len(payload.Edges))
+	}
+
+	respHTML, err := http.Get(ts.URL + "/graph")
+	if err != nil {
+		t.Fatalf("GET /graph: %v", err)
+	}
+	htmlBytes, _ := io.ReadAll(respHTML.Body)
+	_ = respHTML.Body.Close()
+	if respHTML.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 for /graph, got %d", respHTML.StatusCode)
+	}
+	if !strings.Contains(string(htmlBytes), "Showing top 200 connected nodes of") {
+		t.Fatalf("expected /graph HTML to display truncation notice")
 	}
 }
