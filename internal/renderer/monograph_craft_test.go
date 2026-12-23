@@ -399,30 +399,30 @@ func TestMonographCraft_CSSLayersFontsAndPrintRules_UT_CSS_01(t *testing.T) {
 	for _, want := range []string{
 		`/static/vendor/fonts/literata-normal.woff2`,
 		`/static/vendor/fonts/literata-italic.woff2`,
-		`/static/vendor/fonts/noto-serif-kr-regular.woff2`,
-		`/static/vendor/fonts/noto-serif-kr-bold.woff2`,
 		`/static/vendor/fonts/source-sans-3-normal.woff2`,
 		`/static/vendor/fonts/pretendard-regular.woff2`,
 		`/static/vendor/fonts/pretendard-semibold.woff2`,
 		`/static/vendor/fonts/pretendard-bold.woff2`,
 		`/static/vendor/fonts/jetbrains-mono-normal.woff2`,
 		`/static/vendor/fonts/jetbrains-mono-italic.woff2`,
-		`unicode-range: U+AC00-D7A3, U+1100-11FF, U+3130-318F`,
-		`size-adjust: 95%;`,
-		`size-adjust: 96%;`,
-		`--font-serif: "Literata", "Noto Serif KR",`,
-		`--font-sans: "Source Sans 3", "Pretendard",`,
+		`unicode-range: U+AC00-D7AF, U+1100-11FF, U+3130-318F, U+A960-A97F, U+D7B0-D7FF;`,
+		`--font-serif: "Literata", "Charter",`,
+		`--font-sans: "Source Sans 3", "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Noto Sans KR",`,
+		`html:lang(ko)`,
+		`--font-serif: var(--font-sans);`,
 		`html:lang(ko) .book-prose`,
+		`html:lang(ko) .book-prose :is(h1, h2)`,
 		`html:lang(ko)[data-theme="dark"] .book-prose`,
 		`line-height: 1.78;`,
-		`line-height: 1.72;`,
+		`line-height: 1.68;`,
 		`line-height: 1.65;`,
-		`letter-spacing: -0.018em;`,
-		`letter-spacing: -0.015em;`,
+		`letter-spacing: -0.01em;`,
+		`letter-spacing: -0.025em;`,
 		`font-weight: 380;`,
 		`letter-spacing: 0.008em;`,
 		`:lang(ko)`,
 		`word-break: keep-all;`,
+		`overflow-wrap: break-word;`,
 		`break-after: avoid;`,
 		`display: table-header-group;`,
 		`white-space: pre-wrap !important;`,
@@ -439,6 +439,16 @@ func TestMonographCraft_CSSLayersFontsAndPrintRules_UT_CSS_01(t *testing.T) {
 	} {
 		if !strings.Contains(css, want) {
 			t.Errorf("studio.css missing required token/rule %q", want)
+		}
+	}
+	for _, forbid := range []string{
+		`noto-serif-kr`,
+		`Noto Serif KR`,
+		`size-adjust: 95%;`,
+		`size-adjust: 96%;`,
+	} {
+		if strings.Contains(css, forbid) {
+			t.Errorf("studio.css must not contain removed Noto Serif KR token/rule %q", forbid)
 		}
 	}
 
