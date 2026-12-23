@@ -1237,7 +1237,9 @@ func TestBrowserEndToEndSidebarActiveScroll(t *testing.T) {
 func TestBrowserEndToEnd_ActionBoardInteractions(t *testing.T) {
 	ts, eng, _ := setupTestServer(t)
 	ctx := context.Background()
-	recentDate := time.Now().UTC().Format("2006-01-02")
+	now := time.Now().UTC()
+	overdueDate := now.AddDate(0, 0, -30).Format("2006-01-02")
+	recentDate := now.AddDate(0, 0, -2).Format("2006-01-02")
 
 	if _, err := eng.CreateChapter(ctx, &engine.CreateChapterInput{
 		Slug:  "01-storage",
@@ -1247,13 +1249,13 @@ func TestBrowserEndToEnd_ActionBoardInteractions(t *testing.T) {
 			"",
 			"## Write Path",
 			"",
-			"> **[TODO · Alice Chen · 2025-01-10]:** Benchmark NVMe WAL flush latency under load.",
+			"> **[TODO · Alice Chen · " + overdueDate + "]:** Benchmark NVMe WAL flush latency under load.",
 			"",
-			fmt.Sprintf("> **[Comment · Bob Rivera · %s]:** Confirm WAL fsync group commit size.", recentDate),
+			"> **[Comment · Bob Rivera · " + recentDate + "]:** Confirm WAL fsync group commit size.",
 			"",
-			fmt.Sprintf("> **[Question · Alice Chen · %s]:** Should learner nodes participate in pre-vote?", recentDate),
+			"> **[Question · Alice Chen · " + recentDate + "]:** Should learner nodes participate in pre-vote?",
 			"",
-			fmt.Sprintf("> **[TODO · Bob Rivera · %s]:** Remove temporary debug log before release.", recentDate),
+			"> **[TODO · Bob Rivera · " + recentDate + "]:** Remove temporary debug log before release.",
 		}, "\n"),
 		CommitMessage: "Seed storage chapter with board callouts",
 	}); err != nil {
@@ -1261,7 +1263,7 @@ func TestBrowserEndToEnd_ActionBoardInteractions(t *testing.T) {
 	}
 	if _, err := eng.PatchChapter(ctx, &engine.PatchChapterInput{
 		Slug:          "01-storage",
-		OldText:       fmt.Sprintf("> **[TODO · Bob Rivera · %s]:** Remove temporary debug log before release.", recentDate),
+		OldText:       "> **[TODO · Bob Rivera · " + recentDate + "]:** Remove temporary debug log before release.",
 		NewText:       "Temporary debug log removed.",
 		CommitMessage: "Resolve debug log TODO",
 	}); err != nil {

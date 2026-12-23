@@ -823,13 +823,13 @@
   }
 
   /* Korean typography tokens: Hangul full-square leading and tracking */
-  html[lang="ko"] .book-prose {
+  html:lang(ko) .book-prose {
     line-height: 1.78;
     letter-spacing: -0.018em;
     word-break: keep-all;
   }
 
-  html[lang="ko"][data-theme="dark"] .book-prose {
+  html:lang(ko)[data-theme="dark"] .book-prose {
     font-weight: 400;
     letter-spacing: -0.015em;
   }
@@ -839,7 +839,7 @@
       line-height: 1.56;
     }
 
-    html[lang="ko"] .book-prose {
+    html:lang(ko) .book-prose {
       line-height: 1.72;
     }
   }
@@ -3521,10 +3521,9 @@
       letter-spacing: 0;
     }
 
-    html[lang="ko"] .book-prose {
+    html:lang(ko) .book-prose {
       line-height: 1.65;
       letter-spacing: -0.015em;
-      word-break: keep-all;
     }
 
     .skip-link,
