@@ -31,8 +31,6 @@ func TestMonographCraft_StaticFontHeaders_UT_STATIC_01(t *testing.T) {
 	fonts := []string{
 		"/static/vendor/fonts/literata-normal.woff2",
 		"/static/vendor/fonts/literata-italic.woff2",
-		"/static/vendor/fonts/noto-serif-kr-regular.woff2",
-		"/static/vendor/fonts/noto-serif-kr-bold.woff2",
 		"/static/vendor/fonts/source-sans-3-normal.woff2",
 		"/static/vendor/fonts/pretendard-regular.woff2",
 		"/static/vendor/fonts/pretendard-semibold.woff2",
@@ -55,6 +53,19 @@ func TestMonographCraft_StaticFontHeaders_UT_STATIC_01(t *testing.T) {
 		}
 		if rec.Body.Len() < 10_000 {
 			t.Errorf("GET %s: unexpectedly tiny font payload (%d bytes)", p, rec.Body.Len())
+		}
+	}
+
+	// Verify removed Noto Serif KR fonts are no longer served
+	for _, removed := range []string{
+		"/static/vendor/fonts/noto-serif-kr-regular.woff2",
+		"/static/vendor/fonts/noto-serif-kr-bold.woff2",
+	} {
+		req := httptest.NewRequest(http.MethodGet, removed, nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s: expected 404 after removal, got %d", removed, rec.Code)
 		}
 	}
 }
