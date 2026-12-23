@@ -57,6 +57,8 @@ type GraphQueryResult struct {
 	MatchedNodes []GraphNode `json:"matched_nodes"`
 	Nodes        []GraphNode `json:"nodes"`
 	Edges        []GraphEdge `json:"edges"`
+	TotalNodes   int         `json:"total_nodes,omitempty"`
+	Truncated    bool        `json:"truncated,omitempty"`
 }
 
 // ReplaceGraphIndex atomically replaces all derived graph tables inside a single transaction.
@@ -224,12 +226,14 @@ func (s *Store) QueryGraph(ctx context.Context, p GraphQueryParams) (*GraphQuery
 
 	// If neither node_id nor query was provided, return filtered snapshot of nodes and edges.
 	if strings.TrimSpace(p.NodeID) == "" && strings.TrimSpace(p.Query) == "" {
-		nodes, edges, err := s.listGraphFilteredLocked(ctx, entityTypeSet, relTypeSet, originSet, limit)
+		nodes, edges, totalNodes, err := s.listGraphFilteredLocked(ctx, entityTypeSet, relTypeSet, originSet, limit)
 		if err != nil {
 			return nil, err
 		}
 		res.Nodes = nodes
 		res.Edges = edges
+		res.TotalNodes = totalNodes
+		res.Truncated = totalNodes > len(nodes)
 		return res, nil
 	}
 
@@ -567,9 +571,42 @@ func (s *Store) fetchEdgesForNodeSetLocked(ctx context.Context, nodeSet map[stri
 	return out, nil
 }
 
-func (s *Store) listGraphFilteredLocked(ctx context.Context, entityTypeSet, relTypeSet, originSet map[string]bool, limit int) ([]GraphNode, []GraphEdge, error) {
-	var whereClause string
-	args := make([]any, 0, len(entityTypeSet)*2+1)
+func (s *Store) listGraphFilteredLocked(ctx context.Context, entityTypeSet, relTypeSet, originSet map[string]bool, limit int) ([]GraphNode, []GraphEdge, int, error) {
+	var edgeConds []string
+	edgeArgs := make([]any, 0, len(relTypeSet)+len(originSet))
+	if len(relTypeSet) > 0 {
+		vals := make([]string, 0, len(relTypeSet))
+		for k := range relTypeSet {
+			vals = append(vals, k)
+		}
+		sort.Strings(vals)
+		ph := make([]string, len(vals))
+		for i, v := range vals {
+			ph[i] = "?"
+			edgeArgs = append(edgeArgs, v)
+		}
+		edgeConds = append(edgeConds, fmt.Sprintf("LOWER(relation_type) IN (%s)", strings.Join(ph, ",")))
+	}
+	if len(originSet) > 0 {
+		vals := make([]string, 0, len(originSet))
+		for k := range originSet {
+			vals = append(vals, k)
+		}
+		sort.Strings(vals)
+		ph := make([]string, len(vals))
+		for i, v := range vals {
+			ph[i] = "?"
+			edgeArgs = append(edgeArgs, v)
+		}
+		edgeConds = append(edgeConds, fmt.Sprintf("LOWER(origin) IN (%s)", strings.Join(ph, ",")))
+	}
+	var edgeWhere string
+	if len(edgeConds) > 0 {
+		edgeWhere = "WHERE " + strings.Join(edgeConds, " AND ")
+	}
+
+	var nodeWhere string
+	nodeArgs := make([]any, 0, len(entityTypeSet)*2)
 	if len(entityTypeSet) > 0 {
 		vals := make([]string, 0, len(entityTypeSet))
 		for k := range entityTypeSet {
@@ -579,24 +616,59 @@ func (s *Store) listGraphFilteredLocked(ctx context.Context, entityTypeSet, relT
 		ph := make([]string, len(vals))
 		for i, v := range vals {
 			ph[i] = "?"
-			args = append(args, v)
+			nodeArgs = append(nodeArgs, v)
 		}
 		for _, v := range vals {
-			args = append(args, v)
+			nodeArgs = append(nodeArgs, v)
 		}
 		in := strings.Join(ph, ",")
-		whereClause = fmt.Sprintf("WHERE LOWER(entity_type) IN (%s) OR LOWER(node_kind) IN (%s)", in, in)
+		nodeWhere = fmt.Sprintf("WHERE LOWER(n.entity_type) IN (%s) OR LOWER(n.node_kind) IN (%s)", in, in)
 	}
-	args = append(args, limit)
+
+	var totalNodes int
+	if err := s.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM graph_nodes n %s`, nodeWhere), nodeArgs...).Scan(&totalNodes); err != nil {
+		return nil, nil, 0, fmt.Errorf("count graph nodes: %w", err)
+	}
+
+	queryArgs := make([]any, 0, len(edgeArgs)+len(nodeArgs)+1)
+	queryArgs = append(queryArgs, edgeArgs...)
+	queryArgs = append(queryArgs, nodeArgs...)
+	queryArgs = append(queryArgs, limit)
+
 	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(`
-		SELECT id, node_kind, entity_type, label, summary, aliases_json, primary_chapter_slug
-		FROM graph_nodes
+		WITH filtered_edges AS (
+			SELECT from_id, to_id, origin
+			FROM graph_edges
+			%s
+		),
+		edge_endpoints AS (
+			SELECT from_id AS node_id, origin FROM filtered_edges
+			UNION ALL
+			SELECT to_id AS node_id, origin FROM filtered_edges
+		),
+		node_degrees AS (
+			SELECT
+				node_id,
+				SUM(CASE WHEN LOWER(origin) = 'ontology' THEN 1 ELSE 0 END) AS ontology_degree,
+				COUNT(*) AS total_degree
+			FROM edge_endpoints
+			GROUP BY node_id
+		)
+		SELECT n.id, n.node_kind, n.entity_type, n.label, n.summary, n.aliases_json, n.primary_chapter_slug
+		FROM graph_nodes n
+		LEFT JOIN node_degrees d ON d.node_id = n.id
 		%s
-		ORDER BY CASE node_kind WHEN 'entity' THEN 0 ELSE 1 END ASC, entity_type ASC, label ASC, id ASC
+		ORDER BY
+			COALESCE(d.ontology_degree, 0) DESC,
+			COALESCE(d.total_degree, 0) DESC,
+			CASE n.node_kind WHEN 'entity' THEN 0 ELSE 1 END ASC,
+			n.entity_type ASC,
+			n.label ASC,
+			n.id ASC
 		LIMIT ?
-	`, whereClause), args...)
+	`, edgeWhere, nodeWhere), queryArgs...)
 	if err != nil {
-		return nil, nil, fmt.Errorf("list graph nodes: %w", err)
+		return nil, nil, 0, fmt.Errorf("list graph nodes: %w", err)
 	}
 	var nodes []GraphNode
 	nodeSet := make(map[string]bool)
@@ -604,7 +676,7 @@ func (s *Store) listGraphFilteredLocked(ctx context.Context, entityTypeSet, relT
 		n, err := scanGraphNode(rows)
 		if err != nil {
 			_ = rows.Close()
-			return nil, nil, err
+			return nil, nil, 0, err
 		}
 		nodes = append(nodes, n)
 		nodeSet[n.ID] = true
@@ -617,7 +689,7 @@ func (s *Store) listGraphFilteredLocked(ctx context.Context, entityTypeSet, relT
 	}
 	edges, err := s.fetchEdgesForNodeSetLocked(ctx, nodeSet, relTypeSet, originSet, edgeLimit)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
-	return nodes, edges, nil
+	return nodes, edges, totalNodes, nil
 }

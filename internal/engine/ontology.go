@@ -73,6 +73,8 @@ type QueryGraphOutput struct {
 	MatchedNodes []store.GraphNode `json:"matched_nodes"`
 	Nodes        []store.GraphNode `json:"nodes"`
 	Edges        []store.GraphEdge `json:"edges"`
+	TotalNodes   int               `json:"total_nodes,omitempty"`
+	Truncated    bool              `json:"truncated,omitempty"`
 	GraphURL     string            `json:"graph_url"`
 }
 
@@ -320,6 +322,8 @@ func (e *BookEngine) QueryGraph(ctx context.Context, in *QueryGraphInput) (*Quer
 		MatchedNodes: res.MatchedNodes,
 		Nodes:        res.Nodes,
 		Edges:        res.Edges,
+		TotalNodes:   res.TotalNodes,
+		Truncated:    res.Truncated,
 		GraphURL:     fmt.Sprintf("%s/graph", e.baseURL),
 	}, nil
 }

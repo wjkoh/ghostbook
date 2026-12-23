@@ -62,6 +62,9 @@
         </select>
         <button type="submit" class="studio-btn primary graph-filter-submit">{{ui $lang "graph_apply_filters"}}</button>
       </form>
+      {{if .Truncated}}
+      <p class="graph-lead" role="status">{{printf (ui $lang "graph_truncated_notice") (len .Nodes) .TotalNodes}}</p>
+      {{end}}
 
       {{if and (eq (len .Nodes) 0) (eq (len .Edges) 0)}}
       <p class="empty-state">{{ui $lang "graph_empty"}}</p>
