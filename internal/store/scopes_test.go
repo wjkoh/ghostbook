@@ -249,8 +249,8 @@ PRAGMA user_version = 2;
 	if ver, err := st.SchemaVersion(); err != nil || ver != store.CurrentSchemaVersion {
 		t.Fatalf("expected schema version %d, got %d (err=%v)", store.CurrentSchemaVersion, ver, err)
 	}
-	if _, err := os.Stat(dbPath + ".pre-v3.bak"); err != nil {
-		t.Fatalf("expected pre-v3 backup: %v", err)
+	if _, err := os.Stat(dbPath + ".pre-v4.bak"); err != nil {
+		t.Fatalf("expected pre-v4 backup: %v", err)
 	}
 
 	alice, err := st.Authenticate(ctx, "alice@example.com:0123456789abcdef0123456789abcdef")

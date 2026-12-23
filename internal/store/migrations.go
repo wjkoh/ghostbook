@@ -15,7 +15,7 @@ import (
 // CurrentSchemaVersion is the SQLite PRAGMA user_version expected by this binary.
 // Any change to schema.sql MUST bump this version, add an additive transactional
 // migration below, and extend upgrade_compat_test.go with a frozen prior-version fixture.
-const CurrentSchemaVersion = 3
+const CurrentSchemaVersion = 4
 
 // ErrSchemaTooNew is returned when opening a SQLite database whose PRAGMA user_version
 // exceeds CurrentSchemaVersion (fail-closed protection against unsafe binary downgrades).
@@ -42,6 +42,11 @@ var schemaMigrations = []schemaMigration{
 		Version:     3,
 		Description: "per-author permission scopes and allowed chapter prefixes columns",
 		Apply:       applyMigrationV3,
+	},
+	{
+		Version:     4,
+		Description: "Google OIDC web_sessions and MCP OAuth 2.1 tables (oauth_clients, oauth_auth_codes, oauth_tokens)",
+		Apply:       applyMigrationV4,
 	},
 }
 
@@ -192,6 +197,65 @@ func applyMigrationV3(db *sql.DB) error {
 		if _, err := db.Exec(stmt); err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate column name") {
 			return fmt.Errorf("apply v3 author scopes schema (%s): %w", stmt, err)
 		}
+	}
+	return nil
+}
+
+func applyMigrationV4(db *sql.DB) error {
+	const v4DDL = `
+CREATE TABLE IF NOT EXISTS web_sessions (
+    session_hash TEXT PRIMARY KEY,
+    email        TEXT NOT NULL,
+    display_name TEXT NOT NULL DEFAULT '',
+    author_id    TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    expires_at   TEXT NOT NULL,
+    revoked      INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_web_sessions_expires
+    ON web_sessions(expires_at);
+
+CREATE TABLE IF NOT EXISTS oauth_clients (
+    client_id          TEXT PRIMARY KEY,
+    client_name        TEXT NOT NULL DEFAULT '',
+    redirect_uris_json TEXT NOT NULL,
+    created_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    expires_at         TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_oauth_clients_expires
+    ON oauth_clients(expires_at);
+
+CREATE TABLE IF NOT EXISTS oauth_auth_codes (
+    code_hash      TEXT PRIMARY KEY,
+    client_id      TEXT NOT NULL,
+    redirect_uri   TEXT NOT NULL,
+    code_challenge TEXT NOT NULL,
+    scope          TEXT NOT NULL DEFAULT '',
+    email          TEXT NOT NULL,
+    display_name   TEXT NOT NULL DEFAULT '',
+    author_id      TEXT NOT NULL DEFAULT '',
+    expires_at     TEXT NOT NULL,
+    used           INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_oauth_auth_codes_expires
+    ON oauth_auth_codes(expires_at);
+
+CREATE TABLE IF NOT EXISTS oauth_tokens (
+    token_hash   TEXT PRIMARY KEY,
+    token_type   TEXT NOT NULL,
+    client_id    TEXT NOT NULL,
+    email        TEXT NOT NULL,
+    display_name TEXT NOT NULL DEFAULT '',
+    author_id    TEXT NOT NULL DEFAULT '',
+    scope        TEXT NOT NULL DEFAULT '',
+    expires_at   TEXT NOT NULL,
+    revoked      INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_oauth_tokens_expires
+    ON oauth_tokens(expires_at);
+`
+	if _, err := db.Exec(v4DDL); err != nil {
+		return fmt.Errorf("apply v4 auth sso/oauth schema: %w", err)
 	}
 	return nil
 }

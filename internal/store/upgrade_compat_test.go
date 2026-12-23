@@ -17,19 +17,19 @@ import (
 // fails this test until CurrentSchemaVersion is bumped, a transactional additive migration is added
 // in internal/store/migrations.go, and a frozen prior-version upgrade fixture is added below.
 func TestSchemaSQLMatchesCurrentSchemaVersion(t *testing.T) {
-	const expectedV3SchemaHash = "fb7d3b5269093bd4b702a4215799640dbac62f505b06f0f24b9b962e5301d7e1"
-	if store.CurrentSchemaVersion != 3 {
+	const expectedV4SchemaHash = "a53faf21b6cb94fe70d37f300a6e0be65f591a33a867086c5bd89c52f5a84bd4"
+	if store.CurrentSchemaVersion != 4 {
 		t.Fatalf("CurrentSchemaVersion changed to %d: add a frozen v%d fixture to upgrade_compat_test.go and update expected hash",
 			store.CurrentSchemaVersion, store.CurrentSchemaVersion-1)
 	}
-	if got := store.SchemaSQLHash(); got != expectedV3SchemaHash {
+	if got := store.SchemaSQLHash(); got != expectedV4SchemaHash {
 		t.Fatalf("internal/store/schema.sql changed (sha256=%s, expected=%s) without bumping CurrentSchemaVersion!\n"+
 			"To preserve backward compatibility for existing deployments:\n"+
 			"  1. Increment CurrentSchemaVersion in internal/store/migrations.go\n"+
 			"  2. Add an additive transactional migration entry to schemaMigrations\n"+
 			"  3. Add a frozen prior-version fixture test in internal/store/upgrade_compat_test.go\n"+
-			"  4. Update expectedV3SchemaHash (or latest schema hash) in TestSchemaSQLMatchesCurrentSchemaVersion",
-			got, expectedV3SchemaHash)
+			"  4. Update expectedV4SchemaHash (or latest schema hash) in TestSchemaSQLMatchesCurrentSchemaVersion",
+			got, expectedV4SchemaHash)
 	}
 }
 
@@ -140,7 +140,7 @@ PRAGMA user_version = 0;
 	}
 
 	// Verify automatic pre-migration backup was created and preserved the untouched v0 snapshot
-	backupPath := dbPath + ".pre-v3.bak"
+	backupPath := dbPath + ".pre-v4.bak"
 	if _, err := os.Stat(backupPath); err != nil {
 		t.Fatalf("expected pre-migration backup at %s: %v", backupPath, err)
 	}
@@ -415,5 +415,45 @@ func TestStoreHardening_StaleAliasRevocationRotationBackupModeAndTestResendGuard
 		if n.Enabled() {
 			t.Fatalf("expected AlertNotifier to disable non-loopback endpoint %q during go test", blockedEP)
 		}
+	}
+}
+
+func TestUpgradeFromV3ToV4AddsAuthTables(t *testing.T) {
+	tmp := t.TempDir()
+	dbPath := filepath.Join(tmp, "v3.db")
+
+	rawDB := openRawSQLite(t, dbPath)
+	if _, err := rawDB.Exec(`
+		CREATE TABLE authors (
+			id TEXT PRIMARY KEY,
+			display_name TEXT NOT NULL,
+			git_email TEXT NOT NULL UNIQUE,
+			role_badge TEXT NOT NULL DEFAULT 'Co-Author',
+			secret_key TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+			revoked INTEGER NOT NULL DEFAULT 0,
+			scopes_json TEXT NOT NULL DEFAULT '[]',
+			allowed_chapter_prefixes_json TEXT NOT NULL DEFAULT '[]'
+		);
+		INSERT INTO authors (id, display_name, git_email, role_badge) VALUES ('alice', 'Alice Chen', 'alice@example.com', 'Lead');
+		PRAGMA user_version = 3;
+	`); err != nil {
+		t.Fatalf("seed v3 db: %v", err)
+	}
+	_ = rawDB.Close()
+
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatalf("Open v3 db for v4 migration: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	ver, err := st.SchemaVersion()
+	if err != nil || ver != 4 {
+		t.Fatalf("expected migrated schema version 4, got %d (err=%v)", ver, err)
+	}
+	a, err := st.GetAuthorByEmail(context.Background(), "ALICE@EXAMPLE.COM")
+	if err != nil || a.ID != "alice" {
+		t.Fatalf("GetAuthorByEmail after v3->v4 migration: %+v, err=%v", a, err)
 	}
 }

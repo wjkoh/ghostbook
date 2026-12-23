@@ -140,3 +140,58 @@ CREATE VIRTUAL TABLE IF NOT EXISTS graph_nodes_fts USING fts5(
     summary,
     tokenize = 'porter unicode61'
 );
+
+-- =============================================================================
+-- Google OIDC Web Sessions & MCP OAuth 2.1 tables (schema v4)
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS web_sessions (
+    session_hash TEXT PRIMARY KEY,
+    email        TEXT NOT NULL,
+    display_name TEXT NOT NULL DEFAULT '',
+    author_id    TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    expires_at   TEXT NOT NULL,
+    revoked      INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_web_sessions_expires
+    ON web_sessions(expires_at);
+
+CREATE TABLE IF NOT EXISTS oauth_clients (
+    client_id          TEXT PRIMARY KEY,
+    client_name        TEXT NOT NULL DEFAULT '',
+    redirect_uris_json TEXT NOT NULL,
+    created_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    expires_at         TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_oauth_clients_expires
+    ON oauth_clients(expires_at);
+
+CREATE TABLE IF NOT EXISTS oauth_auth_codes (
+    code_hash      TEXT PRIMARY KEY,
+    client_id      TEXT NOT NULL,
+    redirect_uri   TEXT NOT NULL,
+    code_challenge TEXT NOT NULL,
+    scope          TEXT NOT NULL DEFAULT '',
+    email          TEXT NOT NULL,
+    display_name   TEXT NOT NULL DEFAULT '',
+    author_id      TEXT NOT NULL DEFAULT '',
+    expires_at     TEXT NOT NULL,
+    used           INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_oauth_auth_codes_expires
+    ON oauth_auth_codes(expires_at);
+
+CREATE TABLE IF NOT EXISTS oauth_tokens (
+    token_hash   TEXT PRIMARY KEY,
+    token_type   TEXT NOT NULL,
+    client_id    TEXT NOT NULL,
+    email        TEXT NOT NULL,
+    display_name TEXT NOT NULL DEFAULT '',
+    author_id    TEXT NOT NULL DEFAULT '',
+    scope        TEXT NOT NULL DEFAULT '',
+    expires_at   TEXT NOT NULL,
+    revoked      INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_oauth_tokens_expires
+    ON oauth_tokens(expires_at);
