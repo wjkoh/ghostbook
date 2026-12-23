@@ -177,6 +177,10 @@ func AuthMiddleware(eng *engine.BookEngine, next http.Handler) http.Handler {
 }
 
 func authMiddlewareWithLimiter(eng *engine.BookEngine, limiter *authFailureLimiter, next http.Handler) http.Handler {
+	return authMiddlewareWithAuthController(eng, limiter, nil, next)
+}
+
+func authMiddlewareWithAuthController(eng *engine.BookEngine, limiter *authFailureLimiter, authCtrl *authController, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := withUserAgent(r.Context(), r.Header.Get("User-Agent"))
 		if existing := engine.AuthorFromContext(ctx); existing != nil {
@@ -193,13 +197,27 @@ func authMiddlewareWithLimiter(eng *engine.BookEngine, limiter *authFailureLimit
 		if rawToken == "" {
 			limiter.recordFailure(clientKey)
 			slog.Warn("auth_rejected", "path", redactSecretInPath(r.URL.Path), "reason", "missing_token", "remote_addr", r.RemoteAddr)
+			if authCtrl != nil {
+				w.Header().Set("WWW-Authenticate", authCtrl.wwwAuthenticateHeader())
+			}
 			writeUnauthorized(w, "missing co-author email or bearer token")
 			return
 		}
-		author, err := eng.Store().Authenticate(ctx, rawToken)
+		var (
+			author *store.Author
+			err    error
+		)
+		if authCtrl != nil {
+			author, err = authCtrl.authenticateMCPBearer(ctx, rawToken)
+		} else {
+			author, err = eng.Store().Authenticate(ctx, rawToken)
+		}
 		if err != nil {
 			limiter.recordFailure(clientKey)
 			slog.Warn("auth_rejected", "path", redactSecretInPath(r.URL.Path), "reason", "invalid_token", "remote_addr", r.RemoteAddr)
+			if authCtrl != nil {
+				w.Header().Set("WWW-Authenticate", authCtrl.wwwAuthenticateHeader())
+			}
 			writeUnauthorized(w, "invalid or revoked co-author email/token")
 			return
 		}
@@ -530,6 +548,7 @@ type HTTPHandlerOptions struct {
 	Version        string
 	Telemetry      *RequestTelemetry
 	CustomCSS      []byte
+	Auth           AuthConfig
 }
 
 const faviconSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#141413"/><path d="M8 10.5c0-.8.7-1.5 1.5-1.5h4.2c1.2 0 2.3.5 2.3 1.7V23c-.5-.8-1.4-1.2-2.5-1.2H9.5c-.8 0-1.5-.7-1.5-1.5v-9.8zm16 0c0-.8-.7-1.5-1.5-1.5h-4.2c-1.2 0-2.3.5-2.3 1.7V23c.5-.8 1.4-1.2 2.5-1.2h4c.8 0 1.5-.7 1.5-1.5v-9.8z" fill="none" stroke="#fcfcfa" stroke-width="1.8" stroke-linejoin="round"/></svg>`
@@ -685,10 +704,18 @@ func NewHTTPHandler(eng *engine.BookEngine, opts ...HTTPHandlerOptions) http.Han
 	authLimiter := newAuthFailureLimiter(defaultAuthFailureLimit, defaultAuthFailureWindow, defaultAuthFailureMaxTracked)
 	renderCache := newStudioRenderCache()
 
+	var authCtrl *authController
+	if cfg.Auth.IsGoogleSSO() {
+		authCtrl = newAuthController(eng, cfg.Auth)
+	}
+
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", authMiddlewareWithLimiter(eng, authLimiter, mcpHTTPHandler))
-	mux.Handle("/mcp/", authMiddlewareWithLimiter(eng, authLimiter, mcpHTTPHandler))
-	mux.Handle(connectPath, authMiddlewareWithLimiter(eng, authLimiter, connectHandler))
+	if authCtrl != nil {
+		authCtrl.registerRoutes(mux)
+	}
+	mux.Handle("/mcp", authMiddlewareWithAuthController(eng, authLimiter, authCtrl, mcpHTTPHandler))
+	mux.Handle("/mcp/", authMiddlewareWithAuthController(eng, authLimiter, authCtrl, mcpHTTPHandler))
+	mux.Handle(connectPath, authMiddlewareWithAuthController(eng, authLimiter, authCtrl, connectHandler))
 	mux.HandleFunc("/openapi.json", ServeOpenAPISpecWithTitleFn(eng.BaseURL(), eng.BookTitle, cfg.AllowedHosts...))
 	mux.HandleFunc("/api-docs", ServeOpenAPIDocs(eng))
 	mux.HandleFunc("/docs", ServeOpenAPIDocs(eng))
@@ -738,8 +765,26 @@ func NewHTTPHandler(eng *engine.BookEngine, opts ...HTTPHandlerOptions) http.Han
 		serveWebStudio(eng, renderCache, cfg.URLPrefixStrip, w, r)
 	})
 
+	var rootHandler http.Handler = mux
+	if authCtrl != nil {
+		rootHandler = authCtrl.webSSOMiddleware(mux)
+	}
+	if authCtrl != nil && !cfg.Auth.AllowURLEmbeddedTokens {
+		nextHandler := rootHandler
+		rootHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/u/") {
+				w.Header().Set("WWW-Authenticate", authCtrl.wwwAuthenticateHeader())
+				writeUnauthorized(w, "URL-embedded secret paths are disabled in google-sso mode; use /mcp with OAuth 2.1")
+				return
+			}
+			nextHandler.ServeHTTP(w, r)
+		})
+	} else {
+		rootHandler = emailURLRouterMiddlewareWithLimiter(eng, authLimiter, mcpHTTPHandler, connectHandler, rootHandler)
+	}
+
 	return allowedHostsMiddleware(eng.BaseURL(), cfg.AllowedHosts,
-		requestLoggerMiddleware(eng, tel, emailURLRouterMiddlewareWithLimiter(eng, authLimiter, mcpHTTPHandler, connectHandler, mux)))
+		requestLoggerMiddleware(eng, tel, rootHandler))
 }
 
 type statusRecorder struct {

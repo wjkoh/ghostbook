@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -108,35 +110,42 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("ghostbook", flag.ContinueOnError)
 	fs.SetOutput(out)
 	var (
-		addr             = fs.String("addr", firstNonEmpty(os.Getenv("GHOSTBOOK_ADDR"), ":8090"), "HTTP listen address")
-		pprofAddr        = fs.String("pprof-addr", "", "Optional loopback-only pprof HTTP listen address (e.g. 127.0.0.1:6060)")
-		dataDir          = fs.String("data-dir", firstNonEmpty(os.Getenv("GHOSTBOOK_DATA_DIR"), "./data"), "Directory for Git repo and SQLite WAL database")
-		baseURL          = fs.String("base-url", firstNonEmpty(os.Getenv("GHOSTBOOK_BASE_URL"), "http://127.0.0.1:8090"), "Public base URL for the book, RSS feed, and OpenAPI spec")
-		bookTitle        = fs.String("book-title", "", "Book display title (defaults to GHOSTBOOK_TITLE or \"GhostBook\")")
-		bookKicker       = fs.String("book-kicker", "", "Sidebar kicker subtitle (defaults to GHOSTBOOK_KICKER or \"Living Book\")")
-		mcpName          = fs.String("mcp-name", "", "MCP server identifier (defaults to GHOSTBOOK_MCP_NAME or \"ghostbook\")")
-		hidePoweredBy    = fs.Bool("hide-powered-by", parseEnvBool("GHOSTBOOK_HIDE_POWERED_BY"), "Hide the 'Powered by GhostBook' link in the reader sidebar footer")
-		authorsFile      = fs.String("authors-file", "", "Optional path to JSON file defining co-authors (defaults to GHOSTBOOK_AUTHORS_FILE)")
-		allowedHosts     = fs.String("allowed-hosts", "", "Comma-separated list of allowed HTTP Host headers (defaults to GHOSTBOOK_ALLOWED_HOSTS)")
-		urlPrefixStrip   = fs.String("url-prefix-strip", "", "Optional reverse-proxy URL path prefix to strip before routing (defaults to GHOSTBOOK_URL_PREFIX_STRIP)")
-		extraLLMsFile    = fs.String("extra-llms-file", "", "Optional Markdown file appended to /llms.txt (defaults to GHOSTBOOK_EXTRA_LLMS_FILE)")
-		customCSSFile    = fs.String("custom-css-file", "", "Optional additive CSS override file served after studio.css (defaults to GHOSTBOOK_CUSTOM_CSS_FILE)")
-		bannedWords      = fs.String("banned-words", "", "Optional comma-separated editorial lint banned words (defaults to GHOSTBOOK_BANNED_WORDS)")
-		remoteURL        = fs.String("remote-url", "", "Optional Git remote URL for periodic go-git sync (defaults to GHOSTBOOK_REMOTE_URL or GITHUB_REMOTE_URL)")
-		syncInterval     = fs.Duration("sync-interval", parseEnvDuration("GHOSTBOOK_SYNC_INTERVAL", 60*time.Second), "Periodic Git remote sync interval")
-		sendInvites      = fs.Bool("send-invites", parseEnvBool("GHOSTBOOK_SEND_INVITES"), "Send pending co-author secret-key invite emails via Resend on startup")
-		resendAPIKey     = fs.String("resend-api-key", "", "Resend API key for co-author invites and operational alerts (defaults to RESEND_API_KEY)")
-		resendEndpoint   = fs.String("resend-endpoint", "", "Optional Resend API endpoint override (defaults to RESEND_ENDPOINT)")
-		mailFrom         = fs.String("mail-from", "", "From header for outgoing Resend emails (defaults to GHOSTBOOK_MAIL_FROM)")
-		mailReplyTo      = fs.String("mail-reply-to", "", "Reply-To header for outgoing Resend emails (defaults to GHOSTBOOK_MAIL_REPLY_TO)")
-		alertRecipients  = fs.String("alert-recipients", "", "Comma-separated recipient addresses for operational alert emails (defaults to GHOSTBOOK_ALERT_RECIPIENTS)")
-		geminiAPIKey     = fs.String("gemini-api-key", "", "Gemini API key for front-page editorial timeline synthesis (defaults to GEMINI_API_KEY)")
-		geminiModel      = fs.String("gemini-model", "", "Gemini model ID for editorial timeline synthesis (defaults to GEMINI_MODEL)")
-		geminiEndpoint   = fs.String("gemini-endpoint", "", "Optional Gemini or Vertex AI API endpoint override (defaults to GEMINI_ENDPOINT)")
-		vertexProject    = fs.String("vertex-project", "", "Optional GCP project ID for Vertex AI editorial timeline synthesis (defaults to VERTEX_PROJECT)")
-		vertexLocation   = fs.String("vertex-location", "", "Optional GCP location for Vertex AI (defaults to VERTEX_LOCATION)")
-		vertexCredsFile  = fs.String("vertex-credentials-file", "", "Path to GCP Service Account JSON key for Vertex AI (defaults to VERTEX_CREDENTIALS_FILE or GOOGLE_APPLICATION_CREDENTIALS)")
-		briefingDebounce = fs.Duration("briefing-debounce", parseEnvDuration("GHOSTBOOK_BRIEFING_DEBOUNCE", engine.DefaultBriefingDebounce), "Quiet-period debounce duration before synthesizing front-page editorial timeline")
+		addr                         = fs.String("addr", firstNonEmpty(os.Getenv("GHOSTBOOK_ADDR"), ":8090"), "HTTP listen address")
+		pprofAddr                    = fs.String("pprof-addr", "", "Optional loopback-only pprof HTTP listen address (e.g. 127.0.0.1:6060)")
+		dataDir                      = fs.String("data-dir", firstNonEmpty(os.Getenv("GHOSTBOOK_DATA_DIR"), "./data"), "Directory for Git repo and SQLite WAL database")
+		baseURL                      = fs.String("base-url", firstNonEmpty(os.Getenv("GHOSTBOOK_BASE_URL"), "http://127.0.0.1:8090"), "Public base URL for the book, RSS feed, and OpenAPI spec")
+		bookTitle                    = fs.String("book-title", "", "Book display title (defaults to GHOSTBOOK_TITLE or \"GhostBook\")")
+		bookKicker                   = fs.String("book-kicker", "", "Sidebar kicker subtitle (defaults to GHOSTBOOK_KICKER or \"Living Book\")")
+		mcpName                      = fs.String("mcp-name", "", "MCP server identifier (defaults to GHOSTBOOK_MCP_NAME or \"ghostbook\")")
+		hidePoweredBy                = fs.Bool("hide-powered-by", parseEnvBool("GHOSTBOOK_HIDE_POWERED_BY"), "Hide the 'Powered by GhostBook' link in the reader sidebar footer")
+		authorsFile                  = fs.String("authors-file", "", "Optional path to JSON file defining co-authors (defaults to GHOSTBOOK_AUTHORS_FILE)")
+		allowedHosts                 = fs.String("allowed-hosts", "", "Comma-separated list of allowed HTTP Host headers (defaults to GHOSTBOOK_ALLOWED_HOSTS)")
+		urlPrefixStrip               = fs.String("url-prefix-strip", "", "Optional reverse-proxy URL path prefix to strip before routing (defaults to GHOSTBOOK_URL_PREFIX_STRIP)")
+		extraLLMsFile                = fs.String("extra-llms-file", "", "Optional Markdown file appended to /llms.txt (defaults to GHOSTBOOK_EXTRA_LLMS_FILE)")
+		customCSSFile                = fs.String("custom-css-file", "", "Optional additive CSS override file served after studio.css (defaults to GHOSTBOOK_CUSTOM_CSS_FILE)")
+		bannedWords                  = fs.String("banned-words", "", "Optional comma-separated editorial lint banned words (defaults to GHOSTBOOK_BANNED_WORDS)")
+		remoteURL                    = fs.String("remote-url", "", "Optional Git remote URL for periodic go-git sync (defaults to GHOSTBOOK_REMOTE_URL or GITHUB_REMOTE_URL)")
+		syncInterval                 = fs.Duration("sync-interval", parseEnvDuration("GHOSTBOOK_SYNC_INTERVAL", 60*time.Second), "Periodic Git remote sync interval")
+		sendInvites                  = fs.Bool("send-invites", parseEnvBool("GHOSTBOOK_SEND_INVITES"), "Send pending co-author secret-key invite emails via Resend on startup")
+		resendAPIKey                 = fs.String("resend-api-key", "", "Resend API key for co-author invites and operational alerts (defaults to RESEND_API_KEY)")
+		resendEndpoint               = fs.String("resend-endpoint", "", "Optional Resend API endpoint override (defaults to RESEND_ENDPOINT)")
+		mailFrom                     = fs.String("mail-from", "", "From header for outgoing Resend emails (defaults to GHOSTBOOK_MAIL_FROM)")
+		mailReplyTo                  = fs.String("mail-reply-to", "", "Reply-To header for outgoing Resend emails (defaults to GHOSTBOOK_MAIL_REPLY_TO)")
+		alertRecipients              = fs.String("alert-recipients", "", "Comma-separated recipient addresses for operational alert emails (defaults to GHOSTBOOK_ALERT_RECIPIENTS)")
+		geminiAPIKey                 = fs.String("gemini-api-key", "", "Gemini API key for front-page editorial timeline synthesis (defaults to GEMINI_API_KEY)")
+		geminiModel                  = fs.String("gemini-model", "", "Gemini model ID for editorial timeline synthesis (defaults to GEMINI_MODEL)")
+		geminiEndpoint               = fs.String("gemini-endpoint", "", "Optional Gemini or Vertex AI API endpoint override (defaults to GEMINI_ENDPOINT)")
+		vertexProject                = fs.String("vertex-project", "", "Optional GCP project ID for Vertex AI editorial timeline synthesis (defaults to VERTEX_PROJECT)")
+		vertexLocation               = fs.String("vertex-location", "", "Optional GCP location for Vertex AI (defaults to VERTEX_LOCATION)")
+		vertexCredsFile              = fs.String("vertex-credentials-file", "", "Path to GCP Service Account JSON key for Vertex AI (defaults to VERTEX_CREDENTIALS_FILE or GOOGLE_APPLICATION_CREDENTIALS)")
+		briefingDebounce             = fs.Duration("briefing-debounce", parseEnvDuration("GHOSTBOOK_BRIEFING_DEBOUNCE", engine.DefaultBriefingDebounce), "Quiet-period debounce duration before synthesizing front-page editorial timeline")
+		authMode                     = fs.String("auth-mode", firstNonEmpty(os.Getenv("GHOSTBOOK_AUTH_MODE"), server.AuthModeOpen), "Authentication mode: open (default) or google-sso")
+		googleClientID               = fs.String("google-client-id", os.Getenv("GHOSTBOOK_GOOGLE_CLIENT_ID"), "Google OIDC OAuth client ID (required for --auth-mode=google-sso)")
+		googleClientSecret           = fs.String("google-client-secret", os.Getenv("GHOSTBOOK_GOOGLE_CLIENT_SECRET"), "Google OIDC OAuth client secret (required for --auth-mode=google-sso)")
+		googleAllowedDomains         = fs.String("google-allowed-domains", os.Getenv("GHOSTBOOK_GOOGLE_ALLOWED_DOMAINS"), "Comma-separated allowed Google Workspace domains for google-sso mode")
+		googleAllowConfiguredAuthors = fs.Bool("google-allow-configured-authors", parseEnvBoolDefault("GHOSTBOOK_GOOGLE_ALLOW_CONFIGURED_AUTHORS", true), "Allow Google-verified emails matching active co-authors in SQLite (google-sso mode)")
+		sessionSecretFlag            = fs.String("session-secret", os.Getenv("GHOSTBOOK_SESSION_SECRET"), "Optional secret for signing web sessions and OIDC state (auto-persisted in data-dir if unset)")
+		allowBearerTokens            = fs.Bool("allow-bearer-tokens", parseEnvBoolDefault("GHOSTBOOK_ALLOW_BEARER_TOKENS", true), "Allow static Authorization: Bearer co-author tokens alongside OAuth 2.1 in google-sso mode")
 	)
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -205,6 +214,26 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 
 	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
 		return fmt.Errorf("mkdir data-dir: %w", err)
+	}
+
+	authCfg := server.AuthConfig{
+		Mode:                         strings.TrimSpace(*authMode),
+		GoogleClientID:               strings.TrimSpace(*googleClientID),
+		GoogleClientSecret:           strings.TrimSpace(*googleClientSecret),
+		GoogleAllowedDomains:         splitCSV(*googleAllowedDomains),
+		GoogleAllowConfiguredAuthors: *googleAllowConfiguredAuthors,
+		AllowBearerTokens:            *allowBearerTokens,
+		AllowURLEmbeddedTokens:       !strings.EqualFold(strings.TrimSpace(*authMode), server.AuthModeGoogleSSO),
+	}
+	if err := authCfg.Validate(*baseURL); err != nil {
+		return err
+	}
+	if authCfg.IsGoogleSSO() {
+		sec, err := loadOrCreateSessionSecret(*dataDir, strings.TrimSpace(*sessionSecretFlag))
+		if err != nil {
+			return fmt.Errorf("load session secret: %w", err)
+		}
+		authCfg.SessionSecret = sec
 	}
 
 	mailCfg := store.MailConfig{
@@ -354,6 +383,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		Version:        version,
 		Telemetry:      telemetry,
 		CustomCSS:      customCSSBytes,
+		Auth:           authCfg,
 	})
 	httpSrv := &http.Server{
 		Handler:           handler,
@@ -836,6 +866,38 @@ func firstNonEmptyEnv(keys ...string) string {
 func parseEnvBool(envKey string) bool {
 	v := strings.TrimSpace(strings.ToLower(os.Getenv(envKey)))
 	return v == "1" || v == "true" || v == "yes"
+}
+
+func parseEnvBoolDefault(envKey string, defaultVal bool) bool {
+	v := strings.TrimSpace(strings.ToLower(os.Getenv(envKey)))
+	if v == "" {
+		return defaultVal
+	}
+	return v == "1" || v == "true" || v == "yes"
+}
+
+func loadOrCreateSessionSecret(dataDir, provided string) ([]byte, error) {
+	if provided != "" {
+		return []byte(provided), nil
+	}
+	secretPath := filepath.Join(dataDir, "session.secret")
+	if raw, err := os.ReadFile(secretPath); err == nil {
+		trimmed := strings.TrimSpace(string(raw))
+		if decoded, err := hex.DecodeString(trimmed); err == nil && len(decoded) >= 32 {
+			return decoded, nil
+		}
+		if len(trimmed) >= 32 {
+			return []byte(trimmed), nil
+		}
+	}
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(secretPath, []byte(hex.EncodeToString(buf)+"\n"), 0o600); err != nil {
+		return nil, err
+	}
+	return buf, nil
 }
 
 func parseEnvDuration(envKey string, fallback time.Duration) time.Duration {

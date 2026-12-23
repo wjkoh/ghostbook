@@ -733,6 +733,12 @@ func (s *Store) RevokeToken(ctx context.Context, rawTokenOrEmail string) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE auth_tokens SET revoked = 1 WHERE author_id = ?`, authorID); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, `UPDATE web_sessions SET revoked = 1 WHERE author_id = ? OR LOWER(email) = (SELECT LOWER(git_email) FROM authors WHERE id = ?)`, authorID, authorID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE oauth_tokens SET revoked = 1 WHERE author_id = ? OR LOWER(email) = (SELECT LOWER(git_email) FROM authors WHERE id = ?)`, authorID, authorID); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 

@@ -110,7 +110,7 @@ PRAGMA user_version = 1;
 		t.Fatalf("expected upgraded schema version %d, got %d (err=%v)", store.CurrentSchemaVersion, ver, err)
 	}
 
-	backupPath := dbPath + ".pre-v3.bak"
+	backupPath := dbPath + ".pre-v4.bak"
 	if _, err := os.Stat(backupPath); err != nil {
 		t.Fatalf("expected pre-v3 backup at %s: %v", backupPath, err)
 	}
