@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/wjkoh/ghostbook/internal/a2ui"
 	"github.com/wjkoh/ghostbook/internal/engine"
 	"github.com/wjkoh/ghostbook/internal/renderer"
 	"github.com/wjkoh/ghostbook/internal/server"
@@ -368,6 +369,16 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		defer wg.Done()
 		server.StartRuntimeHeartbeat(runCtx, eng, version, telemetry, 30*time.Minute)
 	}()
+
+	if a2uiCfg, ok := a2ui.ConfigFromEnv(version); ok {
+		if pusher := a2ui.NewPusher(eng, a2uiCfg); pusher != nil {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				pusher.Run(runCtx)
+			}()
+		}
+	}
 
 	handler := server.NewHTTPHandler(eng, server.HTTPHandlerOptions{
 		AllowedHosts:   effectiveAllowedHosts,
