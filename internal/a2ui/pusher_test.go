@@ -267,3 +267,94 @@ func TestPusher_RunShutdownOnCancelAndFailOpen(t *testing.T) {
 		t.Fatalf("pusher.Run did not exit cleanly after context cancellation")
 	}
 }
+
+func TestPusher_RefusesRedirects(t *testing.T) {
+	var targetHits atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		targetHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer target.Close()
+
+	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+"/leaked", http.StatusTemporaryRedirect)
+	}))
+	defer redirector.Close()
+
+	pusher := a2ui.NewPusher(nil, a2ui.Config{
+		SyncURL: redirector.URL + "/sync",
+		Secret:  "test-secret",
+	})
+	if pusher == nil {
+		t.Fatalf("expected non-nil pusher")
+	}
+
+	err := pusher.PushOnce(context.Background())
+	if err == nil {
+		t.Fatalf("expected non-nil error on HTTP 307 redirect")
+	}
+	if targetHits.Load() != 0 {
+		t.Fatalf("expected redirect target not to be called, got %d hits", targetHits.Load())
+	}
+}
+
+func TestPusher_TrimsWhitespacePaddedConfig(t *testing.T) {
+	fixedNow := time.Date(2026, 4, 15, 12, 30, 0, 0, time.UTC)
+	const secret = "trimmed-secret-key"
+
+	var (
+		gotTS    string
+		gotNonce string
+		gotSig   string
+		gotBody  []byte
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotTS = r.Header.Get(a2ui.HeaderNodeTimestamp)
+		gotNonce = r.Header.Get(a2ui.HeaderNodeNonce)
+		gotSig = r.Header.Get(a2ui.HeaderNodeSignature)
+		var err error
+		gotBody, err = io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("ReadAll: %v", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	pusher := a2ui.NewPusher(nil, a2ui.Config{
+		SyncURL: "  " + srv.URL + "/api/sync  \n",
+		Secret:  "  " + secret + "\t\n",
+		Now:     func() time.Time { return fixedNow },
+	})
+	if pusher == nil {
+		t.Fatalf("expected non-nil pusher for whitespace-padded config")
+	}
+
+	if err := pusher.PushOnce(context.Background()); err != nil {
+		t.Fatalf("PushOnce with whitespace-padded config: %v", err)
+	}
+
+	expectedSig := a2ui.SignRequest(http.MethodPost, "/api/sync", gotTS, gotNonce, gotBody, secret)
+	if gotSig != expectedSig {
+		t.Fatalf("signature mismatch with trimmed secret: got %q, want %q", gotSig, expectedSig)
+	}
+}
+
+func TestPusher_AuditErrorElevatesToneToWarn(t *testing.T) {
+	// An uninitialized BookEngine has no snapshot, so AuditBookHealth fails deterministically.
+	eng := &engine.BookEngine{}
+
+	pusher := a2ui.NewPusher(eng, a2ui.Config{
+		SyncURL: "https://hub.example.test/sync",
+		Secret:  "test-secret",
+	})
+	payload := pusher.BuildPayload(context.Background())
+	if len(payload.Surfaces) != 1 {
+		t.Fatalf("expected 1 surface, got %d", len(payload.Surfaces))
+	}
+	if payload.Surfaces[0].Tone != a2ui.ToneWarn {
+		t.Fatalf("expected tone %q when AuditBookHealth fails, got %q", a2ui.ToneWarn, payload.Surfaces[0].Tone)
+	}
+}

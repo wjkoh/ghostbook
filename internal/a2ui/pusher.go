@@ -150,13 +150,16 @@ type Pusher struct {
 // NewPusher constructs a Pusher from a validated Config.
 // Returns nil when sync URL or secret is empty or invalid.
 func NewPusher(eng *engine.BookEngine, cfg Config) *Pusher {
-	if strings.TrimSpace(cfg.SyncURL) == "" || strings.TrimSpace(cfg.Secret) == "" {
+	cfg.SyncURL = strings.TrimSpace(cfg.SyncURL)
+	cfg.Secret = strings.TrimSpace(cfg.Secret)
+	if cfg.SyncURL == "" || cfg.Secret == "" {
 		return nil
 	}
-	parsed, err := url.Parse(strings.TrimSpace(cfg.SyncURL))
+	parsed, err := url.Parse(cfg.SyncURL)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 		return nil
 	}
+	cfg.SyncURL = parsed.String()
 	if cfg.Interval <= 0 {
 		cfg.Interval = DefaultPushInterval
 	}
@@ -171,7 +174,12 @@ func NewPusher(eng *engine.BookEngine, cfg Config) *Pusher {
 	}
 	client := cfg.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: cfg.HTTPTimeout}
+		client = &http.Client{
+			Timeout: cfg.HTTPTimeout,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
 	}
 	nowFn := cfg.Now
 	if nowFn == nil {
@@ -190,8 +198,9 @@ func NewPusher(eng *engine.BookEngine, cfg Config) *Pusher {
 func (p *Pusher) BuildPayload(ctx context.Context) NodeSyncPayload {
 	now := p.now().UTC()
 	var (
-		bookTitle = "GhostBook"
-		metrics   BookMetrics
+		bookTitle    = "GhostBook"
+		metrics      BookMetrics
+		auditErrored bool
 	)
 	if p.eng != nil {
 		if snap := p.eng.CurrentSnapshot(); snap != nil {
@@ -207,12 +216,13 @@ func (p *Pusher) BuildPayload(ctx context.Context) NodeSyncPayload {
 			metrics.BrokenLinks = health.Counts.BrokenChapterLinks
 			metrics.OntologyErrors = health.Counts.StalePrimaryChapter
 		} else if err != nil {
+			auditErrored = true
 			slog.Warn("a2ui_pusher_health_audit_failed", "error", err)
 		}
 	}
 
 	tone := ToneOK
-	if metrics.BrokenLinks > 0 || metrics.OntologyErrors > 0 {
+	if auditErrored || metrics.BrokenLinks > 0 || metrics.OntologyErrors > 0 {
 		tone = ToneWarn
 	}
 
